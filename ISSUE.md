@@ -1,0 +1,35 @@
+# ISSUE - 问题记录
+
+> 格式：`[日期] 标题` → 现象 / 原因 / 解决方案 / 状态
+
+暂无
+
+---
+
+[2026-08-18] vup 资源全量预加载不可行
+- 现象：原计划"预加载所有 status 目录 PNG 到内存"
+- 原因：vup 资源 506MB / 2909 张 1000×1000 RGBA PNG，解码后约 11GB 内存
+- 解决方案：改为按需加载当前动画，解码时缩放至显示尺寸缓存，切换动画释放旧帧
+- 状态：已解决（设计调整）
+
+[2026-08-18] vup 帧命名不规范
+- 现象：个别文件名无前缀下划线（如 `从右边爬上000_125.png`）
+- 解决方案：宽松解析——取文件名末尾 `_数字.png` 为时长，前面数字为序号；失败则字典序 + 默认 125ms
+- 状态：已解决（设计调整）
+
+[2026-08-18] SDK 版本变更
+- 现象：计划书定 .NET 8，环境仅安装 .NET SDK 10.0.400
+- 解决方案：TargetFramework 定为 net10.0-windows
+- 状态：已解决
+
+[2026-08-18] 动画循环后窗口跳回左上角
+- 现象：动画播放一循环后，窗口位置重置到屏幕 (0,0)
+- 原因：`UpdateLayeredWindow` 的 `pptDst` 传入 (0,0)，每帧调用都会重定位窗口
+- 解决方案：`pptDst` 改传 NULL，保持窗口当前位置（PetWindow.cs NativeMethods.SetLayeredBitmap）
+- 状态：已修复
+
+[2026-08-18] 导出数据报 IOException 文件被占用
+- 现象：导出 zip 时 desq.db "being used by another process"
+- 原因：Microsoft.Data.Sqlite 默认连接池在连接 Dispose 后仍持有文件句柄
+- 解决方案：连接串加 `Pooling=False`；导出改用 `VACUUM INTO` 生成临时快照再打包（Persistence.cs ExportZip）
+- 状态：已修复

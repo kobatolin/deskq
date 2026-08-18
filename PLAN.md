@@ -1,0 +1,59 @@
+# PLAN - 开发步骤计划
+
+> 当前阶段：**M1 骨架**
+
+## M1 骨架（透明窗 + 动画 + 托盘）
+- [x] 初始化 .NET WinForms 项目（desq.csproj，net10.0-windows）
+- [x] PetWindow：layered window 透明异形窗，per-pixel alpha
+- [x] 鼠标拖动移动窗口；拖动时手感验证
+- [x] 置顶/隐藏切换
+- [x] 拷贝 vup 资源子集（Default/IDEL/MOVE walk）到 assets/avatar
+- [x] Animator 重写：两段式 status（category/variant），按需加载，切换释放
+- [x] 帧时长解析自文件名 `名字_序号_时长ms.png`，Timer 动态 Interval
+- [x] 数字子目录（1,2,3）按序拼接为单段动画
+- [x] 回落链：variant → Nomal → Default/Nomal
+- [x] PetWindow 150×150 显示，1000×1000 源帧缩放绘制
+- [x] TrayService：NotifyIcon 托盘 + 右键菜单（显示/隐藏/置顶/重置位置/两级状态菜单/退出）
+- [x] M1 人工验收（动画节奏/切换/内存/拖动/置顶）
+- **验收**：Default/Nomal 播放节奏符合帧时长；托盘切换 Default/Happy、IDEL/Boring 正常；内存无累积增长；透明/拖动/置顶正常
+
+## M2 数值 + Lua
+- [x] Stats：体力/心情/等级+经验/好感度，tick 定时衰减
+- [x] 接入 MoonSharp，LuaHost 递归加载 scripts/**/*.lua
+- [x] Lua 沙箱：禁用 os/io/debug，暴露 pet.* API（say/set_status/set_flag/get_flag/get_stats/add_stat/register_menu/on）
+- [x] StateMachine：Lua 规则函数 (stats, flags) -> status，回落链由 Animator 保证
+- [x] 右键菜单项由 Lua registerMenu 动态注册
+- [x] 拖动时暂停 tick
+- [x] M2 人工验收（脚本菜单/规则切换/气球提示）
+
+## M3 持久化
+- [x] SQLite 接入，表：kv / dialogue_log / schema_version
+- [x] Stats 与 flags 自动保存/启动恢复（30s 定时 + 退出时）
+- [x] 清理功能（重置数值、清空对话日志）
+- [x] 导入导出（db + manifest.json zip，schema 版本校验）
+- **验收**：重启后状态恢复，导出包可在干净目录导入运行（已人工确认）
+
+## M4 LLM + TTS
+- [x] config.json：base_url / model / 加密 api_key（DPAPI，CurrentUser）
+- [x] LlmClient：OpenAI 兼容 chat/completions，response_format=json_object
+- [x] DialogueSchema：{reply, emotion, status_hint, action?}，非 JSON 重试 1 次 + 纯文本兜底
+- [x] ChatCache：本地 JSON 滚动窗口缓存（20 条 + 单条 1000 字限制）
+- [x] 对话气泡 UI（BubbleService），回复字数限制截断，输入对话框
+- [x] ITtsEngine 接口 + SapiTts 实现，朗读 reply
+- [x] status_hint 驱动动画（抑制状态机 30s），pet.say 改走气泡
+- **验收**：完整对话链路（输入→LLM→气泡显示→TTS 朗读→status/emotion 联动）（已人工确认）
+
+## M4.5 调试 API
+- [x] DebugLog 内存环形日志（容量 200），Lua/LLM 错误统一落日志
+- [x] DebugApi：HttpListener 127.0.0.1:12580，统一 {ok,data,error} 响应
+- [x] 全量端点（health/state/stats/flags/animations/animation/say/tts/chat/cache/dialogue/menu/lua-event/window/state-eval/logs/config）
+- [x] chat dry 模式：跳过 LLM 走完整管线，无 key 验证链路
+- [x] config.json 增 debug_api_enabled / debug_api_port，Debug 构建默认开
+- [x] DBGAPI.md 端点文档
+- [x] curl 端到端验收通过（状态机/对话/菜单/动画/日志全链路）
+
+## 后续预留
+- TTS 音色选择（枚举 SAPI 音色，config.json `tts_voice`，托盘/API 切换）
+- Live2D 接入
+- 在线 TTS 模型 API（Edge-TTS 等）
+- 多 provider LLM 抽象

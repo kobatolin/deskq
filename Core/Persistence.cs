@@ -1,0 +1,187 @@
+using System.IO.Compression;
+using System.Text.Json;
+using Microsoft.Data.Sqlite;
+
+namespace desq.Core;
+
+public sealed class Persistence
+{
+    public const int SchemaVersion = 1;
+
+    private readonly string _dbPath;
+
+    public string DbPath => _dbPath;
+
+    public Persistence(string dataDir)
+    {
+        Directory.CreateDirectory(dataDir);
+        _dbPath = Path.Combine(dataDir, "desq.db");
+        Initialize();
+    }
+
+    private SqliteConnection Open()
+    {
+        var conn = new SqliteConnection($"Data Source={_dbPath};Pooling=False");
+        conn.Open();
+        return conn;
+    }
+
+    private void Initialize()
+    {
+        using var conn = Open();
+        Exec(conn, """
+            CREATE TABLE IF NOT EXISTS schema_version(version INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS dialogue_log(
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ts TEXT NOT NULL,
+                role TEXT NOT NULL,
+                content TEXT NOT NULL);
+            """);
+        using var check = new SqliteCommand("SELECT COUNT(*) FROM schema_version", conn);
+        if ((long)(check.ExecuteScalar() ?? 0L) == 0)
+            Exec(conn, $"INSERT INTO schema_version(version) VALUES ({SchemaVersion})");
+    }
+
+    public void SaveState(Stats stats, IReadOnlyDictionary<string, bool> flags)
+    {
+        using var conn = Open();
+        SetKv(conn, "stats", JsonSerializer.Serialize(stats.Snapshot()));
+        SetKv(conn, "flags", JsonSerializer.Serialize(flags));
+    }
+
+    public bool LoadState(Stats stats, IDictionary<string, bool> flags)
+    {
+        using var conn = Open();
+        var statsJson = GetKv(conn, "stats");
+        if (statsJson == null) return false;
+
+        var s = JsonSerializer.Deserialize<Dictionary<string, int>>(statsJson);
+        if (s != null)
+        {
+            if (s.TryGetValue("energy", out var e)) stats.Energy = e;
+            if (s.TryGetValue("mood", out var m)) stats.Mood = m;
+            if (s.TryGetValue("favorability", out var f)) stats.Favorability = f;
+            if (s.TryGetValue("exp", out var exp)) stats.Exp = exp;
+        }
+
+        var flagsJson = GetKv(conn, "flags");
+        if (flagsJson != null)
+        {
+            var loaded = JsonSerializer.Deserialize<Dictionary<string, bool>>(flagsJson);
+            if (loaded != null)
+            {
+                flags.Clear();
+                foreach (var (k, v) in loaded) flags[k] = v;
+            }
+        }
+        return true;
+    }
+
+    public void AppendDialogue(string role, string content)
+    {
+        using var conn = Open();
+        using var cmd = new SqliteCommand(
+            "INSERT INTO dialogue_log(ts, role, content) VALUES ($ts, $role, $content)", conn);
+        cmd.Parameters.AddWithValue("$ts", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+        cmd.Parameters.AddWithValue("$role", role);
+        cmd.Parameters.AddWithValue("$content", content);
+        cmd.ExecuteNonQuery();
+    }
+
+    public void ClearDialogueLog()
+    {
+        using var conn = Open();
+        Exec(conn, "DELETE FROM dialogue_log");
+    }
+
+    public List<Dictionary<string, object>> ReadDialogue(int limit = 50)
+    {
+        using var conn = Open();
+        using var cmd = new SqliteCommand(
+            "SELECT id, ts, role, content FROM dialogue_log ORDER BY id DESC LIMIT $n", conn);
+        cmd.Parameters.AddWithValue("$n", Math.Clamp(limit, 1, 500));
+        using var reader = cmd.ExecuteReader();
+        var rows = new List<Dictionary<string, object>>();
+        while (reader.Read())
+        {
+            rows.Add(new Dictionary<string, object>
+            {
+                ["id"] = reader.GetInt64(0),
+                ["ts"] = reader.GetString(1),
+                ["role"] = reader.GetString(2),
+                ["content"] = reader.GetString(3)
+            });
+        }
+        rows.Reverse();
+        return rows;
+    }
+
+    public void ExportZip(string zipPath)
+    {
+        var snapshot = Path.Combine(Path.GetTempPath(), $"desq-export-{Guid.NewGuid():N}.db");
+        try
+        {
+            using (var conn = Open())
+            using (var cmd = new SqliteCommand($"VACUUM INTO '{snapshot.Replace("'", "''")}'", conn))
+                cmd.ExecuteNonQuery();
+
+            if (File.Exists(zipPath)) File.Delete(zipPath);
+            using var zip = ZipFile.Open(zipPath, ZipArchiveMode.Create);
+            zip.CreateEntryFromFile(snapshot, "desq.db");
+            var manifest = zip.CreateEntry("manifest.json");
+            using (var writer = new StreamWriter(manifest.Open()))
+                writer.Write(JsonSerializer.Serialize(new
+                {
+                    schema_version = SchemaVersion,
+                    exported_at = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")
+                }));
+        }
+        finally
+        {
+            if (File.Exists(snapshot)) File.Delete(snapshot);
+        }
+    }
+
+    public bool ImportZip(string zipPath)
+    {
+        using var zip = ZipFile.OpenRead(zipPath);
+        var dbEntry = zip.GetEntry("desq.db");
+        if (dbEntry == null) return false;
+
+        var manifestEntry = zip.GetEntry("manifest.json");
+        if (manifestEntry != null)
+        {
+            using var reader = new StreamReader(manifestEntry.Open());
+            var doc = JsonDocument.Parse(reader.ReadToEnd());
+            if (doc.RootElement.TryGetProperty("schema_version", out var v) &&
+                v.GetInt32() > SchemaVersion)
+                return false;
+        }
+
+        dbEntry.ExtractToFile(_dbPath, overwrite: true);
+        return true;
+    }
+
+    private static void SetKv(SqliteConnection conn, string key, string value)
+    {
+        using var cmd = new SqliteCommand(
+            "INSERT INTO kv(key, value) VALUES ($k, $v) ON CONFLICT(key) DO UPDATE SET value = $v", conn);
+        cmd.Parameters.AddWithValue("$k", key);
+        cmd.Parameters.AddWithValue("$v", value);
+        cmd.ExecuteNonQuery();
+    }
+
+    private static string? GetKv(SqliteConnection conn, string key)
+    {
+        using var cmd = new SqliteCommand("SELECT value FROM kv WHERE key = $k", conn);
+        cmd.Parameters.AddWithValue("$k", key);
+        return cmd.ExecuteScalar() as string;
+    }
+
+    private static void Exec(SqliteConnection conn, string sql)
+    {
+        using var cmd = new SqliteCommand(sql, conn);
+        cmd.ExecuteNonQuery();
+    }
+}

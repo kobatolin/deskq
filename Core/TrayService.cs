@@ -1,0 +1,159 @@
+namespace desq.Core;
+
+public sealed class TrayService : IDisposable
+{
+    private readonly NotifyIcon _icon;
+    private readonly PetWindow _window;
+    private readonly Animator _animator;
+    private readonly ToolStripMenuItem _topMostItem;
+    private readonly ToolStripMenuItem _visibilityItem;
+    private readonly ToolStripSeparator _separator;
+
+    public TrayService(PetWindow window, Animator animator)
+    {
+        _window = window;
+        _animator = animator;
+
+        var menu = new ContextMenuStrip();
+
+        _visibilityItem = new ToolStripMenuItem("隐藏", null, (_, _) => ToggleVisibility());
+        menu.Items.Add(_visibilityItem);
+
+        _topMostItem = new ToolStripMenuItem("置顶", null, (_, _) => ToggleTopMost())
+        {
+            Checked = window.TopMost
+        };
+        menu.Items.Add(_topMostItem);
+
+        menu.Items.Add("重置位置", null, (_, _) => _window.ResetPosition());
+
+        var statusMenu = new ToolStripMenuItem("状态(测试)");
+        var avatarRoot = GetAvatarRoot();
+        if (Directory.Exists(avatarRoot))
+        {
+            foreach (var categoryDir in Directory.GetDirectories(avatarRoot).OrderBy(d => d))
+            {
+                var category = Path.GetFileName(categoryDir)!;
+                var categoryItem = new ToolStripMenuItem(category);
+                foreach (var variantDir in Directory.GetDirectories(categoryDir).OrderBy(d => d))
+                {
+                    var variant = Path.GetFileName(variantDir)!;
+                    categoryItem.DropDownItems.Add($"{category}/{variant}", null,
+                        (_, _) => _animator.SetStatus($"{category}/{variant}"));
+                }
+                if (Directory.GetFiles(categoryDir, "*.png").Length > 0)
+                    categoryItem.DropDownItems.Add(category, null,
+                        (_, _) => _animator.SetStatus(category));
+                statusMenu.DropDownItems.Add(categoryItem);
+            }
+        }
+        menu.Items.Add(statusMenu);
+
+        _separator = new ToolStripSeparator();
+        menu.Items.Add(_separator);
+        menu.Items.Add("退出", null, (_, _) => Application.Exit());
+
+        _icon = new NotifyIcon
+        {
+            Text = "desq",
+            Icon = SystemIcons.Application,
+            Visible = true,
+            ContextMenuStrip = menu
+        };
+        _icon.DoubleClick += (_, _) => ToggleVisibility();
+    }
+
+    private static string GetAvatarRoot() =>
+        Path.Combine(AppContext.BaseDirectory, "assets", "avatar");
+
+    private void ToggleVisibility()
+    {
+        _window.ToggleVisibility();
+        _visibilityItem.Text = _window.Visible ? "隐藏" : "显示";
+    }
+
+    private void ToggleTopMost()
+    {
+        _window.TopMost = !_window.TopMost;
+        _topMostItem.Checked = _window.TopMost;
+    }
+
+    public void ShowBalloon(string text, int timeoutMs = 3000) =>
+        _icon.ShowBalloonTip(timeoutMs, "desq", text, ToolTipIcon.None);
+
+    public void AddScriptMenuItem(string title, Action action)
+    {
+        var menu = _icon.ContextMenuStrip!;
+        if (menu.InvokeRequired)
+        {
+            menu.Invoke(() => AddScriptMenuItem(title, action));
+            return;
+        }
+        menu.Items.Insert(menu.Items.IndexOf(_separator),
+            new ToolStripMenuItem(title, null, (_, _) => action()));
+    }
+
+    public void AddChatMenu(Action onChat, Action onSetApiKey)
+    {
+        var menu = _icon.ContextMenuStrip!;
+        var index = menu.Items.IndexOf(_separator);
+        menu.Items.Insert(index, new ToolStripMenuItem("设置 API Key", null, (_, _) => onSetApiKey()));
+        menu.Items.Insert(index, new ToolStripMenuItem("对话", null, (_, _) => onChat()));
+    }
+
+    public void AddDataMenu(Action onExport, Action onImport, Action onResetStats, Action onClearLog)    {
+        var dataMenu = new ToolStripMenuItem("数据");
+        dataMenu.DropDownItems.Add("导出数据", null, (_, _) => onExport());
+        dataMenu.DropDownItems.Add("导入数据", null, (_, _) => onImport());
+        dataMenu.DropDownItems.Add(new ToolStripSeparator());
+        dataMenu.DropDownItems.Add("重置数值", null, (_, _) => onResetStats());
+        dataMenu.DropDownItems.Add("清空对话日志", null, (_, _) => onClearLog());
+
+        var menu = _icon.ContextMenuStrip!;
+        menu.Items.Insert(menu.Items.IndexOf(_separator), dataMenu);
+    }
+
+    public IReadOnlyList<string> ListMenuTitles()
+    {
+        var titles = new List<string>();
+        CollectTitles(_icon.ContextMenuStrip!.Items, titles);
+        return titles;
+    }
+
+    private static void CollectTitles(ToolStripItemCollection items, List<string> titles)
+    {
+        foreach (ToolStripItem item in items)
+        {
+            if (item is ToolStripMenuItem menuItem)
+            {
+                titles.Add(menuItem.Text ?? "");
+                CollectTitles(menuItem.DropDownItems, titles);
+            }
+        }
+    }
+
+    public bool ClickMenuItem(string title)
+    {
+        var item = FindMenuItem(_icon.ContextMenuStrip!.Items, title);
+        if (item == null) return false;
+        item.PerformClick();
+        return true;
+    }
+
+    private static ToolStripMenuItem? FindMenuItem(ToolStripItemCollection items, string title)
+    {
+        foreach (ToolStripItem item in items)
+        {
+            if (item is ToolStripMenuItem menuItem)
+            {
+                if (string.Equals(menuItem.Text, title, StringComparison.OrdinalIgnoreCase))
+                    return menuItem;
+                var found = FindMenuItem(menuItem.DropDownItems, title);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    public void Dispose() => _icon.Dispose();
+}

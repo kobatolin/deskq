@@ -1,0 +1,89 @@
+# DBGAPI - 调试 API 文档
+
+本地 HTTP 调试接口，供 agent 自动化测试桌宠各项输入输出，无需 GUI 操作。
+
+## 基本信息
+
+- 地址：`http://127.0.0.1:{port}`（默认端口 **12580**，仅监听回环地址）
+- 开关：`config.json` 中 `debug_api_enabled`（true/false/null）。`null` 时 Debug 构建默认开，Release 默认关
+- 响应格式统一：`{"ok": true, "data": ...}` 或 `{"ok": false, "error": "..."}`
+- 请求体均为 JSON，需带 `Content-Type: application/json`（POST 即使无字段也请发 `{}`）
+- 中文响应无转义，可直接读取
+
+## 端点一览
+
+### 健康与状态
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/health` | 探活，返回 version / uptime_sec |
+| GET | `/api/state` | 总览：stats、flags、当前动画 status、窗口位置/可见/置顶 |
+| POST | `/api/state/eval` | 立即执行一次 Lua `get_status` 求值，返回 `{evaluated, current}` |
+| GET | `/api/logs?limit=N` | 内存环形日志（Lua/LLM/API 错误均在此，容量 200） |
+| GET | `/api/config` | 脱敏配置（has_api_key 布尔，不返回 key 本体） |
+
+### 数值与标志
+
+| 方法 | 路径 | 请求体 | 说明 |
+|---|---|---|---|
+| GET | `/api/stats` | - | 读取 energy/mood/favorability/level/exp |
+| POST | `/api/stats` | `{"energy":10, ...}` | 写入指定字段（0-100 截断；exp 触发升级） |
+| GET | `/api/flags` | - | 全部 flags |
+| POST | `/api/flags` | `{"name":"x","value":true}` | 设置 flag |
+| DELETE | `/api/flags/{name}` | - | 删除 flag |
+
+### 动画与表现
+
+| 方法 | 路径 | 请求体 | 说明 |
+|---|---|---|---|
+| GET | `/api/animations` | - | 可用 status 列表（两段式 category/variant） |
+| POST | `/api/animation` | `{"status":"IDEL/Boring"}` | 切换动画，返回 `{applied, current}`（验证回落链） |
+| POST | `/api/say` | `{"text":"..."}` | 气泡显示 |
+| POST | `/api/tts` | `{"text":"..."}` | TTS 朗读 |
+| POST | `/api/window` | `{"x":100,"y":100,"visible":true,"topmost":true}` | 窗口控制（字段均可选） |
+
+### 对话（LLM 管线）
+
+| 方法 | 路径 | 请求体 | 说明 |
+|---|---|---|---|
+| POST | `/api/chat` | `{"text":"你好","mode":"dry"}` | 注入对话。`mode=dry`（默认）跳过 LLM 返回构造 reply；`mode=real` 走真实 LLM（需 api_key） |
+| GET | `/api/chat/cache` | - | 当前滚动对话缓存 |
+| GET | `/api/dialogue?limit=N` | - | SQLite dialogue_log（默认 50 条，上限 500） |
+
+dry 模式走完整后续管线：缓存 + dialogue_log 落库 + 好感/经验 + 气泡 + TTS + status_hint + Lua `chat` 事件，可无 key 验证全链路。
+
+### 菜单与脚本
+
+| 方法 | 路径 | 请求体 | 说明 |
+|---|---|---|---|
+| GET | `/api/menu` | - | 托盘全部菜单项标题（含 Lua 注册项） |
+| POST | `/api/menu` | `{"title":"喂食"}` | 触发指定菜单项点击 |
+| POST | `/api/lua/event` | `{"name":"startup","args":[...]}` | 触发 Lua 事件（args 支持 string/number/bool） |
+
+## 常用调试序列（curl）
+
+```bash
+B=http://127.0.0.1:12580/api
+
+# 1. 状态机链路：压低体力 → 求值 → 确认进入 PoorCondition
+curl -s -X POST $B/stats -H "Content-Type: application/json" -d '{"energy":10}'
+curl -s -X POST $B/state/eval -H "Content-Type: application/json" -d '{}'
+curl -s $B/state
+
+# 2. 对话管线（无 key）：dry 对话 → 查日志
+curl -s -X POST $B/chat -H "Content-Type: application/json" -d '{"text":"你好","mode":"dry"}'
+curl -s "$B/dialogue?limit=2"
+
+# 3. 脚本菜单：触发"喂食" → 体力上升
+curl -s -X POST $B/menu -H "Content-Type: application/json" -d '{"title":"喂食"}'
+curl -s $B/stats
+
+# 4. 排查 Lua 错误
+curl -s "$B/logs?limit=50"
+```
+
+## 错误码
+
+- `400` 请求体缺失/字段缺失/mode 非法
+- `404` 路径不存在
+- `500` 内部异常（同时写入 `/api/logs`）

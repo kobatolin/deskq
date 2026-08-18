@@ -1,0 +1,335 @@
+using System.Collections.Specialized;
+using System.Net;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Web;
+
+namespace desq.Core;
+
+public sealed class DebugApi : IDisposable
+{
+    private sealed class ApiError : Exception
+    {
+        public int Status { get; }
+        public ApiError(int status, string message) : base(message) => Status = status;
+    }
+
+    private static readonly DateTime StartedAt = DateTime.Now;
+    private static readonly JsonSerializerOptions JsonOut = new()
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
+
+    private readonly HttpListener _listener = new();
+    private readonly PetWindow _host;
+    private readonly CancellationTokenSource _cts = new();
+    private Task? _loop;
+
+    public DebugApi(PetWindow host, int port)
+    {
+        _host = host;
+        _listener.Prefixes.Add($"http://127.0.0.1:{port}/");
+    }
+
+    public void Start()
+    {
+        _listener.Start();
+        _loop = Task.Run(AcceptLoop);
+        DebugLog.Info("debugapi", $"监听 {_listener.Prefixes.First()}");
+    }
+
+    private async Task AcceptLoop()
+    {
+        while (!_cts.IsCancellationRequested)
+        {
+            HttpListenerContext ctx;
+            try
+            {
+                ctx = await _listener.GetContextAsync();
+            }
+            catch (Exception) when (_cts.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                DebugLog.Error("debugapi", ex.Message);
+                continue;
+            }
+            _ = Task.Run(() => HandleAsync(ctx));
+        }
+    }
+
+    private async Task HandleAsync(HttpListenerContext ctx)
+    {
+        object payload;
+        var status = 200;
+        try
+        {
+            string? body = null;
+            if (ctx.Request.HasEntityBody)
+            {
+                using var reader = new StreamReader(ctx.Request.InputStream, Encoding.UTF8);
+                body = await reader.ReadToEndAsync();
+            }
+            var data = await Route(ctx.Request.HttpMethod,
+                ctx.Request.Url!.AbsolutePath.TrimEnd('/'),
+                body,
+                HttpUtility.ParseQueryString(ctx.Request.Url.Query));
+            payload = new { ok = true, data };
+        }
+        catch (ApiError ex)
+        {
+            status = ex.Status;
+            payload = new { ok = false, error = ex.Message };
+        }
+        catch (JsonException)
+        {
+            status = 400;
+            payload = new { ok = false, error = "请求体不是合法 JSON" };
+        }
+        catch (Exception ex)
+        {
+            status = 500;
+            payload = new { ok = false, error = ex.Message };
+        }
+
+        try
+        {
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(payload, JsonOut);
+            ctx.Response.ContentType = "application/json; charset=utf-8";
+            ctx.Response.StatusCode = status;
+            ctx.Response.ContentLength64 = bytes.Length;
+            await ctx.Response.OutputStream.WriteAsync(bytes);
+        }
+        catch (Exception)
+        {
+        }
+        ctx.Response.Close();
+    }
+
+    private async Task<object?> Route(string method, string path, string? body, NameValueCollection query)
+    {
+        if (method == "GET" && path == "/api/health")
+            return new
+            {
+                version = typeof(DebugApi).Assembly.GetName().Version?.ToString(),
+                uptime_sec = (int)(DateTime.Now - StartedAt).TotalSeconds
+            };
+
+        if (method == "GET" && path == "/api/state")
+            return Ui(() => new
+            {
+                stats = _host.StatsRef.Snapshot(),
+                flags = _host.FlagsRef,
+                status = _host.AnimatorRef.CurrentStatus,
+                window = new
+                {
+                    x = _host.Location.X,
+                    y = _host.Location.Y,
+                    visible = _host.Visible,
+                    topmost = _host.TopMost
+                }
+            });
+
+        if (method == "GET" && path == "/api/stats")
+            return Ui(() => _host.StatsRef.Snapshot());
+
+        if (method == "POST" && path == "/api/stats")
+        {
+            var doc = RequireBody(body);
+            return Ui(() =>
+            {
+                var s = _host.StatsRef;
+                if (doc.TryGetProperty("energy", out var e)) s.Energy = e.GetInt32();
+                if (doc.TryGetProperty("mood", out var m)) s.Mood = m.GetInt32();
+                if (doc.TryGetProperty("favorability", out var f)) s.Favorability = f.GetInt32();
+                if (doc.TryGetProperty("exp", out var exp)) s.Exp = exp.GetInt32();
+                return s.Snapshot();
+            });
+        }
+
+        if (method == "GET" && path == "/api/flags")
+            return Ui(() => _host.FlagsRef.ToDictionary(kv => kv.Key, kv => kv.Value));
+
+        if (method == "POST" && path == "/api/flags")
+        {
+            var doc = RequireBody(body);
+            var name = RequireString(doc, "name");
+            var value = doc.TryGetProperty("value", out var v) && v.GetBoolean();
+            return Ui(() =>
+            {
+                _host.FlagsRef[name] = value;
+                return new { name, value };
+            });
+        }
+
+        if (method == "DELETE" && path.StartsWith("/api/flags/"))
+        {
+            var name = path["/api/flags/".Length..];
+            return Ui(() => new { removed = _host.FlagsRef.Remove(name) });
+        }
+
+        if (method == "GET" && path == "/api/animations")
+            return _host.AnimatorRef.AvailableStatuses;
+
+        if (method == "POST" && path == "/api/animation")
+        {
+            var doc = RequireBody(body);
+            var status = RequireString(doc, "status");
+            return Ui(() => new
+            {
+                applied = _host.AnimatorRef.SetStatus(status),
+                current = _host.AnimatorRef.CurrentStatus
+            });
+        }
+
+        if (method == "POST" && path == "/api/say")
+        {
+            var text = RequireString(RequireBody(body), "text");
+            return Ui(() =>
+            {
+                _host.SayViaBubble(text);
+                return new { shown = true, text };
+            });
+        }
+
+        if (method == "POST" && path == "/api/tts")
+        {
+            var text = RequireString(RequireBody(body), "text");
+            return Ui(() =>
+            {
+                _host.SpeakViaTts(text);
+                return new { spoken = true, text };
+            });
+        }
+
+        if (method == "POST" && path == "/api/chat")
+        {
+            var doc = RequireBody(body);
+            var text = RequireString(doc, "text");
+            var mode = doc.TryGetProperty("mode", out var m) ? m.GetString() ?? "dry" : "dry";
+            if (mode is not ("dry" or "real"))
+                throw new ApiError(400, "mode 仅支持 dry / real");
+            return await _host.ApiChatAsync(text, mode);
+        }
+
+        if (method == "GET" && path == "/api/chat/cache")
+            return _host.ChatCacheRef.Messages;
+
+        if (method == "GET" && path == "/api/dialogue")
+        {
+            var limit = int.TryParse(query["limit"], out var n) ? n : 50;
+            return _host.PersistenceRef.ReadDialogue(limit);
+        }
+
+        if (method == "GET" && path == "/api/menu")
+            return Ui(() => _host.TrayRef.ListMenuTitles());
+
+        if (method == "POST" && path == "/api/menu")
+        {
+            var title = RequireString(RequireBody(body), "title");
+            return Ui(() => new { clicked = _host.TrayRef.ClickMenuItem(title) });
+        }
+
+        if (method == "POST" && path == "/api/lua/event")
+        {
+            var doc = RequireBody(body);
+            var name = RequireString(doc, "name");
+            var args = doc.TryGetProperty("args", out var a) &&
+                       a.ValueKind == JsonValueKind.Array
+                ? a.EnumerateArray().Select(ToClr).ToArray()
+                : Array.Empty<object>();
+            return Ui(() =>
+            {
+                _host.LuaRef.Emit(name, args);
+                return new { emitted = name, args = args.Length };
+            });
+        }
+
+        if (method == "POST" && path == "/api/window")
+        {
+            var doc = RequireBody(body);
+            return Ui(() =>
+            {
+                if (doc.TryGetProperty("x", out var x) || doc.TryGetProperty("y", out var y))
+                    _host.Location = new Point(
+                        doc.TryGetProperty("x", out var xv) ? xv.GetInt32() : _host.Location.X,
+                        doc.TryGetProperty("y", out var yv) ? yv.GetInt32() : _host.Location.Y);
+                if (doc.TryGetProperty("visible", out var vis)) _host.Visible = vis.GetBoolean();
+                if (doc.TryGetProperty("topmost", out var top)) _host.TopMost = top.GetBoolean();
+                return new
+                {
+                    x = _host.Location.X,
+                    y = _host.Location.Y,
+                    visible = _host.Visible,
+                    topmost = _host.TopMost
+                };
+            });
+        }
+
+        if (method == "POST" && path == "/api/state/eval")
+            return Ui(() =>
+            {
+                var evaluated = _host.StateMachineRef.PeekStatus();
+                _host.StateMachineRef.Evaluate();
+                return new { evaluated, current = _host.AnimatorRef.CurrentStatus };
+            });
+
+        if (method == "GET" && path == "/api/logs")
+        {
+            var limit = int.TryParse(query["limit"], out var n) ? n : 100;
+            return DebugLog.Snapshot(limit);
+        }
+
+        if (method == "GET" && path == "/api/config")
+        {
+            var cfg = _host.LlmConfigRef;
+            return new
+            {
+                base_url = cfg.BaseUrl,
+                model = cfg.Model,
+                max_reply_chars = cfg.MaxReplyChars,
+                tts_enabled = cfg.TtsEnabled,
+                has_api_key = cfg.HasApiKey,
+                debug_api_port = cfg.DebugApiPort,
+                debug_api_enabled = cfg.DebugApiEnabled
+            };
+        }
+
+        throw new ApiError(404, $"{method} {path} 不存在");
+    }
+
+    private T Ui<T>(Func<T> action) => (T)_host.Invoke(action);
+
+    private static JsonElement RequireBody(string? body)
+    {
+        if (string.IsNullOrWhiteSpace(body))
+            throw new ApiError(400, "缺少 JSON 请求体");
+        return JsonDocument.Parse(body).RootElement;
+    }
+
+    private static string RequireString(JsonElement doc, string property)
+    {
+        if (!doc.TryGetProperty(property, out var v) || v.ValueKind != JsonValueKind.String)
+            throw new ApiError(400, $"缺少字段 {property}");
+        return v.GetString()!;
+    }
+
+    private static object ToClr(JsonElement el) => el.ValueKind switch
+    {
+        JsonValueKind.String => el.GetString()!,
+        JsonValueKind.Number => el.TryGetInt64(out var l) ? l : el.GetDouble(),
+        JsonValueKind.True => true,
+        JsonValueKind.False => false,
+        _ => el.ToString()
+    };
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        try { _listener.Stop(); } catch (Exception) { }
+        _listener.Close();
+    }
+}

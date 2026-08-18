@@ -1,0 +1,36 @@
+# AGENTS.md
+
+Windows 桌宠（C# WinForms, net10.0-windows）。工作流：改代码 → 构建 → 通过调试 API 验证（不要靠 GUI 人工验证）。
+
+## 环境（WSL2 陷阱）
+
+- WSL 内**没有** dotnet。用 Windows 侧 SDK：`"/mnt/c/Program Files/dotnet/dotnet.exe"`（10.0.400）
+- 路径必须为正斜杠 Windows 路径：`'D:/workspace/deskq/desq.csproj'`。反斜杠路径会报 MSB1009 "项目文件不存在"
+- 构建：`dotnet build 'D:/workspace/deskq/desq.csproj' -v q`
+- 启动/查杀：`cmd.exe /c start "" <exe>` 会挂住 bash（等超时即可，进程已分离）；`tasklist.exe /FI "IMAGENAME eq desq.exe"`（是 `/FI` 不是 `//FI`）；`taskkill.exe /F /IM desq.exe`
+- WSL 的 curl 无法访问 Windows localhost，测试 API 用 `"/mnt/c/Windows/System32/curl.exe"`
+
+## 验证方式：调试 HTTP API（核心）
+
+- Debug 构建默认开，`http://127.0.0.1:12580`，端点与 curl 示例见 **DBGAPI.md**
+- 冒烟流程：启动 exe → `GET /api/health` → `POST /api/state` 确认各模块状态 → `taskkill`
+- POST 必须带 body（无字段发 `{}`），否则 HttpListener 返回 411
+- 对话验证用 `POST /api/chat {"mode":"dry"}`，不烧 token 走完整管线；real 模式需用户已配 api_key（本地 Ollama `127.0.0.1:11434`）
+- 无单元测试、无 lint 配置；构建 0 警告 + API 验证即验收标准
+
+## 文档纪律（用户明确要求）
+
+- **PLAN.md** 阶段计划、**TODO.md** 当前任务、**ISSUE.md** 问题记录（现象/原因/方案/状态格式）——完成任务要同步勾选；发现的 bug 修完后记 ISSUE.md
+- **GUIDE.md** 项目目标/设计决策；**DBGAPI.md** 调试端点表（改端点时同步）
+
+## 架构要点（易错）
+
+- 动画资源：VPet 风格序列帧，`assets/avatar/<category>/<variant>/`，帧时长编码在文件名 `名字_序号_时长ms.png`（解析要宽松，存在 `从右边爬上000_125.png` 这类无前缀下划线命名）。数字子目录拼接为一段动画，命名子目录随机选一个
+- **绝不预加载全部帧**（2909 张 1000×1000 解码约 11GB）——Animator 按需加载、切换释放，已在 ISSUE.md 记录
+- 状态机规则在 `scripts/**.lua` 的 `get_status(stats, flags)`（MoonSharp 沙箱）；回落链 `variant → Nomal → Default/Nomal` 在 Animator 内
+- 历史 bug 勿回退：`UpdateLayeredWindow` 的 `pptDst` 必须传 NULL（否则窗口跳回左上角）；Microsoft.Data.Sqlite 连接串必须 `Pooling=False`，导出用 `VACUUM INTO`（否则文件锁 IOException）
+- UI 线程：DebugApi 收到的请求一律 `Form.Invoke` 封送后再碰 stats/animator/tray
+
+## 配置
+
+- `config.json`（输出目录）：api_key 用 DPAPI 加密，**不要**明文写入或提交；`debug_api_enabled` null 时 Debug 开/Release 关
