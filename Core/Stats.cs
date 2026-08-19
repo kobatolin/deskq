@@ -11,12 +11,23 @@ public sealed class Stats : IDisposable
     private int _favorability = 10;
     private int _level = 1;
     private int _exp;
+    private int _money;
 
     public TimeSpan TickInterval { get; } = TimeSpan.FromSeconds(30);
 
     public int Energy { get => _energy; set => SetField(ref _energy, value); }
     public int Mood { get => _mood; set => SetField(ref _mood, value); }
     public int Favorability { get => _favorability; set => SetField(ref _favorability, value); }
+
+    public int Money
+    {
+        get => _money;
+        set
+        {
+            _money = Math.Max(0, value);
+            Changed?.Invoke();
+        }
+    }
 
     public int Level { get => _level; private set => SetField(ref _level, Math.Max(1, value)); }
 
@@ -63,6 +74,19 @@ public sealed class Stats : IDisposable
         Changed?.Invoke();
     }
 
+    public bool Apply(string name, int delta)
+    {
+        switch (name.ToLowerInvariant())
+        {
+            case "energy": Energy += delta; return true;
+            case "mood": Mood += delta; return true;
+            case "favorability": Favorability += delta; return true;
+            case "exp": Exp += delta; return true;
+            case "money": Money += delta; return true;
+            default: return false;
+        }
+    }
+
     public IReadOnlyDictionary<string, int> Snapshot() => new Dictionary<string, int>
     {
         ["energy"] = Energy,
@@ -70,6 +94,7 @@ public sealed class Stats : IDisposable
         ["favorability"] = Favorability,
         ["level"] = Level,
         ["exp"] = Exp,
+        ["money"] = Money,
     };
 
     public void Dispose() => _tickTimer.Dispose();

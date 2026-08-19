@@ -8,6 +8,9 @@ public sealed class PetContext
     public required Core.Animator Animator { get; init; }
     public required Core.TrayService Tray { get; init; }
     public Core.BubbleService? Bubble { get; set; }
+    public Core.Inventory? Inventory { get; set; }
+    public Core.InteractionService? Interactions { get; set; }
+    public Core.ShopService? Shop { get; set; }
     public Dictionary<string, bool> Flags { get; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
@@ -16,6 +19,9 @@ public sealed class LuaHost
     private readonly Script _script;
     private readonly PetContext _ctx;
     private readonly Dictionary<string, List<DynValue>> _handlers = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _statusDescriptions = new(StringComparer.OrdinalIgnoreCase);
+
+    public IReadOnlyDictionary<string, string> StatusDescriptions => _statusDescriptions;
 
     public LuaHost(PetContext ctx)
     {
@@ -46,14 +52,8 @@ public sealed class LuaHost
         t["get_stats"] = () => BuildStatsTable();
         t["add_stat"] = (Action<string, int>)((name, delta) =>
         {
-            var s = _ctx.Stats;
-            switch (name.ToLowerInvariant())
-            {
-                case "energy": s.Energy += delta; break;
-                case "mood": s.Mood += delta; break;
-                case "favorability": s.Favorability += delta; break;
-                case "exp": s.Exp += delta; break;
-            }
+            if (!_ctx.Stats.Apply(name, delta))
+                Core.DebugLog.Error("lua", $"add_stat 未知数值 [{name}]");
         });
         t["register_menu"] = (Action<string, DynValue>)((title, fn) =>
         {
@@ -69,6 +69,58 @@ public sealed class LuaHost
         });
         t["char_code"] = (Func<string, int, int>)((text, i) =>
             i >= 1 && i <= text.Length ? text[i - 1] : -1);
+        t["give_item"] = (Action<string, int>)((id, n) => _ctx.Inventory?.Add(id, n));
+        t["take_item"] = (Func<string, int, bool>)((id, n) => _ctx.Inventory?.Take(id, n) ?? false);
+        t["item_count"] = (Func<string, int>)(id => _ctx.Inventory?.Count(id) ?? 0);
+        t["register_status_desc"] = (Action<string, string>)((status, desc) =>
+            _statusDescriptions[status] = desc);
+        t["register_interaction"] = (Action<string, DynValue>)((category, def) =>
+        {
+            if (def.Type != DataType.Table || _ctx.Interactions == null) return;
+            var d = def.Table;
+            var run = d.Get("run");
+            var onInterrupt = d.Get("on_interrupt");
+            _ctx.Interactions.Register(new Core.InteractionDef
+            {
+                Category = category,
+                Id = GetStr(d, "id") ?? "unnamed",
+                Title = GetStr(d, "title") ?? GetStr(d, "id") ?? "未命名",
+                DurationSec = Math.Max(1, GetInt(d, "duration", 5)),
+                Interruptible = GetBool(d, "interruptible"),
+                Effects = GetEffects(d, "effects"),
+                InterruptPenalty = GetEffects(d, "interrupt_penalty"),
+                RequireLevel = GetInt(d, "require_level"),
+                RequireItem = GetStr(d, "require_item"),
+                RequireStatus = GetStr(d, "require_status"),
+                RequireFlag = GetStr(d, "require_flag"),
+                Say = GetStr(d, "say"),
+                InterruptSay = GetStr(d, "interrupt_say"),
+                Status = GetStr(d, "status"),
+                LlmRatio = d.Get("llm_ratio").Type == DataType.Number
+                    ? d.Get("llm_ratio").Number
+                    : null,
+                Run = run.Type == DataType.Function ? () => Call(run) : null,
+                OnInterrupt = onInterrupt.Type == DataType.Function
+                    ? elapsed => Call(onInterrupt, elapsed)
+                    : null
+            });
+        });
+        t["register_shop_item"] = (Action<DynValue>)(def =>
+        {
+            if (def.Type != DataType.Table || _ctx.Shop == null) return;
+            var d = def.Table;
+            _ctx.Shop.Register(new Core.ShopItemDef
+            {
+                Id = GetStr(d, "id") ?? "unnamed",
+                Title = GetStr(d, "title") ?? GetStr(d, "id") ?? "未命名",
+                Kind = GetStr(d, "kind") ?? "food",
+                Price = Math.Max(0, GetInt(d, "price")),
+                Effects = GetEffects(d, "effects"),
+                Flag = GetStr(d, "flag"),
+                Status = GetStr(d, "status"),
+                Say = GetStr(d, "say")
+            });
+        });
 
         _script.Globals["pet"] = pet;
     }
@@ -141,6 +193,28 @@ public sealed class LuaHost
             Core.DebugLog.Error("lua", $"回调执行失败: {ex.Message}");
             _ctx.Tray.ShowBalloon($"Lua 回调执行失败: {ex.Message}");
         }
+    }
+
+    private static string? GetStr(Table t, string key) =>
+        t.Get(key).Type == DataType.String ? t.Get(key).String : null;
+
+    private static int GetInt(Table t, string key, int fallback = 0) =>
+        t.Get(key).Type == DataType.Number ? (int)t.Get(key).Number : fallback;
+
+    private static bool GetBool(Table t, string key) =>
+        t.Get(key).Type == DataType.Boolean && t.Get(key).Boolean;
+
+    private static Dictionary<string, int> GetEffects(Table t, string key)
+    {
+        var result = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var v = t.Get(key);
+        if (v.Type != DataType.Table) return result;
+        foreach (var pair in v.Table.Pairs)
+        {
+            if (pair.Key.Type == DataType.String && pair.Value.Type == DataType.Number)
+                result[pair.Key.String.ToLowerInvariant()] = (int)pair.Value.Number;
+        }
+        return result;
     }
 
     private Table BuildStatsTable()

@@ -1,0 +1,118 @@
+namespace desq.Core;
+
+public sealed class ShopItemDef
+{
+    public required string Id { get; init; }
+    public required string Title { get; init; }
+    public required string Kind { get; init; }
+    public int Price { get; init; }
+    public Dictionary<string, int> Effects { get; init; } = new();
+    public string? Flag { get; init; }
+    public string? Status { get; init; }
+    public string? Say { get; init; }
+}
+
+public sealed class PurchaseResult
+{
+    public bool Ok { get; init; }
+    public string? Reason { get; init; }
+    public int Price { get; init; }
+    public int MoneyLeft { get; init; }
+
+    public static PurchaseResult Fail(string reason) => new() { Reason = reason };
+}
+
+public sealed class ShopService
+{
+    private static readonly string[] EffectOrder = { "money", "exp", "energy", "mood", "favorability" };
+
+    private readonly Stats _stats;
+    private readonly Inventory _inventory;
+    private readonly Animator _animator;
+    private readonly BubbleService _bubble;
+    private readonly IDictionary<string, bool> _flags;
+    private StateMachine? _stateMachine;
+
+    private readonly List<ShopItemDef> _items = new();
+
+    public ShopService(Stats stats, Inventory inventory, Animator animator,
+        BubbleService bubble, IDictionary<string, bool> flags)
+    {
+        _stats = stats;
+        _inventory = inventory;
+        _animator = animator;
+        _bubble = bubble;
+        _flags = flags;
+    }
+
+    public StateMachine? StateMachineRef
+    {
+        get => _stateMachine;
+        set => _stateMachine = value;
+    }
+
+    public IReadOnlyList<ShopItemDef> Items => _items;
+
+    public ShopItemDef? Find(string id) =>
+        _items.FirstOrDefault(i => i.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+
+    public string? TitleOf(string id) => Find(id)?.Title;
+
+    public void Register(ShopItemDef def)
+    {
+        _items.RemoveAll(i => i.Id.Equals(def.Id, StringComparison.OrdinalIgnoreCase));
+        _items.Add(def);
+    }
+
+    public PurchaseResult Buy(string id)
+    {
+        var def = Find(id);
+        if (def == null) return PurchaseResult.Fail($"商品不存在 [{id}]");
+        if (_stats.Money < def.Price)
+            return PurchaseResult.Fail($"金钱不足（需要 {def.Price}，当前 {_stats.Money}）");
+
+        _stats.Money -= def.Price;
+
+        switch (def.Kind)
+        {
+            case "food":
+            case "tool":
+                _inventory.Add(def.Id, 1);
+                _bubble.Show(def.Say ?? $"买到了「{def.Title}」，已放入仓库");
+                break;
+            case "gift":
+                ApplyEffects(def);
+                _bubble.Show(def.Say ?? $"送出了「{def.Title}」");
+                break;
+        }
+        return new PurchaseResult { Ok = true, Price = def.Price, MoneyLeft = _stats.Money };
+    }
+
+    public (bool ok, string? reason) UseItem(string id)
+    {
+        var def = Find(id);
+        if (def == null) return (false, $"未知物品 [{id}]");
+        if (def.Kind == "tool") return (false, $"「{def.Title}」是道具，无法使用");
+        if (_inventory.Count(id) <= 0) return (false, $"仓库中没有「{def.Title}」");
+
+        _inventory.Take(id);
+        ApplyEffects(def);
+        _bubble.Show(def.Say ?? $"使用了「{def.Title}」");
+        return (true, null);
+    }
+
+    private void ApplyEffects(ShopItemDef def)
+    {
+        foreach (var name in EffectOrder)
+        {
+            if (def.Effects.TryGetValue(name, out var delta) && delta != 0)
+                _stats.Apply(name, delta);
+        }
+        if (!string.IsNullOrEmpty(def.Flag)) _flags[def.Flag] = true;
+        if (!string.IsNullOrEmpty(def.Status))
+        {
+            _stateMachine?.SuppressFor(TimeSpan.FromSeconds(30));
+            _animator.SetStatus(def.Status);
+        }
+    }
+}

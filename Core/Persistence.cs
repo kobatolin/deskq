@@ -6,7 +6,7 @@ namespace desq.Core;
 
 public sealed class Persistence
 {
-    public const int SchemaVersion = 1;
+    public const int SchemaVersion = 2;
 
     private readonly string _dbPath;
 
@@ -37,6 +37,9 @@ public sealed class Persistence
                 ts TEXT NOT NULL,
                 role TEXT NOT NULL,
                 content TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS inventory(
+                item TEXT PRIMARY KEY,
+                count INTEGER NOT NULL);
             """);
         using var check = new SqliteCommand("SELECT COUNT(*) FROM schema_version", conn);
         if ((long)(check.ExecuteScalar() ?? 0L) == 0)
@@ -63,6 +66,7 @@ public sealed class Persistence
             if (s.TryGetValue("mood", out var m)) stats.Mood = m;
             if (s.TryGetValue("favorability", out var f)) stats.Favorability = f;
             if (s.TryGetValue("exp", out var exp)) stats.Exp = exp;
+            if (s.TryGetValue("money", out var money)) stats.Money = money;
         }
 
         var flagsJson = GetKv(conn, "flags");
@@ -76,6 +80,35 @@ public sealed class Persistence
             }
         }
         return true;
+    }
+
+    public Dictionary<string, int> LoadInventory()
+    {
+        using var conn = Open();
+        using var cmd = new SqliteCommand("SELECT item, count FROM inventory", conn);
+        using var reader = cmd.ExecuteReader();
+        var items = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        while (reader.Read())
+            items[reader.GetString(0)] = reader.GetInt32(1);
+        return items;
+    }
+
+    public void SaveInventory(IReadOnlyDictionary<string, int> items)
+    {
+        using var conn = Open();
+        using var tx = conn.BeginTransaction();
+        using (var del = new SqliteCommand("DELETE FROM inventory", conn, tx))
+            del.ExecuteNonQuery();
+        foreach (var (item, count) in items)
+        {
+            if (count <= 0) continue;
+            using var cmd = new SqliteCommand(
+                "INSERT INTO inventory(item, count) VALUES ($i, $c)", conn, tx);
+            cmd.Parameters.AddWithValue("$i", item);
+            cmd.Parameters.AddWithValue("$c", count);
+            cmd.ExecuteNonQuery();
+        }
+        tx.Commit();
     }
 
     public void AppendDialogue(string role, string content)

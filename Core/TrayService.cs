@@ -8,6 +8,7 @@ public sealed class TrayService : IDisposable
     private readonly ToolStripMenuItem _topMostItem;
     private readonly ToolStripMenuItem _visibilityItem;
     private readonly ToolStripSeparator _separator;
+    private readonly Dictionary<string, ToolStripMenuItem> _dynamicMenus = new();
 
     public TrayService(PetWindow window, Animator animator)
     {
@@ -143,6 +144,25 @@ public sealed class TrayService : IDisposable
 
         var menu = _icon.ContextMenuStrip!;
         menu.Items.Insert(menu.Items.IndexOf(_separator), voiceMenu);
+    }
+
+    public void SetDynamicMenu(string key, ToolStripMenuItem? menu)
+    {
+        var strip = _icon.ContextMenuStrip!;
+        if (strip.InvokeRequired)
+        {
+            strip.Invoke(() => SetDynamicMenu(key, menu));
+            return;
+        }
+        if (_dynamicMenus.TryGetValue(key, out var old))
+        {
+            strip.Items.Remove(old);
+            old.Dispose();
+            _dynamicMenus.Remove(key);
+        }
+        if (menu == null) return;
+        strip.Items.Insert(strip.Items.IndexOf(_separator), menu);
+        _dynamicMenus[key] = menu;
     }
 
     public IReadOnlyList<string> ListMenuTitles()
