@@ -7,7 +7,7 @@ Windows 桌宠（C# WinForms, net10.0-windows）。工作流：改代码 → 构
 - WSL 内**没有** dotnet。用 Windows 侧 SDK：`"/mnt/c/Program Files/dotnet/dotnet.exe"`（10.0.400）
 - 路径必须为正斜杠 Windows 路径：`'D:/workspace/deskq/desq.csproj'`。反斜杠路径会报 MSB1009 "项目文件不存在"
 - 构建：`dotnet build 'D:/workspace/deskq/desq.csproj' -v q`
-- 启动/查杀：`cmd.exe /c start "" <exe>` 会挂住 bash（等超时即可，进程已分离）；`tasklist.exe /FI "IMAGENAME eq desq.exe"`（是 `/FI` 不是 `//FI`）；`taskkill.exe /F /IM desq.exe`
+- 启动/查杀：用 `powershell.exe -NoProfile -Command "Start-Process 'D:\\workspace\\deskq\\bin\\Debug\\net10.0-windows\\desq.exe'"` 启动（立即返回）；**不要**用 `cmd.exe /c start "" <exe>`（会挂住 bash 等超时）；`tasklist.exe /FI "IMAGENAME eq desq.exe"`（是 `/FI` 不是 `//FI`）；`taskkill.exe /F /IM desq.exe`
 - WSL 的 curl 无法访问 Windows localhost，测试 API 用 `"/mnt/c/Windows/System32/curl.exe"`
 
 ## 验证方式：调试 HTTP API（核心）

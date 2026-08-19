@@ -43,5 +43,11 @@
 [2026-08-19] qwen3 思考链耗尽 max_tokens 导致回复为空
 - 现象：real 模式对话返回 `reply:""`，无错误日志
 - 原因：qwen3:4b 思考链极长（实测约 2000 token），max_tokens=300 全耗在 reasoning 上，content 为空（finish_reason=length）；Ollama OpenAI 兼容端点忽略 `think:false` 与 `/no_think`
-- 解决方案：max_tokens 调至 4096（响应延迟约 1-2 分钟）。根治需走 Ollama 原生 /api/chat（支持 think:false）或换非思考模型，归"多 provider LLM 抽象"预留项
+- 解决方案：max_tokens 调至 4096、HttpClient 超时 60s→180s（响应延迟约 1-2 分钟）。根治需走 Ollama 原生 /api/chat（支持 think:false）或换非思考模型，归"多 provider LLM 抽象"预留项
 - 状态：已规避（待根治）
+
+[2026-08-19] 读条窗内容超出底框 / 对话气泡左上溢出
+- 现象：交互读条小窗的标题/百分比贴到纸底边缘甚至超出；对话气泡文本左上角略微溢出边框
+- 原因：读条窗用纸素材直接 `DrawImage` 整体拉伸（圆角边框变形、无九宫格），内容内边距不足；气泡用 Label+1px 边框自绘，文本测量与排版不一致
+- 解决方案：抽出 `Ui/Gdi`（九宫格/圆角共用），读条窗改九宫格绘制并重排版（标题 y=8、进度条与百分比同行右置、窗高 56）；气泡改全自绘——TextRenderer 精确测量定窗体尺寸，圆角白底+边框+文本内缩（BubbleService.cs）
+- 状态：已修复

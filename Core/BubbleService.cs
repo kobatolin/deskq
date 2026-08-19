@@ -32,31 +32,32 @@ public sealed class BubbleService
 
     private sealed class BubbleForm : Form
     {
+        private const int MaxTextWidth = 260;
+        private static readonly Padding ContentPadding = new(14, 10, 14, 10);
+
         private readonly System.Windows.Forms.Timer _hideTimer;
+        private readonly string _text;
+        private readonly Font _font;
 
         public BubbleForm(string text)
         {
+            _text = text;
+            _font = new Font("Microsoft YaHei UI", 9f);
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
             TopMost = true;
             BackColor = Color.White;
             Opacity = 0.95;
             StartPosition = FormStartPosition.Manual;
-            Padding = new Padding(10, 6, 10, 6);
-            AutoSize = true;
-            AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            DoubleBuffered = true;
 
-            var label = new Label
-            {
-                Text = text,
-                AutoSize = true,
-                MaximumSize = new Size(260, 0),
-                Font = new Font("Microsoft YaHei UI", 9f),
-                ForeColor = Color.FromArgb(40, 40, 40)
-            };
-            Controls.Add(label);
+            var textSize = TextRenderer.MeasureText(text, _font,
+                new Size(MaxTextWidth, 0), TextFormatFlags.WordBreak);
+            Size = new Size(
+                textSize.Width + ContentPadding.Left + ContentPadding.Right + 2,
+                textSize.Height + ContentPadding.Top + ContentPadding.Bottom + 2);
+
             Click += (_, _) => Close();
-            label.Click += (_, _) => Close();
 
             var seconds = Math.Clamp(text.Length / 5, 3, 12);
             _hideTimer = new System.Windows.Forms.Timer { Interval = seconds * 1000 };
@@ -77,13 +78,31 @@ public sealed class BubbleService
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            using var pen = new Pen(Color.FromArgb(180, 180, 180));
-            e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
+            var g = e.Graphics;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            var rect = new Rectangle(0, 0, Width - 1, Height - 1);
+            using (var path = Ui.Gdi.Rounded(rect, 8))
+            using (var bgBrush = new SolidBrush(BackColor))
+            {
+                g.FillPath(bgBrush, path);
+                using var pen = new Pen(Color.FromArgb(180, 180, 180));
+                g.DrawPath(pen, path);
+            }
+            TextRenderer.DrawText(g, _text, _font,
+                new Rectangle(ContentPadding.Left + 1, ContentPadding.Top + 1,
+                    Width - ContentPadding.Left - ContentPadding.Right - 2,
+                    Height - ContentPadding.Top - ContentPadding.Bottom - 2),
+                Color.FromArgb(40, 40, 40),
+                TextFormatFlags.WordBreak | TextFormatFlags.Left | TextFormatFlags.Top);
         }
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) _hideTimer.Dispose();
+            if (disposing)
+            {
+                _hideTimer.Dispose();
+                _font.Dispose();
+            }
             base.Dispose(disposing);
         }
     }
