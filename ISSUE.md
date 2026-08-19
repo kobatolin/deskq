@@ -33,3 +33,9 @@
 - 原因：Microsoft.Data.Sqlite 默认连接池在连接 Dispose 后仍持有文件句柄
 - 解决方案：连接串加 `Pooling=False`；导出改用 `VACUUM INTO` 生成临时快照再打包（Persistence.cs ExportZip）
 - 状态：已修复
+
+[2026-08-19] MoonSharp string.byte 对非 Latin-1 字符不可用
+- 现象：Lua `filter_tts` 用 `string.byte` 逐字符判断 emoji，过滤完全不生效且无报错
+- 原因：MoonSharp 的 `string.byte` 内部按 8 位编码转换，超出 Latin-1 的字符一律返回 63（`?`）；中文/emoji 均无法取到真实码值
+- 解决方案：沙箱新增 `pet.char_code(text, i)`（C# 侧直接返回 UTF-16 码元，1 起始越界 -1），core.lua `filter_tts` 改用它判断代理对与符号区
+- 状态：已修复

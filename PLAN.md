@@ -52,8 +52,14 @@
 - [x] DBGAPI.md 端点文档
 - [x] curl 端到端验收通过（状态机/对话/菜单/动画/日志全链路）
 
+## M4.6 TTS 音色与文本过滤
+- [x] SapiTts 音色枚举/切换（GetVoices/SetVoice），config.json `tts_voice`
+- [x] 托盘 "TTS 音色" 子菜单 + `GET /api/tts/voices`、`POST /api/tts/voice`
+- [x] TTS 文本过滤管线：原文 → config `tts_strip_pattern` 正则 → Lua `filter_tts` → TTS
+- [x] pet.char_code 沙箱 API + core.lua filter_tts emoji 过滤示例
+- [x] curl 端到端验收通过（枚举/切换/持久化/过滤日志/托盘点击）
+
 ## 后续预留
-- TTS 音色选择（枚举 SAPI 音色，config.json `tts_voice`，托盘/API 切换）
 - Live2D 接入
 - 在线 TTS 模型 API（Edge-TTS 等）
 - 多 provider LLM 抽象

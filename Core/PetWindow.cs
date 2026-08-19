@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using desq.Llm;
 using desq.Scripting;
 using desq.Tts;
@@ -31,11 +32,53 @@ public sealed class PetWindow : Form
     internal StateMachine StateMachineRef => _stateMachine;
     internal Persistence PersistenceRef => _persistence;
     internal ChatCache ChatCacheRef => _chatCache;
+    internal ITtsEngine TtsRef => _tts;
     internal LlmConfig LlmConfigRef => _llmConfig;
     internal IDictionary<string, bool> FlagsRef => _petCtx.Flags;
 
     internal void SayViaBubble(string text) => _bubble.Show(text);
-    internal void SpeakViaTts(string text) => _tts.Speak(text);
+    internal void SpeakViaTts(string text) => SpeakFiltered(text);
+
+    internal bool SetTtsVoice(string? name)
+    {
+        if (!_tts.SetVoice(name)) return false;
+        _llmConfig.TtsVoice = string.IsNullOrWhiteSpace(name) ? null : name;
+        _llmConfig.Save();
+        return true;
+    }
+
+    private void SpeakFiltered(string text)
+    {
+        var prepared = PrepareTtsText(text);
+        if (prepared == null) return;
+        _tts.Speak(prepared);
+    }
+
+    private string? PrepareTtsText(string text)
+    {
+        var result = text;
+
+        var pattern = _llmConfig.TtsStripPattern;
+        if (!string.IsNullOrEmpty(pattern))
+        {
+            try
+            {
+                result = Regex.Replace(result, pattern, "");
+                result = Regex.Replace(result, @"\s+", " ").Trim();
+            }
+            catch (Exception ex)
+            {
+                DebugLog.Error("tts", $"tts_strip_pattern 非法 [{pattern}]: {ex.Message}，已跳过正则阶段");
+            }
+        }
+
+        var filtered = _lua.FilterTts(result);
+        if (filtered != null) result = filtered;
+
+        if (string.IsNullOrWhiteSpace(result)) return null;
+        if (result != text) DebugLog.Info("tts", $"过滤: [{text}] -> [{result}]");
+        return result;
+    }
     private Point _dragOffset;
 
     public PetWindow()
@@ -67,6 +110,9 @@ public sealed class PetWindow : Form
         _llmClient = new LlmClient(_llmConfig);
         _chatCache = new ChatCache(Path.Combine(AppContext.BaseDirectory, "data", "chat_cache.json"));
         _tts = new SapiTts();
+        if (!string.IsNullOrWhiteSpace(_llmConfig.TtsVoice) &&
+            !_tts.SetVoice(_llmConfig.TtsVoice))
+            DebugLog.Error("tts", $"配置音色 [{_llmConfig.TtsVoice}] 不可用，已回落系统默认");
 
         _lua = new LuaHost(ctx);
         _lua.LoadDirectory(Path.Combine(AppContext.BaseDirectory, "scripts"));
@@ -74,6 +120,7 @@ public sealed class PetWindow : Form
 
         _tray.AddChatMenu(OpenChat, SetApiKey);
         _tray.AddDataMenu(ExportData, ImportData, ResetStats, ClearDialogueLog);
+        _tray.AddVoiceMenu(_tts.GetVoices(), () => _llmConfig.TtsVoice, v => SetTtsVoice(v));
 
         _saveTimer = new System.Windows.Forms.Timer { Interval = 30_000 };
         _saveTimer.Tick += (_, _) => SaveState();
@@ -213,7 +260,7 @@ public sealed class PetWindow : Form
         _stats.Exp += 2;
 
         _bubble.Show(reply.Reply);
-        if (_llmConfig.TtsEnabled) _tts.Speak(reply.Reply);
+        if (_llmConfig.TtsEnabled) SpeakFiltered(reply.Reply);
         if (!string.IsNullOrEmpty(reply.StatusHint))
         {
             _stateMachine.SuppressFor(TimeSpan.FromSeconds(30));

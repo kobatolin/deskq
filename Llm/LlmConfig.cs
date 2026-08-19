@@ -10,6 +10,8 @@ public sealed class LlmConfig
     public string Model { get; set; } = "gpt-4o-mini";
     public int MaxReplyChars { get; set; } = 120;
     public bool TtsEnabled { get; set; } = true;
+    public string? TtsVoice { get; set; }
+    public string? TtsStripPattern { get; set; }
     public string? ApiKey { get; private set; }
 
     public bool? DebugApiEnabled { get; set; }
@@ -32,6 +34,10 @@ public sealed class LlmConfig
             if (root.TryGetProperty("model", out var m)) cfg.Model = m.GetString() ?? cfg.Model;
             if (root.TryGetProperty("max_reply_chars", out var mc)) cfg.MaxReplyChars = mc.GetInt32();
             if (root.TryGetProperty("tts_enabled", out var te)) cfg.TtsEnabled = te.GetBoolean();
+            if (root.TryGetProperty("tts_voice", out var tv) && tv.ValueKind == JsonValueKind.String)
+                cfg.TtsVoice = tv.GetString();
+            if (root.TryGetProperty("tts_strip_pattern", out var tsp) && tsp.ValueKind == JsonValueKind.String)
+                cfg.TtsStripPattern = tsp.GetString();
             if (root.TryGetProperty("debug_api_enabled", out var de) &&
                 de.ValueKind is JsonValueKind.True or JsonValueKind.False)
                 cfg.DebugApiEnabled = de.GetBoolean();
@@ -63,6 +69,8 @@ public sealed class LlmConfig
             model = Model,
             max_reply_chars = MaxReplyChars,
             tts_enabled = TtsEnabled,
+            tts_voice = TtsVoice,
+            tts_strip_pattern = TtsStripPattern,
             api_key_enc = _apiKeyEnc,
             debug_api_enabled = DebugApiEnabled,
             debug_api_port = DebugApiPort

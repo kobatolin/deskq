@@ -22,7 +22,8 @@ Windows 平台桌面宠物，支持 TTS 语音、接入 OpenAI 兼容 LLM endpoi
 - Lua 扩展：递归加载 scripts 目录，注册功能/操作与状态机规则
 - 持久化：SQLite，可清理、可导入导出（带 schema 版本）
 - LLM 对话：JSON 格式输出（reply/emotion/status_hint/action），字数限制，本地 JSON 缓存对话
-- TTS：SAPI 朗读 LLM 回复，抽象 ITtsEngine 接口
+- TTS：SAPI 朗读 LLM 回复，抽象 ITtsEngine 接口；音色可选（config.json `tts_voice` / 托盘 / API）
+- TTS 文本过滤管线：原文 → config `tts_strip_pattern` 正则 → Lua `filter_tts(text)`（示例实现 emoji 剔除）→ TTS
 - 右下角系统托盘
 
 ## 关键设计决策
@@ -30,7 +31,7 @@ Windows 平台桌面宠物，支持 TTS 语音、接入 OpenAI 兼容 LLM endpoi
 2. LLM 输出强制 JSON schema，解析失败重试 1 次，再失败正则兜底提取纯文本
 3. API key 使用 Windows DPAPI (ProtectedData) 加密存储
 4. 动画帧时长逐帧解析自文件名（默认 125ms），数字子目录按序拼接为单段动画
-5. Lua 沙箱禁用 os/io，仅暴露 pet.* API
+5. Lua 沙箱禁用 os/io，仅暴露 pet.* API；取字符码用 `pet.char_code`（MoonSharp `string.byte` 对非 Latin-1 字符不可靠，见 ISSUE.md）
 
 ## 目录结构
 ```

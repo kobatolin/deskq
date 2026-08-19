@@ -17,10 +17,10 @@
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/health` | 探活，返回 version / uptime_sec |
-| GET | `/api/state` | 总览：stats、flags、当前动画 status、窗口位置/可见/置顶 |
+| GET | `/api/state` | 总览：stats、flags、当前动画 status、tts（enabled/voice/configured_voice/strip_pattern）、窗口位置/可见/置顶 |
 | POST | `/api/state/eval` | 立即执行一次 Lua `get_status` 求值，返回 `{evaluated, current}` |
 | GET | `/api/logs?limit=N` | 内存环形日志（Lua/LLM/API 错误均在此，容量 200） |
-| GET | `/api/config` | 脱敏配置（has_api_key 布尔，不返回 key 本体） |
+| GET | `/api/config` | 脱敏配置（has_api_key 布尔，不返回 key 本体；含 tts_voice / tts_strip_pattern） |
 
 ### 数值与标志
 
@@ -39,7 +39,9 @@
 | GET | `/api/animations` | - | 可用 status 列表（两段式 category/variant） |
 | POST | `/api/animation` | `{"status":"IDEL/Boring"}` | 切换动画，返回 `{applied, current}`（验证回落链） |
 | POST | `/api/say` | `{"text":"..."}` | 气泡显示 |
-| POST | `/api/tts` | `{"text":"..."}` | TTS 朗读 |
+| POST | `/api/tts` | `{"text":"..."}` | TTS 朗读（先经过滤管线：`tts_strip_pattern` 正则 → Lua `filter_tts`） |
+| GET | `/api/tts/voices` | - | 已安装 SAPI 音色列表 + 当前音色 + 配置音色 |
+| POST | `/api/tts/voice` | `{"voice":"Microsoft Zira Desktop"}` | 切换音色并写入 config.json `tts_voice`；`null`/省略恢复系统默认；未知名称 400 |
 | POST | `/api/window` | `{"x":100,"y":100,"visible":true,"topmost":true}` | 窗口控制（字段均可选） |
 
 ### 对话（LLM 管线）

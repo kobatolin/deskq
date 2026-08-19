@@ -67,6 +67,8 @@ public sealed class LuaHost
                 _handlers[eventName] = list = new List<DynValue>();
             list.Add(fn);
         });
+        t["char_code"] = (Func<string, int, int>)((text, i) =>
+            i >= 1 && i <= text.Length ? text[i - 1] : -1);
 
         _script.Globals["pet"] = pet;
     }
@@ -103,6 +105,22 @@ public sealed class LuaHost
             Core.DebugLog.Error("lua", $"get_status 执行失败: {ex.Message}");
             _ctx.Tray.ShowBalloon($"get_status 执行失败: {ex.Message}");
             return null;
+        }
+    }
+
+    public string? FilterTts(string text)
+    {
+        var fn = _script.Globals.Get("filter_tts");
+        if (fn.Type != DataType.Function) return null;
+        try
+        {
+            var result = _script.Call(fn, text);
+            return result.Type == DataType.String ? result.String : text;
+        }
+        catch (Exception ex)
+        {
+            Core.DebugLog.Error("lua", $"filter_tts 执行失败: {ex.Message}");
+            return text;
         }
     }
 

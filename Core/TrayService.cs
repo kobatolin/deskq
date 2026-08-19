@@ -113,6 +113,38 @@ public sealed class TrayService : IDisposable
         menu.Items.Insert(menu.Items.IndexOf(_separator), dataMenu);
     }
 
+    public void AddVoiceMenu(IReadOnlyList<string> voices, Func<string?> getCurrent, Action<string?> onSelect)
+    {
+        var voiceMenu = new ToolStripMenuItem("TTS 音色");
+        var items = new List<ToolStripMenuItem>();
+
+        void Refresh()
+        {
+            var current = getCurrent();
+            foreach (var item in items)
+                item.Checked = string.Equals(item.Tag as string, current, StringComparison.Ordinal);
+        }
+
+        var defaultItem = new ToolStripMenuItem("默认", null, (_, _) => { onSelect(null); Refresh(); });
+        items.Add(defaultItem);
+        voiceMenu.DropDownItems.Add(defaultItem);
+
+        foreach (var voice in voices)
+        {
+            var item = new ToolStripMenuItem(voice, null, (_, _) => { onSelect(voice); Refresh(); })
+            {
+                Tag = voice
+            };
+            items.Add(item);
+            voiceMenu.DropDownItems.Add(item);
+        }
+
+        Refresh();
+
+        var menu = _icon.ContextMenuStrip!;
+        menu.Items.Insert(menu.Items.IndexOf(_separator), voiceMenu);
+    }
+
     public IReadOnlyList<string> ListMenuTitles()
     {
         var titles = new List<string>();

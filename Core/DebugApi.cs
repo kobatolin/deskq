@@ -124,6 +124,13 @@ public sealed class DebugApi : IDisposable
                 stats = _host.StatsRef.Snapshot(),
                 flags = _host.FlagsRef,
                 status = _host.AnimatorRef.CurrentStatus,
+                tts = new
+                {
+                    enabled = _host.LlmConfigRef.TtsEnabled,
+                    voice = _host.TtsRef.CurrentVoice,
+                    configured_voice = _host.LlmConfigRef.TtsVoice,
+                    strip_pattern = _host.LlmConfigRef.TtsStripPattern
+                },
                 window = new
                 {
                     x = _host.Location.X,
@@ -202,6 +209,31 @@ public sealed class DebugApi : IDisposable
             {
                 _host.SpeakViaTts(text);
                 return new { spoken = true, text };
+            });
+        }
+
+        if (method == "GET" && path == "/api/tts/voices")
+            return Ui(() => new
+            {
+                voices = _host.TtsRef.GetVoices(),
+                current = _host.TtsRef.CurrentVoice,
+                configured = _host.LlmConfigRef.TtsVoice
+            });
+
+        if (method == "POST" && path == "/api/tts/voice")
+        {
+            var doc = RequireBody(body);
+            var voice = doc.TryGetProperty("voice", out var v) &&
+                        v.ValueKind == JsonValueKind.String
+                ? v.GetString()
+                : null;
+            return Ui(() =>
+            {
+                if (!string.IsNullOrWhiteSpace(voice) &&
+                    !_host.TtsRef.GetVoices().Contains(voice, StringComparer.OrdinalIgnoreCase))
+                    throw new ApiError(400, $"未知音色 [{voice}]");
+                var applied = _host.SetTtsVoice(voice);
+                return new { applied, current = _host.TtsRef.CurrentVoice };
             });
         }
 
@@ -292,6 +324,8 @@ public sealed class DebugApi : IDisposable
                 model = cfg.Model,
                 max_reply_chars = cfg.MaxReplyChars,
                 tts_enabled = cfg.TtsEnabled,
+                tts_voice = cfg.TtsVoice,
+                tts_strip_pattern = cfg.TtsStripPattern,
                 has_api_key = cfg.HasApiKey,
                 debug_api_port = cfg.DebugApiPort,
                 debug_api_enabled = cfg.DebugApiEnabled
