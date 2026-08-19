@@ -12,6 +12,9 @@ public sealed class LlmConfig
     public bool TtsEnabled { get; set; } = true;
     public string? TtsVoice { get; set; }
     public string? TtsStripPattern { get; set; }
+    public string? UserPrompt { get; set; }
+    public string UiTheme { get; set; } = "default";
+    public int HoverCardDelayMs { get; set; } = 800;
     public string? ApiKey { get; private set; }
 
     public bool? DebugApiEnabled { get; set; }
@@ -38,6 +41,11 @@ public sealed class LlmConfig
                 cfg.TtsVoice = tv.GetString();
             if (root.TryGetProperty("tts_strip_pattern", out var tsp) && tsp.ValueKind == JsonValueKind.String)
                 cfg.TtsStripPattern = tsp.GetString();
+            if (root.TryGetProperty("user_prompt", out var up) && up.ValueKind == JsonValueKind.String)
+                cfg.UserPrompt = up.GetString();
+            if (root.TryGetProperty("ui_theme", out var ut) && ut.ValueKind == JsonValueKind.String)
+                cfg.UiTheme = ut.GetString() ?? cfg.UiTheme;
+            if (root.TryGetProperty("hover_card_delay_ms", out var hd)) cfg.HoverCardDelayMs = hd.GetInt32();
             if (root.TryGetProperty("debug_api_enabled", out var de) &&
                 de.ValueKind is JsonValueKind.True or JsonValueKind.False)
                 cfg.DebugApiEnabled = de.GetBoolean();
@@ -71,6 +79,9 @@ public sealed class LlmConfig
             tts_enabled = TtsEnabled,
             tts_voice = TtsVoice,
             tts_strip_pattern = TtsStripPattern,
+            user_prompt = UserPrompt,
+            ui_theme = UiTheme,
+            hover_card_delay_ms = HoverCardDelayMs,
             api_key_enc = _apiKeyEnc,
             debug_api_enabled = DebugApiEnabled,
             debug_api_port = DebugApiPort

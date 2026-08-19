@@ -67,7 +67,7 @@ public sealed class LlmClient : IDisposable
             model = _config.Model,
             messages,
             response_format = new { type = "json_object" },
-            max_tokens = 300
+            max_tokens = 4096
         });
 
         using var request = new HttpRequestMessage(HttpMethod.Post,
@@ -101,11 +101,12 @@ public sealed class LlmClient : IDisposable
         }
     }
 
-    private string BuildSystemPrompt(IReadOnlyList<string>? statuses, bool strict)
+    internal string BuildSystemPrompt(IReadOnlyList<string>? statuses, bool strict)
     {
         var sb = new StringBuilder();
-        sb.Append("你是一个住在用户桌面上的可爱桌宠，正在与用户对话。");
-        sb.Append($"回复不超过{_config.MaxReplyChars}字，语气活泼简短。");
+        sb.Append(string.IsNullOrWhiteSpace(_config.UserPrompt)
+            ? $"你是一个住在用户桌面上的可爱桌宠，正在与用户对话。回复不超过{_config.MaxReplyChars}字，语气活泼简短。"
+            : _config.UserPrompt.Trim());
         sb.Append("只输出JSON对象，格式：{\"reply\":\"回复内容\",\"emotion\":\"情绪词\",\"status_hint\":\"动画状态\"}。");
         if (statuses is { Count: > 0 })
             sb.Append($"status_hint 必须从以下列表选择：[{string.Join(", ", statuses)}]。");

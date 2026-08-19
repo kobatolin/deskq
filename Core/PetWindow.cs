@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using desq.Llm;
+using desq.Ui;
 using desq.Scripting;
 using desq.Tts;
 
@@ -21,6 +22,9 @@ public sealed class PetWindow : Form
     private readonly LlmClient _llmClient;
     private readonly ChatCache _chatCache;
     private readonly ITtsEngine _tts;
+    private readonly ThemeManager _themeManager;
+    private readonly StatusCardService _statusCard;
+    private readonly System.Windows.Forms.Timer _hoverTimer;
     private bool _chatBusy;
     private bool _dragging;
     private DebugApi? _debugApi;
@@ -33,6 +37,7 @@ public sealed class PetWindow : Form
     internal Persistence PersistenceRef => _persistence;
     internal ChatCache ChatCacheRef => _chatCache;
     internal ITtsEngine TtsRef => _tts;
+    internal StatusCardService StatusCardRef => _statusCard;
     internal LlmConfig LlmConfigRef => _llmConfig;
     internal IDictionary<string, bool> FlagsRef => _petCtx.Flags;
 
@@ -43,6 +48,24 @@ public sealed class PetWindow : Form
     {
         if (!_tts.SetVoice(name)) return false;
         _llmConfig.TtsVoice = string.IsNullOrWhiteSpace(name) ? null : name;
+        _llmConfig.Save();
+        return true;
+    }
+
+    internal void SetUserPrompt(string? prompt)
+    {
+        _llmConfig.UserPrompt = string.IsNullOrWhiteSpace(prompt) ? null : prompt.Trim();
+        _llmConfig.Save();
+    }
+
+    internal string EffectiveSystemPrompt() =>
+        _llmClient.BuildSystemPrompt(_animator.AvailableStatuses, strict: false);
+
+    internal bool SetUiTheme(string name)
+    {
+        if (!_themeManager.Exists(name)) return false;
+        _statusCard.SetTheme(name);
+        _llmConfig.UiTheme = name;
         _llmConfig.Save();
         return true;
     }
@@ -122,6 +145,24 @@ public sealed class PetWindow : Form
         _tray.AddDataMenu(ExportData, ImportData, ResetStats, ClearDialogueLog);
         _tray.AddVoiceMenu(_tts.GetVoices(), () => _llmConfig.TtsVoice, v => SetTtsVoice(v));
 
+        _themeManager = new ThemeManager(Path.Combine(AppContext.BaseDirectory, "themes"));
+        _statusCard = new StatusCardService(this, _stats, _themeManager, _llmConfig.UiTheme);
+        _hoverTimer = new System.Windows.Forms.Timer { Interval = _llmConfig.HoverCardDelayMs };
+        _hoverTimer.Tick += (_, _) =>
+        {
+            _hoverTimer.Stop();
+            if (!_dragging) _statusCard.Show();
+        };
+        MouseEnter += (_, _) =>
+        {
+            if (!_dragging) _hoverTimer.Start();
+        };
+        MouseLeave += (_, _) =>
+        {
+            _hoverTimer.Stop();
+            _statusCard.Hide();
+        };
+
         _saveTimer = new System.Windows.Forms.Timer { Interval = 30_000 };
         _saveTimer.Tick += (_, _) => SaveState();
         _saveTimer.Start();
@@ -188,6 +229,8 @@ public sealed class PetWindow : Form
     private void OnMouseDown(object? sender, MouseEventArgs e)
     {
         if (e.Button != MouseButtons.Left) return;
+        _hoverTimer.Stop();
+        _statusCard.Hide();
         _dragging = true;
         _dragOffset = e.Location;
         _stats.Stop();
@@ -355,6 +398,8 @@ public sealed class PetWindow : Form
         SaveState();
         _debugApi?.Dispose();
         _saveTimer.Dispose();
+        _hoverTimer.Dispose();
+        _statusCard.Dispose();
         _stateMachine.Dispose();
         _tts.Dispose();
         _llmClient.Dispose();

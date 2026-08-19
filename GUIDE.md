@@ -21,9 +21,11 @@ Windows 平台桌面宠物，支持 TTS 语音、接入 OpenAI 兼容 LLM endpoi
 - Lua 扩展：递归加载 scripts 目录，注册功能/操作与状态机规则
 - Lua 扩展：递归加载 scripts 目录，注册功能/操作与状态机规则
 - 持久化：SQLite，可清理、可导入导出（带 schema 版本）
-- LLM 对话：JSON 格式输出（reply/emotion/status_hint/action），字数限制，本地 JSON 缓存对话
+- LLM 对话：JSON 格式输出（reply/emotion/status_hint/action），字数限制，本地 JSON 缓存对话；系统提示人设段可由 config.json `user_prompt` 自定义
 - TTS：SAPI 朗读 LLM 回复，抽象 ITtsEngine 接口；音色可选（config.json `tts_voice` / 托盘 / API）
 - TTS 文本过滤管线：原文 → config `tts_strip_pattern` 正则 → Lua `filter_tts(text)`（示例实现 emoji 剔除）→ TTS
+- 悬停状态卡：悬停 `hover_card_delay_ms`（默认 800ms）显示 Lv + 体力/心情/好感/经验状态条；便贴纸主题
+- UI 主题系统：`themes/<name>/theme.css` + PNG 素材（轻量 CSS 子集 + 九宫格），`ui_theme` 配置可换肤，渲染接口 `IStatusCardRenderer` 预留扩展
 - 右下角系统托盘
 
 ## 关键设计决策

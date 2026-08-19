@@ -5,10 +5,10 @@
 ## 进行中
 
 ## 待办
-- [ ] 自定义 User Prompt
-- [ ] 鼠标悬停在角色上一段时间后显示状态
 
 ## 已完成
+- [x] 鼠标悬停显示状态卡（便贴纸主题：素材+css 可换肤；数值+状态条；snapshot 端点验证通过）
+- [x] 自定义 User Prompt（config.json user_prompt 替换人设段，API 读写，real 对话验证通过）
 - [x] TTS 音色选择（枚举 SAPI 音色 / config.json tts_voice / 托盘+API 切换）+ 文本过滤管线（正则→Lua filter_tts→TTS）
 - [x] M1 / M2 / M3 全部
 - [x] M4 全部实现（构建 0 警告 0 错误，config.json 自动生成）

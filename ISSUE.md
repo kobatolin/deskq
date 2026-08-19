@@ -39,3 +39,9 @@
 - 原因：MoonSharp 的 `string.byte` 内部按 8 位编码转换，超出 Latin-1 的字符一律返回 63（`?`）；中文/emoji 均无法取到真实码值
 - 解决方案：沙箱新增 `pet.char_code(text, i)`（C# 侧直接返回 UTF-16 码元，1 起始越界 -1），core.lua `filter_tts` 改用它判断代理对与符号区
 - 状态：已修复
+
+[2026-08-19] qwen3 思考链耗尽 max_tokens 导致回复为空
+- 现象：real 模式对话返回 `reply:""`，无错误日志
+- 原因：qwen3:4b 思考链极长（实测约 2000 token），max_tokens=300 全耗在 reasoning 上，content 为空（finish_reason=length）；Ollama OpenAI 兼容端点忽略 `think:false` 与 `/no_think`
+- 解决方案：max_tokens 调至 4096（响应延迟约 1-2 分钟）。根治需走 Ollama 原生 /api/chat（支持 think:false）或换非思考模型，归"多 provider LLM 抽象"预留项
+- 状态：已规避（待根治）

@@ -43,12 +43,19 @@
 | GET | `/api/tts/voices` | - | 已安装 SAPI 音色列表 + 当前音色 + 配置音色 |
 | POST | `/api/tts/voice` | `{"voice":"Microsoft Zira Desktop"}` | 切换音色并写入 config.json `tts_voice`；`null`/省略恢复系统默认；未知名称 400 |
 | POST | `/api/window` | `{"x":100,"y":100,"visible":true,"topmost":true}` | 窗口控制（字段均可选） |
+| GET | `/api/hover-card` | - | 状态卡：visible/bounds/theme/渲染数据 |
+| POST | `/api/hover-card` | `{"visible":true}` | 强制显隐悬停状态卡 |
+| GET | `/api/hover-card/snapshot` | - | 状态卡离屏渲染 PNG（`image/png`，可存图人工核对样式） |
+| GET | `/api/theme` | - | 可用主题列表 + 当前主题 |
+| POST | `/api/theme` | `{"name":"default"}` | 切换 UI 主题并写入 config.json `ui_theme`；未知名称 400 |
 
 ### 对话（LLM 管线）
 
 | 方法 | 路径 | 请求体 | 说明 |
 |---|---|---|---|
 | POST | `/api/chat` | `{"text":"你好","mode":"dry"}` | 注入对话。`mode=dry`（默认）跳过 LLM 返回构造 reply；`mode=real` 走真实 LLM（需 api_key） |
+| GET | `/api/prompt` | - | 当前 user_prompt 与生效的完整系统提示（含 status 列表） |
+| POST | `/api/prompt` | `{"prompt":"..."}` | 设置人设段并写入 config.json `user_prompt`；`null`/省略恢复默认（JSON 格式指令不受影响） |
 | GET | `/api/chat/cache` | - | 当前滚动对话缓存 |
 | GET | `/api/dialogue?limit=N` | - | SQLite dialogue_log（默认 50 条，上限 500） |
 

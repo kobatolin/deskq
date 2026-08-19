@@ -59,6 +59,19 @@
 - [x] pet.char_code 沙箱 API + core.lua filter_tts emoji 过滤示例
 - [x] curl 端到端验收通过（枚举/切换/持久化/过滤日志/托盘点击）
 
+## M4.7 自定义 User Prompt
+- [x] config.json `user_prompt` 替换系统提示人设段（JSON 格式指令保持硬编码）
+- [x] `GET /api/prompt`（含生效完整提示）/ `POST /api/prompt`（空=恢复默认）
+- [x] real 模式端到端验证（猫娘人设生效）；max_tokens 300→4096 适配 qwen3 思考链
+
+## M5 悬停状态卡 + 主题系统
+- [x] 主题系统：`themes/<name>/theme.css` + PNG 素材，轻量 CSS 子集解析（九宫格/颜色/字体/尺寸）
+- [x] default 便贴纸主题（SVG 源 + 生成 PNG：纸底/胶带）
+- [x] StatusCardForm：Lv + 体力/心情/好感/经验四条状态条，悬停 800ms（`hover_card_delay_ms`）触发，Stats.Changed 实时刷新
+- [x] `IStatusCardRenderer` 渲染接口隔离，换肤 = 换主题目录；`ui_theme` 配置 + `/api/theme` 切换
+- [x] 调试端点：`/api/hover-card`（显隐/数据）、`/api/hover-card/snapshot`（PNG 渲染验证）
+- [x] API 端到端验收通过（snapshot 看图/数值刷新/未知主题 400）
+
 ## 后续预留
 - Live2D 接入
 - 在线 TTS 模型 API（Edge-TTS 等）

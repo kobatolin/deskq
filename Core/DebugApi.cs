@@ -15,6 +15,8 @@ public sealed class DebugApi : IDisposable
         public ApiError(int status, string message) : base(message) => Status = status;
     }
 
+    private sealed record RawResponse(string ContentType, byte[] Bytes);
+
     private static readonly DateTime StartedAt = DateTime.Now;
     private static readonly JsonSerializerOptions JsonOut = new()
     {
@@ -77,6 +79,21 @@ public sealed class DebugApi : IDisposable
                 ctx.Request.Url!.AbsolutePath.TrimEnd('/'),
                 body,
                 HttpUtility.ParseQueryString(ctx.Request.Url.Query));
+            if (data is RawResponse raw)
+            {
+                try
+                {
+                    ctx.Response.ContentType = raw.ContentType;
+                    ctx.Response.StatusCode = 200;
+                    ctx.Response.ContentLength64 = raw.Bytes.Length;
+                    await ctx.Response.OutputStream.WriteAsync(raw.Bytes);
+                }
+                catch (Exception)
+                {
+                }
+                ctx.Response.Close();
+                return;
+            }
             payload = new { ok = true, data };
         }
         catch (ApiError ex)
@@ -250,6 +267,77 @@ public sealed class DebugApi : IDisposable
         if (method == "GET" && path == "/api/chat/cache")
             return _host.ChatCacheRef.Messages;
 
+        if (method == "GET" && path == "/api/prompt")
+            return Ui(() => new
+            {
+                user_prompt = _host.LlmConfigRef.UserPrompt,
+                effective = _host.EffectiveSystemPrompt()
+            });
+
+        if (method == "POST" && path == "/api/prompt")
+        {
+            var doc = RequireBody(body);
+            var prompt = doc.TryGetProperty("prompt", out var p) &&
+                         p.ValueKind == JsonValueKind.String
+                ? p.GetString()
+                : null;
+            return Ui(() =>
+            {
+                _host.SetUserPrompt(prompt);
+                return new { applied = true, user_prompt = _host.LlmConfigRef.UserPrompt };
+            });
+        }
+
+        if (method == "GET" && path == "/api/hover-card")
+            return Ui(() =>
+            {
+                var bounds = _host.StatusCardRef.CardBounds;
+                return new
+                {
+                    visible = _host.StatusCardRef.Visible,
+                    bounds = bounds == null
+                        ? null
+                        : new { x = bounds.Value.X, y = bounds.Value.Y,
+                                width = bounds.Value.Width, height = bounds.Value.Height },
+                    theme = _host.StatusCardRef.ThemeName,
+                    data = _host.StatusCardRef.CurrentData()
+                };
+            });
+
+        if (method == "POST" && path == "/api/hover-card")
+        {
+            var doc = RequireBody(body);
+            var visible = doc.TryGetProperty("visible", out var v) && v.GetBoolean();
+            return Ui(() =>
+            {
+                if (visible) _host.StatusCardRef.Show();
+                else _host.StatusCardRef.Hide();
+                return new { visible = _host.StatusCardRef.Visible };
+            });
+        }
+
+        if (method == "GET" && path == "/api/hover-card/snapshot")
+            return new RawResponse("image/png",
+                Ui(() => _host.StatusCardRef.RenderSnapshotPng()));
+
+        if (method == "GET" && path == "/api/theme")
+            return Ui(() => new
+            {
+                themes = _host.StatusCardRef.AvailableThemes,
+                current = _host.StatusCardRef.ThemeName
+            });
+
+        if (method == "POST" && path == "/api/theme")
+        {
+            var name = RequireString(RequireBody(body), "name");
+            return Ui(() =>
+            {
+                if (!_host.SetUiTheme(name))
+                    throw new ApiError(400, $"未知主题 [{name}]");
+                return new { applied = true, current = _host.StatusCardRef.ThemeName };
+            });
+        }
+
         if (method == "GET" && path == "/api/dialogue")
         {
             var limit = int.TryParse(query["limit"], out var n) ? n : 50;
@@ -326,6 +414,9 @@ public sealed class DebugApi : IDisposable
                 tts_enabled = cfg.TtsEnabled,
                 tts_voice = cfg.TtsVoice,
                 tts_strip_pattern = cfg.TtsStripPattern,
+                user_prompt = cfg.UserPrompt,
+                ui_theme = cfg.UiTheme,
+                hover_card_delay_ms = cfg.HoverCardDelayMs,
                 has_api_key = cfg.HasApiKey,
                 debug_api_port = cfg.DebugApiPort,
                 debug_api_enabled = cfg.DebugApiEnabled
