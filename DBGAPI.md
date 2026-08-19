@@ -20,7 +20,7 @@
 | GET | `/api/state` | 总览：stats、flags、当前动画 status、tts（enabled/voice/configured_voice/strip_pattern）、窗口位置/可见/置顶 |
 | POST | `/api/state/eval` | 立即执行一次 Lua `get_status` 求值，返回 `{evaluated, current}` |
 | GET | `/api/logs?limit=N` | 内存环形日志（Lua/LLM/API 错误均在此，容量 200） |
-| GET | `/api/config` | 脱敏配置（has_api_key 布尔，不返回 key 本体；含 tts_voice / tts_strip_pattern） |
+| GET | `/api/config` | 脱敏配置（has_api_key 布尔，不返回 key 本体；含 tts_voice / tts_strip_pattern / user_prompt / ui_theme / hover_card_delay_ms / interaction_llm_ratio） |
 
 ### 数值与标志
 
@@ -60,6 +60,19 @@
 | GET | `/api/dialogue?limit=N` | - | SQLite dialogue_log（默认 50 条，上限 500） |
 
 dry 模式走完整后续管线：缓存 + dialogue_log 落库 + 好感/经验 + 气泡 + TTS + status_hint + Lua `chat` 事件，可无 key 验证全链路。
+
+### 经济与交互
+
+| 方法 | 路径 | 请求体 | 说明 |
+|---|---|---|---|
+| GET | `/api/inventory` | - | 仓库物品 `{id: count}` |
+| POST | `/api/inventory` | `{"item":"onigiri","count":3}` | 直接设置库存数量（测试用，0=移除） |
+| POST | `/api/inventory/use` | `{"item":"onigiri"}` | 使用仓库食物（消耗 1 并应用 effects） |
+| GET | `/api/shop` | - | 已注册商品列表（id/title/kind/price/effects） |
+| POST | `/api/shop/buy` | `{"id":"onigiri"}` | 购买；金钱不足/未知商品 400 |
+| GET | `/api/interactions` | - | 已注册交互（按分类）+ 当前进行中项（elapsed/duration/interruptible） |
+| POST | `/api/interaction` | `{"category":"打工","id":"flyer"}` | 开始交互（读条）；requires 不满足/占用中 400 含原因 |
+| POST | `/api/interaction/cancel` | `{}` | 请求打断：`interruptible=true` 按比例结算并附加 penalty；否则 `cancelled:false`；无进行中 400 |
 
 ### 菜单与脚本
 

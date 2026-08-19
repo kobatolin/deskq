@@ -15,6 +15,7 @@ public sealed class LlmConfig
     public string? UserPrompt { get; set; }
     public string UiTheme { get; set; } = "default";
     public int HoverCardDelayMs { get; set; } = 800;
+    public double InteractionLlmRatio { get; set; } = 0.3;
     public string? ApiKey { get; private set; }
 
     public bool? DebugApiEnabled { get; set; }
@@ -46,6 +47,7 @@ public sealed class LlmConfig
             if (root.TryGetProperty("ui_theme", out var ut) && ut.ValueKind == JsonValueKind.String)
                 cfg.UiTheme = ut.GetString() ?? cfg.UiTheme;
             if (root.TryGetProperty("hover_card_delay_ms", out var hd)) cfg.HoverCardDelayMs = hd.GetInt32();
+            if (root.TryGetProperty("interaction_llm_ratio", out var ilr)) cfg.InteractionLlmRatio = ilr.GetDouble();
             if (root.TryGetProperty("debug_api_enabled", out var de) &&
                 de.ValueKind is JsonValueKind.True or JsonValueKind.False)
                 cfg.DebugApiEnabled = de.GetBoolean();
@@ -82,6 +84,7 @@ public sealed class LlmConfig
             user_prompt = UserPrompt,
             ui_theme = UiTheme,
             hover_card_delay_ms = HoverCardDelayMs,
+            interaction_llm_ratio = InteractionLlmRatio,
             api_key_enc = _apiKeyEnc,
             debug_api_enabled = DebugApiEnabled,
             debug_api_port = DebugApiPort

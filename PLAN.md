@@ -67,10 +67,30 @@
 ## M5 悬停状态卡 + 主题系统
 - [x] 主题系统：`themes/<name>/theme.css` + PNG 素材，轻量 CSS 子集解析（九宫格/颜色/字体/尺寸）
 - [x] default 便贴纸主题（SVG 源 + 生成 PNG：纸底/胶带）
-- [x] StatusCardForm：Lv + 体力/心情/好感/经验四条状态条，悬停 800ms（`hover_card_delay_ms`）触发，Stats.Changed 实时刷新
+- [x] StatusCardForm：Lv + 体力/心情/好感/经验四条状态条 + 金钱行，悬停 800ms（`hover_card_delay_ms`）触发，Stats.Changed 实时刷新
 - [x] `IStatusCardRenderer` 渲染接口隔离，换肤 = 换主题目录；`ui_theme` 配置 + `/api/theme` 切换
 - [x] 调试端点：`/api/hover-card`（显隐/数据）、`/api/hover-card/snapshot`（PNG 渲染验证）
 - [x] API 端到端验收通过（snapshot 看图/数值刷新/未知主题 400）
+
+## M6 数值/交互/商店/仓库- [x] Stats 新增 `金钱`（无上限不衰减），持久化/Lua/API 全链路
+- [x] Inventory 仓库（DB inventory 表，SchemaVersion 1→2），Lua give/take/item_count
+- [x] 交互系统：Lua `register_interaction`（requires 道具/等级/状态/flag + effects + 读条）
+- [x] 读条进度窗（主题风格），可打断标记 + 按经过时间比例结算 + interrupt_penalty
+- [x] 商店：Lua `register_shop_item`（food 入仓库 / gift 直接生效+可触发动画 / tool 前置）
+- [x] 托盘动态菜单：打工/休息/娱乐/商店/仓库，库存变更实时刷新
+- [x] 调试端点：inventory(/use)/shop(buy)/interactions(/cancel)
+- [x] API 端到端验收通过（购买/投喂/打工/打断结算/requires 拦截/持久化）
+
+## M6.1 LLM 状态上下文
+- [x] PetStatusContext：当前 status + 数值快照（含上限）注入系统提示
+- [x] Lua `pet.register_status_desc`：status 中文描述，候选列表与当前状态行附描述
+- [x] status_hint 语义指令（与 reply 情绪一致、无需改变则保持）
+- [x] real 对话验证（PoorCondition → 回复贴合"体力不支"）；HttpClient 超时 60s→180s
+
+## M6.2 脚本拆分 + 交互 LLM 导流
+- [x] core.lua 拆分为 core/shop/interactions 目录（一行为一文件，头部注释块规范）
+- [x] `interaction_llm_ratio`（默认 0.3）+ def `llm_ratio` 覆盖：交互完成随机导流 LLM 生成感想（气泡+TTS+status_hint），失败回落 say
+- [x] 导流日志 routed=llm/say；ratio=1/0 两端验证通过（hermes）
 
 ## 后续预留
 - Live2D 接入

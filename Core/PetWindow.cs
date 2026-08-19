@@ -22,6 +22,9 @@ public sealed class PetWindow : Form
     private readonly LlmClient _llmClient;
     private readonly ChatCache _chatCache;
     private readonly ITtsEngine _tts;
+    private readonly Inventory _inventory;
+    private readonly ShopService _shop;
+    private readonly InteractionService _interactions;
     private readonly ThemeManager _themeManager;
     private readonly StatusCardService _statusCard;
     private readonly System.Windows.Forms.Timer _hoverTimer;
@@ -38,6 +41,9 @@ public sealed class PetWindow : Form
     internal ChatCache ChatCacheRef => _chatCache;
     internal ITtsEngine TtsRef => _tts;
     internal StatusCardService StatusCardRef => _statusCard;
+    internal Inventory InventoryRef => _inventory;
+    internal ShopService ShopRef => _shop;
+    internal InteractionService InteractionsRef => _interactions;
     internal LlmConfig LlmConfigRef => _llmConfig;
     internal IDictionary<string, bool> FlagsRef => _petCtx.Flags;
 
@@ -59,7 +65,13 @@ public sealed class PetWindow : Form
     }
 
     internal string EffectiveSystemPrompt() =>
-        _llmClient.BuildSystemPrompt(_animator.AvailableStatuses, strict: false);
+        _llmClient.BuildSystemPrompt(_animator.AvailableStatuses, strict: false, BuildStatusContext());
+
+    private PetStatusContext BuildStatusContext() =>
+        new(_animator.CurrentStatus ?? "Default/Nomal",
+            _stats.Snapshot(),
+            _stats.ExpToNext,
+            _lua.StatusDescriptions);
 
     internal bool SetUiTheme(string name)
     {
@@ -127,6 +139,13 @@ public sealed class PetWindow : Form
         _petCtx = ctx;
         _persistence = new Persistence(Path.Combine(AppContext.BaseDirectory, "data"));
         _persistence.LoadState(_stats, ctx.Flags);
+        _inventory = new Inventory(_persistence);
+        _shop = new ShopService(_stats, _inventory, _animator, _bubble, ctx.Flags);
+        _interactions = new InteractionService(_stats, _inventory, _animator, _bubble,
+            this, id => _shop.TitleOf(id), () => _statusCard!.CurrentTheme);
+        ctx.Inventory = _inventory;
+        ctx.Shop = _shop;
+        ctx.Interactions = _interactions;
 
         _llmConfig = LlmConfig.Load(Path.Combine(AppContext.BaseDirectory, "config.json"));
         _llmConfig.Save();
@@ -140,10 +159,19 @@ public sealed class PetWindow : Form
         _lua = new LuaHost(ctx);
         _lua.LoadDirectory(Path.Combine(AppContext.BaseDirectory, "scripts"));
         _stateMachine = new StateMachine(_lua, _animator, _stats);
+        _interactions.StateMachineRef = _stateMachine;
+        _interactions.FlagChecker = name => ctx.Flags.TryGetValue(name, out var v) && v;
+        _interactions.LlmRatioProvider = () => _llmConfig.InteractionLlmRatio;
+        _interactions.LlmSayHandler = InteractionLlmSayAsync;
+        _shop.StateMachineRef = _stateMachine;
+        _interactions.Completed += (_, _) => SaveState();
+        _interactions.Interrupted += (_, _) => SaveState();
+        _inventory.Changed += RebuildInventoryMenu;
 
         _tray.AddChatMenu(OpenChat, SetApiKey);
         _tray.AddDataMenu(ExportData, ImportData, ResetStats, ClearDialogueLog);
         _tray.AddVoiceMenu(_tts.GetVoices(), () => _llmConfig.TtsVoice, v => SetTtsVoice(v));
+        RebuildDynamicMenus();
 
         _themeManager = new ThemeManager(Path.Combine(AppContext.BaseDirectory, "themes"));
         _statusCard = new StatusCardService(this, _stats, _themeManager, _llmConfig.UiTheme);
@@ -243,6 +271,78 @@ public sealed class PetWindow : Form
         Location = new Point(pt.X - _dragOffset.X, pt.Y - _dragOffset.Y);
     }
 
+    private async Task<bool> InteractionLlmSayAsync(InteractionDef def)
+    {
+        if (!_llmConfig.HasApiKey) return false;
+        var reply = await _llmClient.ChatAsync(Array.Empty<ChatMessage>(),
+            $"你刚刚完成了「{def.Title}」。用一句话表达你现在的感受。",
+            _animator.AvailableStatuses, BuildStatusContext());
+        if (reply == null) return false;
+        BeginInvoke(() =>
+        {
+            _bubble.Show(reply.Reply);
+            if (_llmConfig.TtsEnabled) SpeakFiltered(reply.Reply);
+            if (!string.IsNullOrEmpty(reply.StatusHint))
+            {
+                _stateMachine.SuppressFor(TimeSpan.FromSeconds(30));
+                _animator.SetStatus(reply.StatusHint);
+            }
+        });
+        return true;
+    }
+
+    private void RebuildDynamicMenus()
+    {
+        foreach (var (category, defs) in _interactions.All)
+        {
+            var menu = new ToolStripMenuItem(category);
+            foreach (var def in defs)
+            {
+                var id = def.Id;
+                menu.DropDownItems.Add($"{def.Title}（{def.DurationSec}s）", null,
+                    (_, _) => _interactions.Start(category, id));
+            }
+            _tray.SetDynamicMenu($"interaction:{category}",
+                menu.DropDownItems.Count > 0 ? menu : null);
+        }
+
+        var shopMenu = new ToolStripMenuItem("商店");
+        foreach (var (kind, kindTitle) in new[] { ("food", "食物"), ("gift", "礼物"), ("tool", "道具") })
+        {
+            var group = new ToolStripMenuItem(kindTitle);
+            foreach (var item in _shop.Items.Where(i => i.Kind == kind))
+            {
+                var id = item.Id;
+                group.DropDownItems.Add($"{item.Title}（{item.Price}金）", null,
+                    (_, _) => _shop.Buy(id));
+            }
+            if (group.DropDownItems.Count > 0) shopMenu.DropDownItems.Add(group);
+        }
+        _tray.SetDynamicMenu("shop", shopMenu.DropDownItems.Count > 0 ? shopMenu : null);
+
+        RebuildInventoryMenu();
+    }
+
+    private void RebuildInventoryMenu()
+    {
+        var menu = new ToolStripMenuItem("仓库");
+        foreach (var (id, count) in _inventory.Items)
+        {
+            var def = _shop.Find(id);
+            var title = def?.Title ?? id;
+            if (def?.Kind == "food")
+            {
+                var itemId = id;
+                menu.DropDownItems.Add($"{title} ×{count}", null, (_, _) => _shop.UseItem(itemId));
+            }
+            else
+            {
+                menu.DropDownItems.Add(new ToolStripMenuItem($"{title} ×{count}") { Enabled = false });
+            }
+        }
+        _tray.SetDynamicMenu("inventory", menu.DropDownItems.Count > 0 ? menu : null);
+    }
+
     public void ToggleVisibility() => Visible = !Visible;
 
     public void ResetPosition()
@@ -278,7 +378,7 @@ public sealed class PetWindow : Form
         {
             _bubble.Show("思考中…");
             var statuses = _animator.AvailableStatuses;
-            var reply = await _llmClient.ChatAsync(_chatCache.Messages, input, statuses);
+            var reply = await _llmClient.ChatAsync(_chatCache.Messages, input, statuses, BuildStatusContext());
             if (reply == null)
             {
                 _bubble.Show("（网络错误，稍后再试）");
@@ -324,7 +424,7 @@ public sealed class PetWindow : Form
             if (!_llmConfig.HasApiKey)
                 throw new InvalidOperationException("api_key 未配置");
             reply = await _llmClient.ChatAsync(
-                _chatCache.Messages, text, _animator.AvailableStatuses)
+                _chatCache.Messages, text, _animator.AvailableStatuses, BuildStatusContext())
                 ?? throw new InvalidOperationException("LLM 请求失败，详见 /api/logs");
         }
 
@@ -400,6 +500,7 @@ public sealed class PetWindow : Form
         _saveTimer.Dispose();
         _hoverTimer.Dispose();
         _statusCard.Dispose();
+        _interactions.Dispose();
         _stateMachine.Dispose();
         _tts.Dispose();
         _llmClient.Dispose();

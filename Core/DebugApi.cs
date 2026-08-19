@@ -170,6 +170,7 @@ public sealed class DebugApi : IDisposable
                 if (doc.TryGetProperty("mood", out var m)) s.Mood = m.GetInt32();
                 if (doc.TryGetProperty("favorability", out var f)) s.Favorability = f.GetInt32();
                 if (doc.TryGetProperty("exp", out var exp)) s.Exp = exp.GetInt32();
+                if (doc.TryGetProperty("money", out var money)) s.Money = money.GetInt32();
                 return s.Snapshot();
             });
         }
@@ -338,8 +339,104 @@ public sealed class DebugApi : IDisposable
             });
         }
 
-        if (method == "GET" && path == "/api/dialogue")
+        if (method == "GET" && path == "/api/inventory")
+            return Ui(() => _host.InventoryRef.Items);
+
+        if (method == "POST" && path == "/api/inventory")
         {
+            var doc = RequireBody(body);
+            var item = RequireString(doc, "item");
+            var count = doc.TryGetProperty("count", out var c) ? c.GetInt32() : 0;
+            return Ui(() =>
+            {
+                _host.InventoryRef.Set(item, count);
+                return _host.InventoryRef.Items;
+            });
+        }
+
+        if (method == "POST" && path == "/api/inventory/use")
+        {
+            var item = RequireString(RequireBody(body), "item");
+            return Ui(() =>
+            {
+                var (ok, reason) = _host.ShopRef.UseItem(item);
+                if (!ok) throw new ApiError(400, reason!);
+                return new { used = item, inventory = _host.InventoryRef.Items };
+            });
+        }
+
+        if (method == "GET" && path == "/api/shop")
+            return Ui(() => _host.ShopRef.Items.Select(i => new
+            {
+                i.Id,
+                i.Title,
+                i.Kind,
+                i.Price,
+                effects = i.Effects
+            }).ToList());
+
+        if (method == "POST" && path == "/api/shop/buy")
+        {
+            var id = RequireString(RequireBody(body), "id");
+            return Ui(() =>
+            {
+                var r = _host.ShopRef.Buy(id);
+                if (!r.Ok) throw new ApiError(400, r.Reason!);
+                return new { bought = id, r.Price, r.MoneyLeft };
+            });
+        }
+
+        if (method == "GET" && path == "/api/interactions")
+            return Ui(() => new
+            {
+                categories = _host.InteractionsRef.All.ToDictionary(
+                    kv => kv.Key,
+                    kv => kv.Value.Select(d => new
+                    {
+                        d.Id,
+                        d.Title,
+                        d.DurationSec,
+                        d.Interruptible,
+                        effects = d.Effects,
+                        require_level = d.RequireLevel,
+                        require_item = d.RequireItem,
+                        require_status = d.RequireStatus
+                    }).ToList()),
+                active = _host.InteractionsRef.ActiveInfo
+            });
+
+        if (method == "POST" && path == "/api/interaction")
+        {
+            var doc = RequireBody(body);
+            var category = RequireString(doc, "category");
+            var id = RequireString(doc, "id");
+            return Ui(() =>
+            {
+                var r = _host.InteractionsRef.Start(category, id);
+                if (!r.Ok) throw new ApiError(400, r.Reason!);
+                return new { started = true, duration = r.DurationSec };
+            });
+        }
+
+        if (method == "POST" && path == "/api/interaction/cancel")
+        {
+            RequireBody(body);
+            return Ui(() =>
+            {
+                var r = _host.InteractionsRef.Cancel();
+                if (r.Reason == "没有进行中的交互") throw new ApiError(400, r.Reason);
+                return new
+                {
+                    cancelled = r.Cancelled,
+                    reason = r.Reason,
+                    ratio = r.Ratio,
+                    settled = r.Settled,
+                    penalty = r.Penalty
+                };
+            });
+        }
+
+        if (method == "GET" && path == "/api/dialogue")        {
             var limit = int.TryParse(query["limit"], out var n) ? n : 50;
             return _host.PersistenceRef.ReadDialogue(limit);
         }
@@ -417,6 +514,7 @@ public sealed class DebugApi : IDisposable
                 user_prompt = cfg.UserPrompt,
                 ui_theme = cfg.UiTheme,
                 hover_card_delay_ms = cfg.HoverCardDelayMs,
+                interaction_llm_ratio = cfg.InteractionLlmRatio,
                 has_api_key = cfg.HasApiKey,
                 debug_api_port = cfg.DebugApiPort,
                 debug_api_enabled = cfg.DebugApiEnabled
