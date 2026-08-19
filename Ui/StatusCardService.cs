@@ -21,12 +21,14 @@ public sealed class StatusCardService : IDisposable
     }
 
     public string ThemeName => _theme.Name;
+    internal Theme CurrentTheme => _theme;
     public IReadOnlyList<string> AvailableThemes => _themes.AvailableThemes;
     public bool Visible => _form != null;
     public Rectangle? CardBounds => _form?.Bounds;
 
     public StatusCardData CurrentData() =>
-        new(_stats.Level, _stats.Energy, _stats.Mood, _stats.Favorability, _stats.Exp, _stats.ExpToNext);
+        new(_stats.Level, _stats.Energy, _stats.Mood, _stats.Favorability,
+            _stats.Exp, _stats.ExpToNext, _stats.Money);
 
     public void SetTheme(string name)
     {

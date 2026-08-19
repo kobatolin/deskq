@@ -1,6 +1,6 @@
 card {
   width: 200;
-  height: 168;
+  height: 192;
   padding: 26 14 12 14;
   background-image: paper.png;
   slice: 16;
@@ -35,3 +35,4 @@ card {
 .bar.mood { bar-color: #F4A259; }
 .bar.favorability { bar-color: #EE6C8A; }
 .bar.exp { bar-color: #5B8DEF; }
+.bar.money { bar-color: #C9A227; }
