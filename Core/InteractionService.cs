@@ -95,7 +95,16 @@ public sealed class InteractionService : IDisposable
             title = _active.Title,
             elapsed = (int)(DateTime.Now - _startedAt).TotalSeconds,
             duration = _active.DurationSec,
-            interruptible = _active.Interruptible
+            interruptible = _active.Interruptible,
+            progress_position = _progressForm == null
+                ? null
+                : new
+                {
+                    x = _progressForm.Location.X,
+                    y = _progressForm.Location.Y,
+                    width = _progressForm.Width,
+                    height = _progressForm.Height
+                }
         };
 
     public void Register(InteractionDef def)
@@ -262,8 +271,10 @@ public sealed class InteractionService : IDisposable
         var screen = Screen.FromControl(_anchor).WorkingArea;
         var x = Math.Clamp(anchorRect.X + anchorRect.Width / 2 - _progressForm.Width / 2,
             screen.Left, screen.Right - _progressForm.Width);
-        var y = anchorRect.Y - _progressForm.Height - 8;
-        if (y < screen.Top) y = anchorRect.Bottom + 8;
+        // 优先放在宠物下方，空间不足时贴屏幕底（宁叠底部透明区，不回上方）
+        var y = anchorRect.Bottom + 8;
+        if (y + _progressForm.Height > screen.Bottom)
+            y = Math.Max(screen.Top, screen.Bottom - _progressForm.Height);
         _progressForm.Location = new Point(x, y);
     }
 
