@@ -17,10 +17,10 @@
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/health` | 探活，返回 version / uptime_sec |
-| GET | `/api/state` | 总览：stats、flags、当前动画 status、tts（enabled/voice/configured_voice/strip_pattern）、窗口位置/可见/置顶 |
+| GET | `/api/state` | 总览：stats、flags、当前动画 status、当前 expression、tts（enabled/voice/configured_voice/strip_pattern）、窗口位置/尺寸/可见/置顶 |
 | POST | `/api/state/eval` | 立即执行一次 Lua `get_status` 求值，返回 `{evaluated, current}` |
 | GET | `/api/logs?limit=N` | 内存环形日志（Lua/LLM/API 错误均在此，容量 200） |
-| GET | `/api/config` | 脱敏配置（has_api_key 布尔，不返回 key 本体；含 tts_voice / tts_strip_pattern / user_prompt / ui_theme / hover_card_delay_ms / interaction_llm_ratio） |
+| GET | `/api/config` | 脱敏配置（has_api_key 布尔，不返回 key 本体；含 api_mode / conversation / avatar_pack / window_x / window_y / tts_voice / tts_strip_pattern / user_prompt / ui_theme / hover_card_delay_ms / interaction_llm_ratio / bubble_duration_scale / bubble_duration_min / bubble_duration_max / expression_duration_sec） |
 
 ### 数值与标志
 
@@ -40,12 +40,14 @@
 | POST | `/api/animation` | `{"status":"IDEL/Boring"}` | 切换动画，返回 `{applied, current}`（验证回落链） |
 | POST | `/api/say` | `{"text":"..."}` | 气泡显示 |
 | POST | `/api/tts` | `{"text":"..."}` | TTS 朗读（先经过滤管线：`tts_strip_pattern` 正则 → Lua `filter_tts`） |
-| GET | `/api/tts/voices` | - | 已安装 SAPI 音色列表 + 当前音色 + 配置音色 |
+| GET | `/api/tts/voices` | - | 当前引擎音色列表 + 当前音色 + 配置音色（edge 引擎返回 zh/en 子集 FriendlyName） |
 | POST | `/api/tts/voice` | `{"voice":"Microsoft Zira Desktop"}` | 切换音色并写入 config.json `tts_voice`；`null`/省略恢复系统默认；未知名称 400 |
 | POST | `/api/window` | `{"x":100,"y":100,"visible":true,"topmost":true}` | 窗口控制（字段均可选） |
 | GET | `/api/hover-card` | - | 状态卡：visible/bounds/theme/渲染数据 |
 | POST | `/api/hover-card` | `{"visible":true}` | 强制显隐悬停状态卡 |
 | GET | `/api/hover-card/snapshot` | - | 状态卡离屏渲染 PNG（`image/png`，可存图人工核对样式） |
+| GET | `/api/expressions` | - | 可用心情图标列表 [{key, desc, has_icon}]（清单来自 pack avatar_rule.lua，未注册时回落文件扫描） |
+| POST | `/api/expression` | `{"key":"joy","duration":3}` | 弹出心情图标（128×128 直绘，宠物右上角外侧+per-action 偏移）；duration 省略时用 config `expression_duration_sec`；未知 key 忽略并记日志 |
 | GET | `/api/theme` | - | 可用主题列表 + 当前主题 |
 | POST | `/api/theme` | `{"name":"default"}` | 切换 UI 主题并写入 config.json `ui_theme`；未知名称 400 |
 
@@ -70,7 +72,7 @@ dry 模式走完整后续管线：缓存 + dialogue_log 落库 + 好感/经验 +
 | POST | `/api/inventory/use` | `{"item":"onigiri"}` | 使用仓库食物（消耗 1 并应用 effects） |
 | GET | `/api/shop` | - | 已注册商品列表（id/title/kind/price/effects） |
 | POST | `/api/shop/buy` | `{"id":"onigiri"}` | 购买；金钱不足/未知商品 400 |
-| GET | `/api/interactions` | - | 已注册交互（按分类）+ 当前进行中项（elapsed/duration/interruptible） |
+| GET | `/api/interactions` | - | 已注册交互（按分类）+ 当前进行中项（elapsed/duration/interruptible/progress_position 进度窗位置） |
 | POST | `/api/interaction` | `{"category":"打工","id":"flyer"}` | 开始交互（读条）；requires 不满足/占用中 400 含原因 |
 | POST | `/api/interaction/cancel` | `{}` | 请求打断：`interruptible=true` 按比例结算并附加 penalty；否则 `cancelled:false`；无进行中 400 |
 

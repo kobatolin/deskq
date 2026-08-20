@@ -2,7 +2,16 @@
 
 > 格式：`[日期] 标题` → 现象 / 原因 / 解决方案 / 状态
 
-暂无
+[2026-08-20] LLM 把 "key(描述)" 整体抄回 status_hint/emotion
+- 现象：hermes 返回 `status_hint:"action/standing(站立)"`、`emotion:"幸福"`，SetStatus/表情匹配静默失败（动画不变、心情图标不弹）
+- 原因：prompt 候选列表用 `key(描述)` 格式，模型直接照抄含描述后缀；emotion 此前从未被消费所以未暴露，status_hint 在旧资源（无描述命名冲突小的 Default/Nomal）上问题隐蔽
+- 解决方案：prompt 追加"值只填 key 本身，不要附带括号描述"；消费侧统一走 `PetWindow.MatchKey` 容错匹配（精确→剥离中英文括号后缀再匹配，大小写不敏感）
+- 状态：已修复
+
+[2026-08-20] pack 动作目录下的 diff 子目录会导致动画随机加载失败
+- 现象（潜在，未上线即修）：Kitsune `action/standing/diff/` 存在时，`Animator.LoadFrames` 的"非数字子目录随机挑一个"逻辑可能命中空的 diff 目录，返回 0 帧
+- 解决方案：LoadFrames 枚举子目录时排除保留名 `diff`；TrayService 状态菜单同步排除 `diff`/`expression`
+- 状态：已修复
 
 ---
 
@@ -50,4 +59,16 @@
 - 现象：交互读条小窗的标题/百分比贴到纸底边缘甚至超出；对话气泡文本左上角略微溢出边框
 - 原因：读条窗用纸素材直接 `DrawImage` 整体拉伸（圆角边框变形、无九宫格），内容内边距不足；气泡用 Label+1px 边框自绘，文本测量与排版不一致
 - 解决方案：抽出 `Ui/Gdi`（九宫格/圆角共用），读条窗改九宫格绘制并重排版（标题 y=8、进度条与百分比同行右置、窗高 56）；气泡改全自绘——TextRenderer 精确测量定窗体尺寸，圆角白底+边框+文本内缩（BubbleService.cs）
+- 状态：已修复
+
+[2026-08-19] Edge-TTS WSS 连接 403 / 握手后无响应
+- 现象：EdgeTts 连接 wss://speech.platform.bing.com 合成时返回 403（期望 101）
+- 原因：服务端 2024 年起要求 DRM——URL 需带 `Sec-MS-GEC`（时间戳对齐 5 分钟 + TrustedClientToken 的 SHA256）与 `Sec-MS-GEC-Version`（当前 Chromium 版本 143.x），且 speech.config 的 X-Timestamp 必须是 JS 风格日期串（`Wed Aug 19 2026 ... GMT+0000 (Coordinated Universal Time)`，ISO 格式会导致服务器静默不响应）
+- 解决方案：对照 edge-tts 源码实现（Tts/EdgeTts.cs GenerateSecMsGec/DateToString），Chromium 版本号若再次 403 需跟进 edge-tts 更新
+- 状态：已修复
+
+[2026-08-19] MoonSharp 模式匹配 %s 误伤中文字符
+- 现象：TTS 过滤后"希"字变成空格（"云希"→"云 "）
+- 原因：MoonSharp 的 Lua 模式匹配按**低字节**比较字符类，`%s` 命中所有低字节为 09-0D/20 的字符；"希"U+5E0C 低字节 0x0C=\f 被误判为空白
+- 解决方案：tts_filter.lua 弃用 `string.gsub("%s+", ...)`，空白压缩改在 pet.char_code 字符循环内手动完成（值比较，不经模式匹配）
 - 状态：已修复

@@ -5,6 +5,24 @@
 ## 进行中
 
 ## 待办
+- [ ] 表情差分渲染：`action/<动作>/diff/<表情>/` 与主体帧叠加合成（目录约定已定，占位目录为空，素材到位后实现）
+
+## 已完成（本阶段追加）
+- [x] hermes/openclaw 等 session 维持放在远端（2026-08-20 完成）
+  - **调研结论**（hermes API Server 文档，8642 端口）：`/v1/chat/completions` 无状态；`/v1/responses` 支持服务端会话（`previous_response_id` 链式 / `conversation` 命名会话自动接续，SQLite 持久化 LRU 100 条）；`X-Hermes-Session-Key` 长期记忆隔离；system prompt 经 `instructions` 叠加传入；`/api/sessions/*` REST 会话管理
+  - **实施**：config.json 新增 `api_mode`（chat 默认 | responses）+ `conversation`（默认 desq）；LlmClient 新增 responses 路径（instructions+input+conversation+store:true，解析 output 中 output_text），404 自动回落 chat 模式记 WARN；ChatCache 保留作审计/降级；`/api/config` 暴露新字段
+  - **三个待定问题定论**：Q1 JSON schema → 指令照发，实测 hermes agent 严格遵守（emotion/status_hint 正常解析）；Q2 conversation → 固定可配（默认 `desq`，config.json 改名即开新会话）；Q3 ChatCache → 保留作审计/降级
+  - **验证**：对 192.168.0.105 实测两轮 real 对话（"我最喜欢的水果是芒果"→"我最喜欢的水果是什么？"），第二轮仅发 instructions+input 仍答对，远端会话维持确认；构建 0 警告
+- [x] sdavatar 主体动作 + 心情图标（2026-08-20 完成）
+  - **Avatar pack**：config.json `avatar_pack`（默认 Kitsune，空回落 legacy 根）；`AvatarPaths.Resolve` 统一解析；pack 模式帧不缩放（窗口随帧 386×386），legacy 仍 150
+  - **初始状态 Lua 注册**：`pet.set_default_status`（avatar_rule.lua 选 standing）；加载顺序 scripts/ → avatar_rule.lua → SetStatus
+  - **心情图标**：ExpressionService，128×128 原大直绘（layered 小窗无气泡壳），宠物右上角跟随，3s 自动消失；清单优先 avatar_rule.lua `pet.register_expression(key, desc)`，回落文件扫描
+  - **触发源**：状态机（get_status 返回 `{status=, mood=}`，mood 变化弹图标，清空后可重触发）/ LLM emotion 字段（首次消费）/ Lua `pet.show_expression` / `POST /api/expression`
+  - **修复**：Animator/TrayService 排除保留目录 diff/expression（diff 被随机命中导致动画加载失败的潜在 bug）；LLM 照抄 "key(描述)" → prompt 澄清 + MatchKey 容错匹配（均记 ISSUE.md）；Animator.Start 立即补发首帧
+  - **验证**：pack 模式（status=action/standing、窗口 386、11 表情带描述、手动/状态机/LLM 三源触发）与 legacy 回落（Default/*、150 窗口）均通过；构建 0 警告
+- [x] 心情图标 per-action 偏移补偿（2026-08-20 完成）：standing 帧实测 bbox (109,20)-(296,365) 右透明带 90px；`pet.register_expression_offset(action, dx, dy)` 入 avatar_rule.lua（standing: -94,+50 → 主体右缘外 4px 肩部高度）；Animator 新增 StatusChanged 事件，切换动作即时重排
+- [x] 托盘「位置记录」默认启动位置（2026-08-20 完成）：托盘菜单新增「位置记录」，当前窗口位置写入 config.json `window_x/window_y`；启动时应用（越出所有屏幕工作区则忽略回落默认），pack 首帧自适应时不再做右下角重定位；`/api/config` 暴露该字段
+- [x] 气泡/心情图标时长可配置（2026-08-20 完成）：config.json 新增 `bubble_duration_scale/_min/_max`（气泡=字数/5×scale clamp min~max，默认 1.0/3/12）与 `expression_duration_sec`（心情图标默认 3s，Lua `pet.show_expression`/API 传参优先）；`/api/config` 暴露；自定义值重启生效实测通过
 
 ## 已完成
 - [x] 鼠标悬停显示状态卡（便贴纸主题：素材+css 可换肤；数值+状态条；snapshot 端点验证通过）

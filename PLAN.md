@@ -92,7 +92,12 @@
 - [x] `interaction_llm_ratio`（默认 0.3）+ def `llm_ratio` 覆盖：交互完成随机导流 LLM 生成感想（气泡+TTS+status_hint），失败回落 say
 - [x] 导流日志 routed=llm/say；ratio=1/0 两端验证通过（hermes）
 
+## M7 Edge-TTS 在线音色
+- [x] EdgeTts 引擎：voices/list 枚举 + WSS 合成 MP3（Sec-MS-GEC DRM、JS 风格时间戳），MediaPlayer 播放
+- [x] `tts_engine` 配置（sapi/edge），音色菜单/API 复用（zh/en 子集 61 个）
+- [x] 端到端验证：晓晓/云希合成播放成功；修复 MoonSharp %s 低字节误伤中文（tts_filter 手写空白压缩）
+
 ## 后续预留
 - Live2D 接入
-- 在线 TTS 模型 API（Edge-TTS 等）
+- ~~在线 TTS 模型 API（Edge-TTS 等）~~（已完成，见 M7）
 - 多 provider LLM 抽象
