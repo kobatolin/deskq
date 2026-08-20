@@ -1,3 +1,4 @@
+using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -8,6 +9,7 @@ public sealed class LlmClient : IDisposable
 {
     private readonly HttpClient _http = new();
     private readonly LlmConfig _config;
+    private bool _responsesUnavailable;
 
     public LlmClient(LlmConfig config)
     {
@@ -55,6 +57,16 @@ public sealed class LlmClient : IDisposable
         IReadOnlyList<string>? allowedStatuses, PetStatusContext? statusContext, bool strict)
     {
         var systemPrompt = BuildSystemPrompt(allowedStatuses, strict, statusContext);
+
+        // 远端会话模式（hermes API Server /v1/responses）：历史由服务端按 conversation 维持，
+        // 每次只发 instructions + 新输入；404（旧版无此端点）自动回落本地历史模式
+        if (_config.ApiMode == "responses" && !_responsesUnavailable)
+        {
+            var remote = await RequestResponsesAsync(systemPrompt, userInput);
+            if (remote != null) return remote;
+            if (!_responsesUnavailable) return null;
+        }
+
         var messages = new List<object>
         {
             new { role = "system", content = systemPrompt }
@@ -102,6 +114,77 @@ public sealed class LlmClient : IDisposable
         }
     }
 
+    private async Task<string?> RequestResponsesAsync(string instructions, string input)
+    {
+        var body = JsonSerializer.Serialize(new
+        {
+            model = _config.Model,
+            instructions,
+            input,
+            conversation = _config.Conversation,
+            store = true
+        });
+
+        using var request = new HttpRequestMessage(HttpMethod.Post,
+            $"{_config.BaseUrl.TrimEnd('/')}/responses")
+        {
+            Content = new StringContent(body, Encoding.UTF8, "application/json")
+        };
+        request.Headers.Authorization =
+            new AuthenticationHeaderValue("Bearer", _config.ApiKey);
+
+        try
+        {
+            using var response = await _http.SendAsync(request);
+            if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                _responsesUnavailable = true;
+                Core.DebugLog.Warn("llm",
+                    "/v1/responses 404，服务端不支持远端会话，回落 chat/completions 本地历史模式");
+                return null;
+            }
+            if (!response.IsSuccessStatusCode)
+            {
+                Core.DebugLog.Error("llm",
+                    $"responses HTTP {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
+                return null;
+            }
+            var raw = await response.Content.ReadAsStringAsync();
+            using var doc = JsonDocument.Parse(raw);
+            var sb = new StringBuilder();
+            if (doc.RootElement.TryGetProperty("output", out var output) &&
+                output.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in output.EnumerateArray())
+                {
+                    if (!item.TryGetProperty("type", out var t) || t.GetString() != "message")
+                        continue;
+                    if (!item.TryGetProperty("content", out var parts) ||
+                        parts.ValueKind != JsonValueKind.Array)
+                        continue;
+                    foreach (var part in parts.EnumerateArray())
+                    {
+                        if (part.TryGetProperty("type", out var pt) &&
+                            pt.GetString() == "output_text" &&
+                            part.TryGetProperty("text", out var txt))
+                            sb.Append(txt.GetString());
+                    }
+                }
+            }
+            if (sb.Length == 0)
+            {
+                Core.DebugLog.Error("llm", $"responses 响应无 output_text: {raw}");
+                return null;
+            }
+            return sb.ToString();
+        }
+        catch (Exception ex)
+        {
+            Core.DebugLog.Error("llm", ex.Message);
+            return null;
+        }
+    }
+
     internal string BuildSystemPrompt(IReadOnlyList<string>? statuses, bool strict,
         PetStatusContext? statusContext = null)
     {
@@ -136,6 +219,15 @@ public sealed class LlmClient : IDisposable
                     : st);
             sb.Append($"status_hint 必须从以下列表选择：[{string.Join(", ", labelled)}]。");
         }
+        if (statusContext?.Expressions is { Count: > 0 } expressions)
+        {
+            var labelled = expressions.Select(kv =>
+                string.IsNullOrEmpty(kv.Value) ? kv.Key : $"{kv.Key}({kv.Value})");
+            sb.Append("emotion 是你的心情图标指令，应与 reply 情绪一致；" +
+                $"必须从以下列表选择：[{string.Join(", ", labelled)}]；不确定则省略该字段。");
+        }
+        if (statuses is { Count: > 0 } || statusContext?.Expressions is { Count: > 0 })
+            sb.Append("status_hint 和 emotion 的值只填列表中的 key 本身，不要附带括号内的描述。");
         if (strict)
             sb.Append("重要：输出必须是合法JSON，不要输出任何其他内容。");
         return sb.ToString();
