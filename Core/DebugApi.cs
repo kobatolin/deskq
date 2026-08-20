@@ -152,10 +152,38 @@ public sealed class DebugApi : IDisposable
                 {
                     x = _host.Location.X,
                     y = _host.Location.Y,
+                    width = _host.Width,
+                    height = _host.Height,
                     visible = _host.Visible,
                     topmost = _host.TopMost
-                }
+                },
+                expression = _host.ExpressionsRef.Current
             });
+
+        if (method == "GET" && path == "/api/expressions")
+            return Ui(() => _host.ExpressionsRef.Available.Select(kv => new
+            {
+                key = kv.Key,
+                desc = kv.Value,
+                has_icon = _host.ExpressionsRef.HasIcon(kv.Key)
+            }).ToList());
+
+        if (method == "POST" && path == "/api/expression")
+        {
+            var doc = RequireBody(body);
+            var key = RequireString(doc, "key");
+            int? duration = doc.TryGetProperty("duration", out var d) &&
+                d.ValueKind == JsonValueKind.Number ? d.GetInt32() : null;
+            return Ui(() =>
+            {
+                _host.ExpressionsRef.Show(key, duration);
+                return new
+                {
+                    shown = _host.ExpressionsRef.Current,
+                    duration = duration ?? _host.ExpressionsRef.DefaultDurationSec
+                };
+            });
+        }
 
         if (method == "GET" && path == "/api/stats")
             return Ui(() => _host.StatsRef.Snapshot());
@@ -507,14 +535,24 @@ public sealed class DebugApi : IDisposable
             {
                 base_url = cfg.BaseUrl,
                 model = cfg.Model,
+                api_mode = cfg.ApiMode,
+                conversation = cfg.Conversation,
                 max_reply_chars = cfg.MaxReplyChars,
                 tts_enabled = cfg.TtsEnabled,
+                tts_engine = cfg.TtsEngine,
                 tts_voice = cfg.TtsVoice,
                 tts_strip_pattern = cfg.TtsStripPattern,
                 user_prompt = cfg.UserPrompt,
                 ui_theme = cfg.UiTheme,
+                avatar_pack = cfg.AvatarPack,
+                window_x = cfg.WindowX,
+                window_y = cfg.WindowY,
                 hover_card_delay_ms = cfg.HoverCardDelayMs,
                 interaction_llm_ratio = cfg.InteractionLlmRatio,
+                bubble_duration_scale = cfg.BubbleDurationScale,
+                bubble_duration_min = cfg.BubbleDurationMinSec,
+                bubble_duration_max = cfg.BubbleDurationMaxSec,
+                expression_duration_sec = cfg.ExpressionDurationSec,
                 has_api_key = cfg.HasApiKey,
                 debug_api_port = cfg.DebugApiPort,
                 debug_api_enabled = cfg.DebugApiEnabled

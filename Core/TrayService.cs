@@ -10,7 +10,7 @@ public sealed class TrayService : IDisposable
     private readonly ToolStripSeparator _separator;
     private readonly Dictionary<string, ToolStripMenuItem> _dynamicMenus = new();
 
-    public TrayService(PetWindow window, Animator animator)
+    public TrayService(PetWindow window, Animator animator, string avatarRoot)
     {
         _window = window;
         _animator = animator;
@@ -27,18 +27,22 @@ public sealed class TrayService : IDisposable
         menu.Items.Add(_topMostItem);
 
         menu.Items.Add("重置位置", null, (_, _) => _window.ResetPosition());
+        menu.Items.Add("位置记录", null, (_, _) => _window.RecordPosition());
 
         var statusMenu = new ToolStripMenuItem("状态(测试)");
-        var avatarRoot = GetAvatarRoot();
         if (Directory.Exists(avatarRoot))
         {
             foreach (var categoryDir in Directory.GetDirectories(avatarRoot).OrderBy(d => d))
             {
                 var category = Path.GetFileName(categoryDir)!;
+                if (string.Equals(category, "expression", StringComparison.OrdinalIgnoreCase))
+                    continue; // 心情图标目录，非动画状态
                 var categoryItem = new ToolStripMenuItem(category);
                 foreach (var variantDir in Directory.GetDirectories(categoryDir).OrderBy(d => d))
                 {
                     var variant = Path.GetFileName(variantDir)!;
+                    if (string.Equals(variant, "diff", StringComparison.OrdinalIgnoreCase))
+                        continue; // 表情差分叠加层，非独立动画
                     categoryItem.DropDownItems.Add($"{category}/{variant}", null,
                         (_, _) => _animator.SetStatus($"{category}/{variant}"));
                 }
@@ -63,9 +67,6 @@ public sealed class TrayService : IDisposable
         };
         _icon.DoubleClick += (_, _) => ToggleVisibility();
     }
-
-    private static string GetAvatarRoot() =>
-        Path.Combine(AppContext.BaseDirectory, "assets", "avatar");
 
     private void ToggleVisibility()
     {

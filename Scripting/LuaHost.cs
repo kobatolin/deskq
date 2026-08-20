@@ -8,6 +8,7 @@ public sealed class PetContext
     public required Core.Animator Animator { get; init; }
     public required Core.TrayService Tray { get; init; }
     public Core.BubbleService? Bubble { get; set; }
+    public Core.ExpressionService? Expression { get; set; }
     public Core.Inventory? Inventory { get; set; }
     public Core.InteractionService? Interactions { get; set; }
     public Core.ShopService? Shop { get; set; }
@@ -20,8 +21,17 @@ public sealed class LuaHost
     private readonly PetContext _ctx;
     private readonly Dictionary<string, List<DynValue>> _handlers = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _statusDescriptions = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _expressionDescriptions = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (int Dx, int Dy)> _expressionOffsets = new(StringComparer.OrdinalIgnoreCase);
 
     public IReadOnlyDictionary<string, string> StatusDescriptions => _statusDescriptions;
+    public IReadOnlyDictionary<string, string> ExpressionDescriptions => _expressionDescriptions;
+
+    /// <summary>per-action 心情图标偏移（avatar_rule.lua 注册，叠加在右上角默认锚点上）</summary>
+    public IReadOnlyDictionary<string, (int Dx, int Dy)> ExpressionOffsets => _expressionOffsets;
+
+    /// <summary>avatar_rule.lua 注册的初始状态（pack 模式生效）</summary>
+    public string? DefaultStatus { get; private set; }
 
     public LuaHost(PetContext ctx)
     {
@@ -74,6 +84,20 @@ public sealed class LuaHost
         t["item_count"] = (Func<string, int>)(id => _ctx.Inventory?.Count(id) ?? 0);
         t["register_status_desc"] = (Action<string, string>)((status, desc) =>
             _statusDescriptions[status] = desc);
+        t["set_default_status"] = (Action<string>)(status =>
+        {
+            DefaultStatus = status;
+            Core.DebugLog.Info("lua", $"默认状态注册为 [{status}]");
+        });
+        t["register_expression"] = (Action<string, string>)((key, desc) =>
+            _expressionDescriptions[key.ToLowerInvariant()] = desc);
+        t["register_expression_offset"] = (Action<string, int, int>)((action, dx, dy) =>
+            _expressionOffsets[action] = (dx, dy));
+        t["show_expression"] = (Action<string, DynValue>)((key, duration) =>
+        {
+            int? sec = duration.Type == DataType.Number ? (int)duration.Number : null;
+            if (_ctx.Expression != null) _ctx.Expression.Show(key, sec);
+        });
         t["register_interaction"] = (Action<string, DynValue>)((category, def) =>
         {
             if (def.Type != DataType.Table || _ctx.Interactions == null) return;
@@ -130,33 +154,50 @@ public sealed class LuaHost
         if (!Directory.Exists(dir)) return;
         foreach (var file in Directory.GetFiles(dir, "*.lua",
                      SearchOption.AllDirectories).OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
+            LoadFile(file);
+    }
+
+    /// <summary>加载单个 Lua 文件（如 avatar_rule.lua），失败记日志+气泡</summary>
+    public bool LoadFile(string file)
+    {
+        try
         {
-            try
-            {
-                _script.DoFile(file);
-            }
-            catch (Exception ex)
-            {
-                Core.DebugLog.Error("lua", $"加载失败 {Path.GetFileName(file)}: {ex.Message}");
-                _ctx.Tray.ShowBalloon($"Lua 加载失败 {Path.GetFileName(file)}: {ex.Message}");
-            }
+            _script.DoFile(file);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Core.DebugLog.Error("lua", $"加载失败 {Path.GetFileName(file)}: {ex.Message}");
+            _ctx.Tray.ShowBalloon($"Lua 加载失败 {Path.GetFileName(file)}: {ex.Message}");
+            return false;
         }
     }
 
-    public string? EvalStatus()
+    /// <summary>
+    /// 求值 get_status。兼容两种返回：string（仅状态）或 table {status=..., mood=...}。
+    /// </summary>
+    public (string? Status, string? Mood) EvalStatus()
     {
         var fn = _script.Globals.Get("get_status");
-        if (fn.Type != DataType.Function) return null;
+        if (fn.Type != DataType.Function) return (null, null);
         try
         {
             var result = _script.Call(fn, BuildStatsTable(), BuildFlagsTable());
-            return result.Type == DataType.String ? result.String : null;
+            if (result.Type == DataType.String) return (result.String, null);
+            if (result.Type == DataType.Table)
+            {
+                var t = result.Table;
+                var status = t.Get("status").Type == DataType.String ? t.Get("status").String : null;
+                var mood = t.Get("mood").Type == DataType.String ? t.Get("mood").String : null;
+                return (status, mood);
+            }
+            return (null, null);
         }
         catch (Exception ex)
         {
             Core.DebugLog.Error("lua", $"get_status 执行失败: {ex.Message}");
             _ctx.Tray.ShowBalloon($"get_status 执行失败: {ex.Message}");
-            return null;
+            return (null, null);
         }
     }
 

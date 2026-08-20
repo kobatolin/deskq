@@ -27,9 +27,12 @@ public sealed class PetWindow : Form
     private readonly InteractionService _interactions;
     private readonly ThemeManager _themeManager;
     private readonly StatusCardService _statusCard;
+    private readonly ExpressionService _expressions;
+    private readonly bool _isPackMode;
     private readonly System.Windows.Forms.Timer _hoverTimer;
     private bool _chatBusy;
     private bool _dragging;
+    private bool _firstFrameSeen;
     private DebugApi? _debugApi;
 
     internal Stats StatsRef => _stats;
@@ -45,6 +48,7 @@ public sealed class PetWindow : Form
     internal ShopService ShopRef => _shop;
     internal InteractionService InteractionsRef => _interactions;
     internal LlmConfig LlmConfigRef => _llmConfig;
+    internal ExpressionService ExpressionsRef => _expressions;
     internal IDictionary<string, bool> FlagsRef => _petCtx.Flags;
 
     internal void SayViaBubble(string text) => _bubble.Show(text);
@@ -71,7 +75,8 @@ public sealed class PetWindow : Form
         new(_animator.CurrentStatus ?? "Default/Nomal",
             _stats.Snapshot(),
             _stats.ExpToNext,
-            _lua.StatusDescriptions);
+            _lua.StatusDescriptions,
+            _expressions.Available.Count > 0 ? _expressions.Available : null);
 
     internal bool SetUiTheme(string name)
     {
@@ -126,16 +131,30 @@ public sealed class PetWindow : Form
         Location = new Point(screen.Right - 200, screen.Bottom - 200);
         Size = new Size(150, 150);
 
-        var avatarRoot = Path.Combine(AppContext.BaseDirectory, "assets", "avatar");
-        _animator = new Animator(avatarRoot, 150);
+        _llmConfig = LlmConfig.Load(Path.Combine(AppContext.BaseDirectory, "config.json"));
+        _llmConfig.Save();
+        if (_llmConfig.WindowX is { } savedX && _llmConfig.WindowY is { } savedY &&
+            Screen.AllScreens.Any(s => s.WorkingArea.IntersectsWith(
+                new Rectangle(savedX, savedY, 50, 50))))
+        {
+            Location = new Point(savedX, savedY);
+        }
+
+        var (avatarRoot, isPack) = AvatarPaths.Resolve(_llmConfig.AvatarPack);
+        _isPackMode = isPack;
+        _animator = new Animator(avatarRoot, isPack ? 0 : 150);
         _animator.FrameChanged += OnFrame;
-        _animator.SetStatus("Default/Nomal");
 
         _stats = new Stats();
-        _tray = new TrayService(this, _animator);
+        _tray = new TrayService(this, _animator, avatarRoot);
         _bubble = new BubbleService(this);
+        _bubble.DurationScale = _llmConfig.BubbleDurationScale;
+        _bubble.DurationMinSec = _llmConfig.BubbleDurationMinSec;
+        _bubble.DurationMaxSec = _llmConfig.BubbleDurationMaxSec;
+        _expressions = new ExpressionService(this, avatarRoot);
+        _expressions.DefaultDurationSec = _llmConfig.ExpressionDurationSec;
 
-        var ctx = new PetContext { Stats = _stats, Animator = _animator, Tray = _tray, Bubble = _bubble };
+        var ctx = new PetContext { Stats = _stats, Animator = _animator, Tray = _tray, Bubble = _bubble, Expression = _expressions };
         _petCtx = ctx;
         _persistence = new Persistence(Path.Combine(AppContext.BaseDirectory, "data"));
         _persistence.LoadState(_stats, ctx.Flags);
@@ -147,18 +166,28 @@ public sealed class PetWindow : Form
         ctx.Shop = _shop;
         ctx.Interactions = _interactions;
 
-        _llmConfig = LlmConfig.Load(Path.Combine(AppContext.BaseDirectory, "config.json"));
-        _llmConfig.Save();
         _llmClient = new LlmClient(_llmConfig);
         _chatCache = new ChatCache(Path.Combine(AppContext.BaseDirectory, "data", "chat_cache.json"));
-        _tts = new SapiTts();
+        _tts = string.Equals(_llmConfig.TtsEngine, "edge", StringComparison.OrdinalIgnoreCase)
+            ? new EdgeTts()
+            : new SapiTts();
         if (!string.IsNullOrWhiteSpace(_llmConfig.TtsVoice) &&
             !_tts.SetVoice(_llmConfig.TtsVoice))
-            DebugLog.Error("tts", $"配置音色 [{_llmConfig.TtsVoice}] 不可用，已回落系统默认");
+            DebugLog.Error("tts", $"配置音色 [{_llmConfig.TtsVoice}] 不可用，已回落引擎默认");
 
         _lua = new LuaHost(ctx);
         _lua.LoadDirectory(Path.Combine(AppContext.BaseDirectory, "scripts"));
-        _stateMachine = new StateMachine(_lua, _animator, _stats);
+        var packRuleFile = Path.Combine(avatarRoot, "avatar_rule.lua");
+        if (isPack && File.Exists(packRuleFile))
+            _lua.LoadFile(packRuleFile);
+        _expressions.Registered = _lua.ExpressionDescriptions;
+        _expressions.StatusProvider = () => _animator.CurrentStatus;
+        _expressions.Offsets = _lua.ExpressionOffsets;
+        _animator.StatusChanged += _ => _expressions.RefreshPosition();
+        _animator.SetStatus(_lua.DefaultStatus
+            ?? _animator.AvailableStatuses.FirstOrDefault()
+            ?? "Default/Nomal");
+        _stateMachine = new StateMachine(_lua, _animator, _stats, _expressions);
         _interactions.StateMachineRef = _stateMachine;
         _interactions.FlagChecker = name => ctx.Flags.TryGetValue(name, out var v) && v;
         _interactions.LlmRatioProvider = () => _llmConfig.InteractionLlmRatio;
@@ -249,9 +278,26 @@ public sealed class PetWindow : Form
         if (IsDisposed || !IsHandleCreated) return;
         BeginInvoke(() =>
         {
-            try { NativeMethods.SetLayeredBitmap(Handle, frame); }
+            try
+            {
+                if (_isPackMode && (Width != frame.Width || Height != frame.Height))
+                    ResizeToFrame(frame);
+                NativeMethods.SetLayeredBitmap(Handle, frame);
+            }
             catch (ObjectDisposedException) { }
         });
+    }
+
+    private void ResizeToFrame(Bitmap frame)
+    {
+        Size = new Size(frame.Width, frame.Height);
+        if (_firstFrameSeen) return;
+        _firstFrameSeen = true;
+        // 用户已通过托盘"位置记录"指定启动位置时，不做右下角重定位
+        if (_llmConfig.WindowX.HasValue && _llmConfig.WindowY.HasValue) return;
+        var screen = Screen.FromControl(this).WorkingArea;
+        Location = new Point(screen.Right - frame.Width - 50,
+            screen.Bottom - frame.Height - 50);
     }
 
     private void OnMouseDown(object? sender, MouseEventArgs e)
@@ -271,6 +317,25 @@ public sealed class PetWindow : Form
         Location = new Point(pt.X - _dragOffset.X, pt.Y - _dragOffset.Y);
     }
 
+    /// <summary>
+    /// 容错匹配 LLM 返回的 key：精确（大小写不敏感）→ 剥离括号描述后缀再匹配。
+    /// （LLM 常把 "key(描述)" 整体抄回，见 ISSUE.md）
+    /// </summary>
+    private static string? MatchKey(string? value, IEnumerable<string> candidates)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var v = value.Trim();
+        var hit = candidates.FirstOrDefault(c =>
+            string.Equals(c, v, StringComparison.OrdinalIgnoreCase));
+        if (hit != null) return hit;
+        var idx = v.IndexOf('(');
+        if (idx < 0) idx = v.IndexOf('（');
+        if (idx <= 0) return null;
+        v = v[..idx].Trim();
+        return candidates.FirstOrDefault(c =>
+            string.Equals(c, v, StringComparison.OrdinalIgnoreCase));
+    }
+
     private async Task<bool> InteractionLlmSayAsync(InteractionDef def)
     {
         if (!_llmConfig.HasApiKey) return false;
@@ -282,10 +347,13 @@ public sealed class PetWindow : Form
         {
             _bubble.Show(reply.Reply);
             if (_llmConfig.TtsEnabled) SpeakFiltered(reply.Reply);
-            if (!string.IsNullOrEmpty(reply.StatusHint))
+            var emotion = MatchKey(reply.Emotion, _expressions.Available.Keys);
+            if (emotion != null) _expressions.Show(emotion);
+            var hint = MatchKey(reply.StatusHint, _animator.AvailableStatuses);
+            if (hint != null)
             {
                 _stateMachine.SuppressFor(TimeSpan.FromSeconds(30));
-                _animator.SetStatus(reply.StatusHint);
+                _animator.SetStatus(hint);
             }
         });
         return true;
@@ -351,6 +419,15 @@ public sealed class PetWindow : Form
         Location = new Point(screen.Right - 200, screen.Bottom - 200);
     }
 
+    /// <summary>托盘"位置记录"：将当前位置保存为默认启动位置</summary>
+    public void RecordPosition()
+    {
+        _llmConfig.WindowX = Location.X;
+        _llmConfig.WindowY = Location.Y;
+        _llmConfig.Save();
+        _tray.ShowBalloon($"已记录启动位置 ({Location.X}, {Location.Y})");
+    }
+
     private void SetApiKey()
     {
         var key = InputDialog.Show("设置 API Key",
@@ -404,10 +481,13 @@ public sealed class PetWindow : Form
 
         _bubble.Show(reply.Reply);
         if (_llmConfig.TtsEnabled) SpeakFiltered(reply.Reply);
-        if (!string.IsNullOrEmpty(reply.StatusHint))
+        var emotion = MatchKey(reply.Emotion, _expressions.Available.Keys);
+        if (emotion != null) _expressions.Show(emotion);
+        var hint = MatchKey(reply.StatusHint, _animator.AvailableStatuses);
+        if (hint != null)
         {
             _stateMachine.SuppressFor(TimeSpan.FromSeconds(30));
-            _animator.SetStatus(reply.StatusHint);
+            _animator.SetStatus(hint);
         }
         _lua.Emit("chat", input, reply.Reply);
     }
@@ -506,6 +586,7 @@ public sealed class PetWindow : Form
         _llmClient.Dispose();
         _stats.Dispose();
         _tray.Dispose();
+        _expressions.Dispose();
         _animator.Dispose();
         base.OnFormClosing(e);
     }
