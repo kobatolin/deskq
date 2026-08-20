@@ -5,6 +5,11 @@ public sealed class BubbleService
     private readonly Form _anchor;
     private BubbleForm? _current;
 
+    /// <summary>气泡时长：clamp(字数/5 × Scale, Min, Max) 秒，由 config 注入</summary>
+    public double DurationScale { get; set; } = 1.0;
+    public int DurationMinSec { get; set; } = 3;
+    public int DurationMaxSec { get; set; } = 12;
+
     public BubbleService(Form anchor)
     {
         _anchor = anchor;
@@ -18,7 +23,9 @@ public sealed class BubbleService
             return;
         }
         _current?.Close();
-        _current = new BubbleForm(text);
+        var seconds = (int)Math.Clamp(text.Length / 5.0 * DurationScale,
+            DurationMinSec, DurationMaxSec);
+        _current = new BubbleForm(text, seconds);
         var anchorRect = _anchor.Bounds;
         var screen = Screen.FromControl(_anchor).WorkingArea;
         var x = Math.Clamp(anchorRect.X + anchorRect.Width / 2 - _current.Width / 2,
@@ -39,7 +46,7 @@ public sealed class BubbleService
         private readonly string _text;
         private readonly Font _font;
 
-        public BubbleForm(string text)
+        public BubbleForm(string text, int durationSec)
         {
             _text = text;
             _font = new Font("Microsoft YaHei UI", 9f);
@@ -59,8 +66,7 @@ public sealed class BubbleService
 
             Click += (_, _) => Close();
 
-            var seconds = Math.Clamp(text.Length / 5, 3, 12);
-            _hideTimer = new System.Windows.Forms.Timer { Interval = seconds * 1000 };
+            _hideTimer = new System.Windows.Forms.Timer { Interval = durationSec * 1000 };
             _hideTimer.Tick += (_, _) => Close();
             _hideTimer.Start();
         }
