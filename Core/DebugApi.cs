@@ -554,6 +554,7 @@ public sealed class DebugApi : IDisposable
                 state_say_chance = cfg.StateSayChance,
                 state_idle_say_chance = cfg.StateIdleSayChance,
                 state_idle_say_cooldown_sec = cfg.StateIdleSayCooldownSec,
+                autonomy_cooldown_sec = cfg.AutonomyCooldownSec,
                 bubble_duration_scale = cfg.BubbleDurationScale,
                 bubble_duration_min = cfg.BubbleDurationMinSec,
                 bubble_duration_max = cfg.BubbleDurationMaxSec,

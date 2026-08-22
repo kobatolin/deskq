@@ -51,7 +51,7 @@ Windows 平台桌面宠物，支持 TTS 语音、接入 OpenAI 兼容 LLM endpoi
 8. 状态机评分制：每个候选动作独立算分（累加 stats/flags 系数 + 时段权重 + 冷却惩罚）→ 加上 sticky 当前状态加成 → 加上 jitter 随机抖动 → 取最高分；台词池按好感度分层（default/know/friend/love），由 C# 在状态切换/闲聊冷却时按概率触发，避免 Lua 纯函数中产生副作用
 9. tick 衰减交棒 Lua：C# 仅触发 30s 一次的 `tick` 事件，由 `tick_enhanced.lua` 完成非线性衰减、时段倍率、活动修正、好感度自然增长；energy/mood/favorability 内部用 double，只在显示/API 层 floor 为 int
 10. Lua 运行环境：本工程 MoonSharp 实例中 `ipairs`/`pairs` 在函数内会报 "attempt to call a nil value"（numeric for 正常），脚本内统一用 numeric for（见 ISSUE.md）
-11. 自主决策：新增 `autonomy.lua` 监听 `tick` 事件，按「饿了偷吃/困了睡/低落自我安慰/无聊找事做」优先级触发读条交互（失败才回落瞬时 action 切换）；用 `pet.is_interacting()` 守卫避免踩读条动画；食物从仓库现有存货中随机挑选；状态机冷却惩罚仅对「非当前状态」生效，避免当前状态被自己的冷却时间顶掉造成无限乒乓切换
+11. 自主决策：新增 `autonomy.lua` 监听 `tick` 事件，按「困了睡 / 饿了吃 / 缺钱打工 / 低落自我安慰 / 无聊找事做」优先级触发读条交互（失败才回落瞬时 action 切换）；启动时先进入全局冷却（`autonomy_cooldown_sec`），避免开机即决策；用 `pet.is_interacting()` 守卫避免踩读条动画；食物从仓库现有存货中随机挑选；状态机冷却惩罚仅对「非当前状态」生效，避免无限乒乓切换；交互完成后置 `_autonomy_return_idle`，状态机下一 eval 切回 `action/standing`
 
 ## 目录结构
 ```

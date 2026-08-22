@@ -2,6 +2,24 @@
 
 > 格式：`[日期] 标题` → 现象 / 原因 / 解决方案 / 状态
 
+[2026-08-22] 自主决策启动时立即触发（如开机就睡觉/吃东西）
+- 现象：一启动程序，桌宠立刻根据持久化的低 energy/mood 启动睡觉/吃东西等自主交互，用户还没坐到桌前
+- 原因：`autonomy.lua` 注册 `pet.on("startup", autonomy_check)`，启动时无条件执行；而持久化数值在 startup 前已加载，低数值直接触发决策
+- 解决方案：把全局冷却（`autonomy_cooldown_sec`，默认 60s）在 startup 事件里立即写入 `_autonomy_last_any`，让启动后的一个冷却窗口内不执行任何决策；后续决策仍由 tick 驱动
+- 状态：已修复
+
+[2026-08-22] 自主决策的 say 气泡抢走当前窗口焦点
+- 现象：自主决策触发后，气泡弹出时用户当前工作的窗口失去焦点
+- 原因：`BubbleService.BubbleForm` 虽然设置了 `TopMost` 和 `WS_EX_TOOLWINDOW`，但**没有重写 `ShowWithoutActivation`**，导致 `Show()` 会激活窗体并抢焦点
+- 解决方案：给 `BubbleForm` 添加 `protected override bool ShowWithoutActivation => true;`
+- 状态：已修复
+
+[2026-08-22] 状态机总是切到 `action/working_leafets`，但无金钱变动
+- 现象：money 很低时，状态机几乎每 5 秒就切到发传单动作，但钱不涨
+- 原因：`state.lua` 的 `action/working_leafets` 候选在 `money<=80` 时加 22 分、`money<=30` 再加 40 分，导致得分碾压；但这只是动画状态，不是真正的 `打工/flyer` 交互
+- 解决方案：从 `state.lua` 候选中删除 `working_leafets`；新增 autonomy P5 打工规则——`money<=50 且 energy>=40 且 mood>=30` 时启动真实 `打工/coding→flyer` 读条交互，完成后正常结算金钱/经验
+- 状态：已修复
+
 [2026-08-22] 快速切换动画时 PetWindow.OnFrame 抛出 System.ArgumentException: Parameter is not valid
 - 现象：日志 `System.Drawing.Image.get_Width()` 在 `PetWindow.OnFrame` 行 292 报错 `Parameter is not valid`，伴随状态切换时程序无响应/崩溃
 - 原因：`Animator.Emit` 把当前帧 Bitmap 经 `FrameChanged` 事件传给 `PetWindow.OnFrame`，`OnFrame` 用 `BeginInvoke` 异步绘制；若在这延迟期间 `Animator.SetStatus` 切换动画并调用 `UnloadFrames()`，`BeginInvoke` 回调访问的原始 Bitmap 已被 `Dispose()`，导致 `Image.get_Width()` 抛出 ArgumentException

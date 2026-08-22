@@ -81,6 +81,24 @@ public sealed class LuaHost
             return result.Ok ? "ok" : (result.Reason ?? "失败");
         });
         t["log"] = (Action<string>)(text => Core.DebugLog.Info("lua", text));
+        t["get_config_num"] = (Func<string, double>)(name =>
+        {
+            return name?.ToLowerInvariant() switch
+            {
+                "state_sticky" => _ctx.Config.StateSticky,
+                "state_jitter" => _ctx.Config.StateJitter,
+                "state_say_chance" => _ctx.Config.StateSayChance,
+                "state_idle_say_chance" => _ctx.Config.StateIdleSayChance,
+                "state_idle_say_cooldown_sec" => _ctx.Config.StateIdleSayCooldownSec,
+                "autonomy_cooldown_sec" => _ctx.Config.AutonomyCooldownSec,
+                "interaction_llm_ratio" => _ctx.Config.InteractionLlmRatio,
+                "bubble_duration_scale" => _ctx.Config.BubbleDurationScale,
+                "bubble_duration_min" => _ctx.Config.BubbleDurationMinSec,
+                "bubble_duration_max" => _ctx.Config.BubbleDurationMaxSec,
+                "expression_duration_sec" => _ctx.Config.ExpressionDurationSec,
+                _ => 0.0
+            };
+        });
         t["set_num"] = (Action<string, double>)((name, value) =>
         {
             _ctx.Nums[name] = value;

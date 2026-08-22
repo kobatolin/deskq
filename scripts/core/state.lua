@@ -296,25 +296,6 @@ local CANDIDATES = {
         end
     },
     {
-        status = "action/working_leafets", mood = "boredom",
-        cooldown_sec = 90,
-        say = {
-            default = { "发传单去了……", "打工赚钱" },
-            know = { "为了生活……", "努力搬砖" },
-            friend = { "赚钱买好吃的~", "这单干完就休息" },
-            love = { "赚够钱给汝买礼物……", "为了我们的未来……" }
-        },
-        score = function(s, f)
-            local sc = 0
-            if s.energy >= 35 and s.money <= 80 then sc = sc + 22 end
-            if s.energy >= 35 and s.money <= 30 then sc = sc + 40 end
-            local slot = time_slot()
-            if slot == "morning" or slot == "afternoon" then sc = sc + 10 end
-            if slot == "night" then sc = sc - 20 end
-            return sc
-        end
-    },
-    {
         status = "action/study_napping", mood = "boredom",
         cooldown_sec = 50,
         say = {
@@ -353,6 +334,12 @@ function get_status(stats, flags, current, opts)
     local hold_until = pet.get_num("_autonomy_hold_until")
     if type(hold_until) == "number" and pet.time_now() < hold_until then
         return { status = current ~= "" and current or "action/standing" }
+    end
+
+    -- 自主交互完成后强制回到 idle（只执行一次）
+    if pet.get_flag("_autonomy_return_idle") then
+        pet.set_flag("_autonomy_return_idle", false)
+        return { status = "action/standing" }
     end
 
     local sticky = 12

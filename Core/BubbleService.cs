@@ -81,6 +81,8 @@ public sealed class BubbleService
             }
         }
 
+        protected override bool ShowWithoutActivation => true;
+
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
