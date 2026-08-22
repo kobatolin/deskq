@@ -60,3 +60,14 @@ pet.register_menu("打招呼", function()
     pet.say("你好呀")
     pet.show_expression("joy")
 end)
+
+pet.register_menu("复制 Hermes Token", function()
+    local info = pet.hermes_info()
+    if not info.enabled then
+        pet.say("Hermes 推送未启用")
+        return
+    end
+    local text = "POST http://127.0.0.1:" .. info.port .. "/notify\nX-Deskq-Token: " .. info.token
+    pet.copy_to_clipboard(text)
+    pet.say("已复制到剪贴板~")
+end)

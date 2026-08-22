@@ -15,16 +15,18 @@ public sealed class BubbleService
         _anchor = anchor;
     }
 
-    public void Show(string text)
+    public void Show(string text, int? durationSec = null)
     {
         if (_anchor.InvokeRequired)
         {
-            _anchor.Invoke(() => Show(text));
+            _anchor.Invoke(() => Show(text, durationSec));
             return;
         }
         _current?.Close();
-        var seconds = (int)Math.Clamp(text.Length / 5.0 * DurationScale,
-            DurationMinSec, DurationMaxSec);
+        var seconds = durationSec.HasValue
+            ? Math.Max(1, durationSec.Value)
+            : (int)Math.Clamp(text.Length / 5.0 * DurationScale,
+                DurationMinSec, DurationMaxSec);
         _current = new BubbleForm(text, seconds);
         var anchorRect = _anchor.Bounds;
         var screen = Screen.FromControl(_anchor).WorkingArea;

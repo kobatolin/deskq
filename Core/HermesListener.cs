@@ -1,0 +1,224 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+
+namespace desq.Core;
+
+/// <summary>
+/// Hermes Agent 消息网关的本地推送接收端。
+/// 仅监听 127.0.0.1，收到 POST /notify 后把 text/emotion/tts 等封送到 UI 线程，
+/// 并触发 Lua 事件 hermes，供脚本自定义后续反应。
+/// </summary>
+public sealed class HermesListener : IDisposable
+{
+    private sealed class ApiError : Exception
+    {
+        public int Status { get; }
+        public ApiError(int status, string message) : base(message) => Status = status;
+    }
+
+    private static readonly JsonSerializerOptions JsonOut = new()
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
+
+    private readonly HttpListener _listener = new();
+    private readonly PetWindow _host;
+    private readonly string? _token;
+    private readonly int _maxBodyBytes = 65536;
+    private readonly int _rateLimitPerMinute = 30;
+    private readonly TimeSpan _rateWindow = TimeSpan.FromMinutes(1);
+    private readonly ConcurrentDictionary<string, Queue<DateTime>> _rateBuckets = new();
+    private readonly CancellationTokenSource _cts = new();
+    private Task? _loop;
+    private long _requestCount;
+
+    public HermesListener(PetWindow host, int port, string? token)
+    {
+        _host = host;
+        _token = token;
+        _listener.Prefixes.Add($"http://127.0.0.1:{port}/");
+    }
+
+    public long RequestCount => Interlocked.Read(ref _requestCount);
+
+    public void Start()
+    {
+        _listener.Start();
+        _loop = Task.Run(AcceptLoop);
+        DebugLog.Info("hermes", $"监听 {_listener.Prefixes.First()}");
+    }
+
+    private async Task AcceptLoop()
+    {
+        while (!_cts.IsCancellationRequested)
+        {
+            HttpListenerContext ctx;
+            try
+            {
+                ctx = await _listener.GetContextAsync();
+            }
+            catch (Exception) when (_cts.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                DebugLog.Error("hermes", ex.Message);
+                continue;
+            }
+            _ = Task.Run(() => HandleAsync(ctx));
+        }
+    }
+
+    private async Task HandleAsync(HttpListenerContext ctx)
+    {
+        object payload;
+        var status = 200;
+        try
+        {
+            string? body = null;
+            if (ctx.Request.HasEntityBody)
+            {
+                if (ctx.Request.ContentLength64 > _maxBodyBytes)
+                    throw new ApiError(413, "请求体过大");
+
+                using var reader = new StreamReader(ctx.Request.InputStream, Encoding.UTF8);
+                body = await reader.ReadToEndAsync();
+                if (Encoding.UTF8.GetByteCount(body) > _maxBodyBytes)
+                    throw new ApiError(413, "请求体过大");
+            }
+
+            var path = ctx.Request.Url!.AbsolutePath.TrimEnd('/');
+            if (ctx.Request.HttpMethod == "GET" && path == "/health")
+            {
+                payload = new
+                {
+                    ok = true,
+                    service = "desq-hermes",
+                    auth_required = !string.IsNullOrEmpty(_token)
+                };
+            }
+            else if (ctx.Request.HttpMethod == "POST" && path == "/notify")
+            {
+                await HandleNotifyAsync(ctx, body);
+                payload = new { ok = true };
+            }
+            else
+            {
+                throw new ApiError(404, "未知路径");
+            }
+        }
+        catch (ApiError ex)
+        {
+            status = ex.Status;
+            payload = new { ok = false, error = ex.Message };
+        }
+        catch (JsonException)
+        {
+            status = 400;
+            payload = new { ok = false, error = "请求体不是合法 JSON" };
+        }
+        catch (Exception ex)
+        {
+            status = 500;
+            payload = new { ok = false, error = ex.Message };
+        }
+
+        try
+        {
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(payload, JsonOut);
+            ctx.Response.ContentType = "application/json; charset=utf-8";
+            ctx.Response.StatusCode = status;
+            ctx.Response.ContentLength64 = bytes.Length;
+            await ctx.Response.OutputStream.WriteAsync(bytes);
+        }
+        catch (Exception)
+        {
+        }
+        ctx.Response.Close();
+    }
+
+    private async Task HandleNotifyAsync(HttpListenerContext ctx, string? body)
+    {
+        // token 校验
+        if (!string.IsNullOrEmpty(_token))
+        {
+            var provided = ctx.Request.Headers["X-Deskq-Token"]
+                           ?? ctx.Request.Headers["Authorization"];
+            if (!string.IsNullOrEmpty(provided) &&
+                provided.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+                provided = provided["Bearer ".Length..].Trim();
+
+            if (!string.Equals(provided, _token, StringComparison.Ordinal))
+                throw new ApiError(401, "Token 无效");
+        }
+
+        // 限速
+        var ip = ctx.Request.RemoteEndPoint?.Address?.ToString() ?? "unknown";
+        if (!CheckRateLimit(ip))
+            throw new ApiError(429, "请求过于频繁");
+
+        var doc = string.IsNullOrWhiteSpace(body)
+            ? throw new ApiError(400, "缺少 JSON 请求体")
+            : JsonDocument.Parse(body).RootElement;
+
+        var text = doc.TryGetProperty("text", out var t) && t.ValueKind == JsonValueKind.String
+            ? t.GetString()
+            : throw new ApiError(400, "缺少 text 字段");
+
+        var emotion = doc.TryGetProperty("emotion", out var e) && e.ValueKind == JsonValueKind.String
+            ? e.GetString()
+            : null;
+        var emotionDuration = doc.TryGetProperty("emotion_duration", out var ed) &&
+                              ed.ValueKind == JsonValueKind.Number
+            ? ed.GetInt32()
+            : (int?)null;
+        var duration = doc.TryGetProperty("duration", out var d) && d.ValueKind == JsonValueKind.Number
+            ? d.GetInt32()
+            : (int?)null;
+        var tts = doc.TryGetProperty("tts", out var ttsEl) && ttsEl.ValueKind == JsonValueKind.True;
+
+        Interlocked.Increment(ref _requestCount);
+        DebugLog.Info("hermes", $"收到推送: {text![..Math.Min(text!.Length, 40)]}{(text!.Length > 40 ? "..." : "")}");
+
+        // 封送到 UI 线程执行反应
+        _host.Invoke(() =>
+        {
+            _host.SayViaBubble(text!, duration);
+            if (!string.IsNullOrWhiteSpace(emotion))
+                _host.ExpressionsRef.Show(emotion!, emotionDuration);
+            if (tts)
+                _host.SpeakViaTts(text!);
+
+            // 触发 Lua 事件，让 pack 脚本能自定义行为
+            _host.LuaRef.Emit("hermes", text!, emotion ?? "", tts);
+        });
+
+        await Task.CompletedTask;
+    }
+
+    private bool CheckRateLimit(string ip)
+    {
+        var now = DateTime.UtcNow;
+        var queue = _rateBuckets.GetOrAdd(ip, _ => new Queue<DateTime>());
+        lock (queue)
+        {
+            while (queue.Count > 0 && now - queue.Peek() > _rateWindow)
+                queue.Dequeue();
+            if (queue.Count >= _rateLimitPerMinute)
+                return false;
+            queue.Enqueue(now);
+            return true;
+        }
+    }
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        try { _listener.Stop(); } catch (Exception) { }
+        _listener.Close();
+    }
+}

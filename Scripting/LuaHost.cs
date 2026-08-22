@@ -138,6 +138,19 @@ public sealed class LuaHost
             int? sec = duration.Type == DataType.Number ? (int)duration.Number : null;
             if (_ctx.Expression != null) _ctx.Expression.Show(key, sec);
         });
+        t["hermes_info"] = (Func<DynValue>)(() =>
+        {
+            var tbl = DynValue.NewTable(_script).Table;
+            tbl.Set("port", DynValue.NewNumber(_ctx.Config.HermesPort));
+            tbl.Set("token", DynValue.NewString(_ctx.Config.HermesToken ?? ""));
+            tbl.Set("enabled", DynValue.NewBoolean(_ctx.Config.HermesEnabled ?? true));
+            return DynValue.NewTable(tbl);
+        });
+        t["copy_to_clipboard"] = (Action<string>)(text =>
+        {
+            try { System.Windows.Forms.Clipboard.SetText(text); }
+            catch (Exception ex) { Core.DebugLog.Error("lua", $"复制到剪贴板失败: {ex.Message}"); }
+        });
         t["register_interaction"] = (Action<string, DynValue>)((category, def) =>
         {
             if (def.Type != DataType.Table || _ctx.Interactions == null) return;

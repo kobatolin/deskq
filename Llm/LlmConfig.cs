@@ -45,7 +45,12 @@ public sealed class LlmConfig
     public bool? DebugApiEnabled { get; set; }
     public int DebugApiPort { get; set; } = 12580;
 
+    public bool? HermesEnabled { get; set; }
+    public int HermesPort { get; set; } = 12640;
+    public string? HermesToken { get; private set; }
+
     private string? _apiKeyEnc;
+    private string? _hermesTokenEnc;
     private string _path = "";
 
     public bool HasApiKey => !string.IsNullOrEmpty(ApiKey);
@@ -119,6 +124,23 @@ public sealed class LlmConfig
                 cfg._apiKeyEnc = ke.GetString();
                 cfg.ApiKey = Decrypt(cfg._apiKeyEnc);
             }
+            if (root.TryGetProperty("hermes_enabled", out var he) &&
+                he.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                cfg.HermesEnabled = he.GetBoolean();
+            if (root.TryGetProperty("hermes_port", out var hp)) cfg.HermesPort = hp.GetInt32();
+            if (root.TryGetProperty("hermes_token_enc", out var hte))
+            {
+                cfg._hermesTokenEnc = hte.GetString();
+                cfg.HermesToken = Decrypt(cfg._hermesTokenEnc);
+            }
+            if (string.IsNullOrWhiteSpace(cfg.HermesToken) &&
+                root.TryGetProperty("hermes_token", out var htp) &&
+                htp.ValueKind == JsonValueKind.String)
+            {
+                var plain = htp.GetString()!;
+                cfg.HermesToken = plain;
+                cfg._hermesTokenEnc = Encrypt(plain);
+            }
         }
         catch
         {
@@ -131,6 +153,12 @@ public sealed class LlmConfig
         ApiKey = apiKey;
         _apiKeyEnc = Encrypt(apiKey);
         Save();
+    }
+
+    public void SetHermesToken(string token)
+    {
+        HermesToken = token;
+        _hermesTokenEnc = Encrypt(token);
     }
 
     public void Save()
@@ -165,7 +193,10 @@ public sealed class LlmConfig
             expression_duration_sec = ExpressionDurationSec,
             api_key_enc = _apiKeyEnc,
             debug_api_enabled = DebugApiEnabled,
-            debug_api_port = DebugApiPort
+            debug_api_port = DebugApiPort,
+            hermes_enabled = HermesEnabled,
+            hermes_port = HermesPort,
+            hermes_token_enc = _hermesTokenEnc
         }, new JsonSerializerOptions { WriteIndented = true });
         File.WriteAllText(_path, json);
     }

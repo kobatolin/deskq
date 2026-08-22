@@ -31,6 +31,7 @@ Windows 平台桌面宠物，支持 TTS 语音、接入 OpenAI 兼容 LLM endpoi
 - 持久化：SQLite，可清理、可导入导出（带 schema 版本）
 - LLM 对话：JSON 格式输出（reply/emotion/status_hint/action），字数限制，本地 JSON 缓存对话；系统提示人设段可由 config.json `user_prompt` 自定义
 - LLM 双模式（config.json `api_mode`）：`chat`（默认，chat/completions 无状态，每次全量发本地 20 条历史）；`responses`（hermes API Server /v1/responses，会话由服务端按 `conversation` 名维持——SQLite 持久化重启不丢，客户端每次只发 instructions+新输入，404 自动回落 chat 模式并记日志；本地 ChatCache 仍记录作审计/降级）
+- Hermes 消息网关推送：`Core/HermesListener` 在 `127.0.0.1:12640` 监听 `POST /notify`，把 Hermes agent/cron/后台任务的文字通知转成桌宠气泡 + 表情 + TTS，并触发 Lua `hermes` 事件；token 用 DPAPI 加密，托盘菜单可复制
 - LLM 上下文：请求携带当前动画 status（Lua `register_status_desc` 可提供中文描述）+ 数值快照（体力/心情/好感 100 上限、经验/等级/金钱），status_hint 候选列表附描述；emotion 候选来自 avatar_rule.lua 注册的表达式清单
 - LLM 字段容错：status_hint/emotion 经 `MatchKey` 匹配（剥离括号描述后缀），防模型照抄 "key(描述)"（见 ISSUE.md）
 - TTS：SAPI 朗读 LLM 回复，抽象 ITtsEngine 接口；音色可选（config.json `tts_voice` / 托盘 / API）
@@ -52,11 +53,12 @@ Windows 平台桌面宠物，支持 TTS 语音、接入 OpenAI 兼容 LLM endpoi
 9. tick 衰减交棒 Lua：C# 仅触发 30s 一次的 `tick` 事件，由 `tick_enhanced.lua` 完成非线性衰减、时段倍率、活动修正、好感度自然增长；energy/mood/favorability 内部用 double，只在显示/API 层 floor 为 int
 10. Lua 运行环境：本工程 MoonSharp 实例中 `ipairs`/`pairs` 在函数内会报 "attempt to call a nil value"（numeric for 正常），脚本内统一用 numeric for（见 ISSUE.md）
 11. 自主决策：`autonomy.lua` 提供引擎，监听 `tick` 事件；具体规则/选项由各个 `interaction/<name>/plugin.lua` / `action/<name>/plugin.lua` 通过 `Autonomy.register_rule` / `Autonomy.register_option`（flag=`comfort`/`bored`/`work`）注册；优先级按 `priority` 排序；交互完成后清空 StateMachine 抑制，让状态机立即切回 `action/*`，避免停在交互图片上
+12. Hermes 消息推送：deskq 作为被动接收端，`Core/HermesListener` 仅监听 `127.0.0.1:12640`，接收 `POST /notify`；Hermes 侧通过 skill 让 agent 用 terminal/HTTP 工具直接 POST，不依赖 Hermes 固定 deliver 列表；UI 线程统一用 `Form.Invoke` 串行处理，避免与状态机/动画/气泡并发冲突；请求校验 token、限速、body 大小限制
 
 ## 目录结构
 ```
 desq/
-├─ Core/          PetWindow / Animator / Stats / StateMachine / TrayService / Persistence / ExpressionService / AvatarPaths
+├─ Core/          PetWindow / Animator / Stats / StateMachine / TrayService / Persistence / ExpressionService / AvatarPaths / BubbleService / DebugApi / HermesListener
 ├─ Scripting/     LuaHost / pet.* API
 ├─ Llm/           LlmClient / DialogueSchema / ChatCache
 ├─ Tts/           ITtsEngine / SapiTts / EdgeTts

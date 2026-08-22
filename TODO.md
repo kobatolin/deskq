@@ -5,6 +5,16 @@
 ## 进行中
 
 ## 已完成（本阶段追加）
+- [x] Hermes 消息网关推送接收（2026-08-22 完成）
+  - 新建 `Core/HermesListener.cs`：HttpListener 仅绑 `127.0.0.1:12640`，`GET /health` + `POST /notify`；token 校验（`X-Deskq-Token` / `Authorization: Bearer`）、限速 30/min、body ≤64KB、统一 `{ok,error}` 响应
+  - `LlmConfig` 新增 `hermes_enabled`/`hermes_port`/`hermes_token`（DPAPI 三件套）；启动时若启用且无 token 自动生成并加密保存；兼容明文 `hermes_token` 配置并自动加密
+  - `PetWindow` 与 DebugApi 并列启停 HermesListener；UI 线程 `Form.Invoke` 串行执行气泡/表情/TTS/Lua `hermes` 事件
+  - `BubbleService.Show` 加可选 `durationSec` 参数
+  - `LuaHost` 暴露 `pet.hermes_info()` / `pet.copy_to_clipboard(text)`；`scripts/core/menus.lua` 加「复制 Hermes Token」菜单
+  - DebugApi `/api/state` 与 `/api/config` 增加 hermes 状态/配置段
+  - 提供 `integrations/hermes/deskq-notify/SKILL.md` 示例，教 Hermes agent 主动 POST 到桌宠
+  - 验证：启动后 `GET /health` ok；带 token `POST /notify` 触发气泡/TTS/Lua 事件，`/api/state` 中 `requests` 累加；无 token/错 token 返回 401；超大 body 返回 413
+
 - [x] 动作/交互插件化（2026-08-22 完成）
   - `scripts/core/state.lua` 瘦身为框架，提供 `register_action_candidate`；`scripts/core/autonomy.lua` 提供 `Autonomy.register_rule` / `Autonomy.register_option`；托盘菜单拆到 `scripts/core/menus.lua`
   - `assets/avatar/Kitsune/action/<name>/plugin.lua` 注册候选/描述/偏移；`assets/avatar/Kitsune/interaction/<name>/plugin.lua` 注册交互/描述/偏移/自治规则或选项

@@ -101,3 +101,14 @@
 - Live2D 接入
 - ~~在线 TTS 模型 API（Edge-TTS 等）~~（已完成，见 M7）
 - 多 provider LLM 抽象
+
+## M8 Hermes 消息网关推送接收
+- [x] 调研 Hermes 消息网关：webhook 适配器是接收方，deliver 列表无通用 HTTP/Deskq；agent 可通过 skill 用 terminal/HTTP 工具主动 POST
+- [x] deskq 侧：新建 `Core/HermesListener.cs`（loopback-only HttpListener、/health、/notify、token 校验、限速、body 限制）
+- [x] 配置：`LlmConfig` 新增 `hermes_enabled`/`hermes_port`/`hermes_token`（DPAPI），首次启动自动生成 token
+- [x] UI 线程：`Form.Invoke` 串行处理气泡、表情、TTS、Lua `hermes` 事件
+- [x] Lua/菜单：暴露 `pet.hermes_info()` / `pet.copy_to_clipboard`，托盘菜单加「复制 Hermes Token」
+- [x] DebugApi：`/api/state`、`/api/config` 增加 hermes 信息
+- [x] Hermes 侧：提供 `integrations/hermes/deskq-notify/SKILL.md`
+- [x] 文档同步：`GUIDE.md`/`AGENTS.md`/`DBGAPI.md`/`TODO.md`
+- **验收**：构建 0 警告；`GET /health`、`POST /notify` token 校验、401/413 错误码、`/api/state` requests 累加

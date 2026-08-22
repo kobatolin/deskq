@@ -157,7 +157,14 @@ public sealed class DebugApi : IDisposable
                     visible = _host.Visible,
                     topmost = _host.TopMost
                 },
-                expression = _host.ExpressionsRef.Current
+                expression = _host.ExpressionsRef.Current,
+                hermes = new
+                {
+                    enabled = _host.LlmConfigRef.HermesEnabled ?? true,
+                    port = _host.LlmConfigRef.HermesPort,
+                    listening = _host.HermesListenerRef != null,
+                    requests = _host.HermesListenerRef?.RequestCount ?? 0
+                }
             });
 
         if (method == "GET" && path == "/api/expressions")
@@ -561,7 +568,10 @@ public sealed class DebugApi : IDisposable
                 expression_duration_sec = cfg.ExpressionDurationSec,
                 has_api_key = cfg.HasApiKey,
                 debug_api_port = cfg.DebugApiPort,
-                debug_api_enabled = cfg.DebugApiEnabled
+                debug_api_enabled = cfg.DebugApiEnabled,
+                hermes_enabled = cfg.HermesEnabled,
+                hermes_port = cfg.HermesPort,
+                hermes_token_configured = !string.IsNullOrEmpty(cfg.HermesToken)
             };
         }
 

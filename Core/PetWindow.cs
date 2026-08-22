@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using desq.Llm;
 using desq.Ui;
@@ -34,6 +35,7 @@ public sealed class PetWindow : Form
     private bool _dragging;
     private bool _firstFrameSeen;
     private DebugApi? _debugApi;
+    private HermesListener? _hermesListener;
 
     internal Stats StatsRef => _stats;
     internal Animator AnimatorRef => _animator;
@@ -49,9 +51,10 @@ public sealed class PetWindow : Form
     internal InteractionService InteractionsRef => _interactions;
     internal LlmConfig LlmConfigRef => _llmConfig;
     internal ExpressionService ExpressionsRef => _expressions;
+    internal HermesListener? HermesListenerRef => _hermesListener;
     internal IDictionary<string, bool> FlagsRef => _petCtx.Flags;
 
-    internal void SayViaBubble(string text) => _bubble.Show(text);
+    internal void SayViaBubble(string text, int? duration = null) => _bubble.Show(text, duration);
     internal void SpeakViaTts(string text) => SpeakFiltered(text);
 
     internal bool SetTtsVoice(string? name)
@@ -137,6 +140,15 @@ public sealed class PetWindow : Form
 
         _llmConfig = LlmConfig.Load(Path.Combine(AppContext.BaseDirectory, "config.json"));
         _llmConfig.Save();
+        if (_llmConfig.HermesEnabled ?? true)
+        {
+            if (string.IsNullOrWhiteSpace(_llmConfig.HermesToken))
+            {
+                _llmConfig.SetHermesToken(Convert.ToHexString(RandomNumberGenerator.GetBytes(16)));
+                _llmConfig.Save();
+            }
+        }
+
         if (_llmConfig.WindowX is { } savedX && _llmConfig.WindowY is { } savedY &&
             Screen.AllScreens.Any(s => s.WorkingArea.IntersectsWith(
                 new Rectangle(savedX, savedY, 50, 50))))
@@ -281,6 +293,19 @@ public sealed class PetWindow : Form
             catch (Exception ex)
             {
                 DebugLog.Error("debugapi", $"启动失败: {ex.Message}");
+            }
+        }
+
+        if (_llmConfig.HermesEnabled ?? true)
+        {
+            try
+            {
+                _hermesListener = new HermesListener(this, _llmConfig.HermesPort, _llmConfig.HermesToken);
+                _hermesListener.Start();
+            }
+            catch (Exception ex)
+            {
+                DebugLog.Error("hermes", $"启动失败: {ex.Message}");
             }
         }
     }
@@ -616,6 +641,7 @@ public sealed class PetWindow : Form
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
         SaveState();
+        _hermesListener?.Dispose();
         _debugApi?.Dispose();
         _saveTimer.Dispose();
         _hoverTimer.Dispose();
