@@ -6,6 +6,21 @@ pet.register_interaction("娱乐", {
     id = "gaming", title = "玩游戏", duration = 15,
     require_item = "gamepad",
     effects = { mood = 20, favorability = 5, energy = -10 },
-    status = "action/playing_videogame",
-    say = "这局打得真过瘾！"
+    status = "interaction/playing_videogame",
+
+    start_say = {
+        default = { "来一局！", "手柄就位" },
+        know = { "这把我 carry", "操作拉满~" },
+        friend = { "带汝飞~", "这局输了就睡觉" },
+        love = { "双人模式~汝当2P", "输了的人亲赢家一口~" }
+    },
+    start_emotion = "joy",
+
+    end_say = {
+        default = { "来一局！", "这把稳了" },
+        know = { "操作拉满~", "速通！", "Rage quit……才怪" },
+        friend = { "带汝飞？手柄借我", "这局输了就睡觉" },
+        love = { "双人模式~汝当2P", "输了的人亲赢家一口~" }
+    },
+    end_emotion = "happiness"
 })

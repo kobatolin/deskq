@@ -16,14 +16,14 @@ Windows 平台桌面宠物，支持 TTS 语音、接入 OpenAI 兼容 LLM endpoi
 - 数值系统：`体力` / `心情` / `等级+经验` / `好感度` / `金钱`；energy/mood/favorability 内部按 double 计算，显示时 floor 为 int
 - 交互系统：打工/休息/娱乐，Lua `register_interaction` 注册（requires 道具/等级/状态/flag 前置），读条执行，可标记 `interruptible`——打断按经过时间比例结算并附加 `interrupt_penalty`
 - 商店/仓库：Lua `register_shop_item` 注册（food 入仓库投喂 / gift 购买即生效可触发动画 / tool 作前置），仓库持久化于 SQLite inventory 表
-- 交互完成导流：按 `interaction_llm_ratio`（默认 0.3，def 可用 `llm_ratio` 覆盖）随机将完成语导流 LLM 生成（气泡+TTS+status_hint），失败/未命中回落 def `say`
+- 交互对话：支持 `start_say`/`start_emotion`（开始时本地即时触发）、`end_say`/`end_emotion`（完成时按 `interaction_llm_ratio` 可能走 LLM，失败回落本地）、`interrupt_say`/`interrupt_emotion`（打断时本地即时触发）；旧 `say` 字段等价于 `end_say`
 - 脚本组织：`scripts/` 按目录分域（core/ 状态机+TTS过滤+状态描述+tick，shop/ 商品，interactions/ 交互），一行为一文件，**每个脚本文件头部必须有注释块**（用途/内容/依赖）
-- 状态机：数值 + flag 组合驱动不同 status，规则由 Lua 脚本定义；`get_status` 返回 `{status=, mood=, say=}`，支持时段权重、冷却机制、好感度分层台词；mood 变化弹心情图标，say 由 C# StateMachine 在状态切换/停留闲聊时按配置概率弹气泡
+- 状态机：数值 + flag 组合驱动不同 status，规则由 Lua 脚本定义；`get_status` 返回 `{status=, mood=, say=}`，只从 `action/*` 中选择，支持时段权重、冷却机制、好感度分层台词；mood 变化弹心情图标，say 由 C# StateMachine 在状态切换/停留闲聊时按配置概率弹气泡
 - tick 衰减：C# 每 30s 触发 `tick` 事件，Lua `tick_enhanced.lua` 接管非线性衰减、时段倍率、当前状态活动修正、好感度自然增长；避免与 C# 硬编码衰减叠加
 - 动画：两段式状态 `<category>/<variant>`（如 `Default/Nomal`），直接映射 avatar 目录结构
-- Avatar pack：config.json `avatar_pack`（默认 Kitsune，空值回落 legacy 根 assets/avatar）。pack 根约定：`action/<动作>/` 主体帧、`action/<动作>/diff/<表情>/` 面部表情差分（预留，与主体帧一一叠加，暂不渲染）、`expression/*.png` 心情图标（`序号_名字.png`）、`avatar_rule.lua` pack 资源清单/hook（注册默认状态/表情清单/状态描述/per-action 心情图标偏移）
+- Avatar pack：config.json `avatar_pack`（默认 Kitsune，空值回落 legacy 根 assets/avatar）。pack 根约定：`action/<动作>/` 状态机可随机选择的主体帧、`interaction/<动作>/` 只能由交互/商店/autonomy 显式触发的主体帧、`action/<动作>/diff/<表情>/` 面部表情差分（预留，与主体帧一一叠加，暂不渲染）、`expression/*.png` 心情图标（`序号_名字.png`）、`avatar_rule.lua` pack 资源清单/hook（注册默认状态/表情清单/状态描述/per-action 心情图标偏移）
 - 显示尺寸：pack 模式不缩放（窗口随帧原大，如 386×386）；legacy 模式缩放到 150
-- 心情图标：128×128 原大直绘独立小窗（无气泡壳），默认锚宠物右上角外侧，按 `pet.register_expression_offset(action, dx, dy)` 逐动作补偿（主体在帧内偏移时收敛间距），3s 自动消失；来源：状态机 mood / LLM emotion 字段 / Lua `pet.show_expression` / `POST /api/expression`
+- 心情图标：原始尺寸直绘独立小窗（无气泡壳），默认锚宠物右上角外侧，按 `pet.register_expression_offset(action, dx, dy)` 逐动作补偿（主体在帧内偏移时收敛间距），3s 自动消失；来源：状态机 mood / LLM emotion 字段 / Lua `pet.show_expression` / `POST /api/expression`
 - 资源：VPet 风格 PNG 序列帧（1000×1000 RGBA），帧时长编码在文件名 `名字_序号_时长ms.png`
 - 帧加载：按需加载当前动画（全量预载约需 11GB 内存，不可行），解码缩放至显示尺寸缓存，切换动画释放旧帧
 - Lua 扩展：递归加载 scripts 目录，注册功能/操作与状态机规则

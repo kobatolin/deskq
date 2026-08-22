@@ -13,12 +13,59 @@ public sealed class InteractionDef
     public string? RequireItem { get; init; }
     public string? RequireStatus { get; init; }
     public string? RequireFlag { get; init; }
-    public string? Say { get; init; }
+
+    public string? StartSay { get; init; }
+    public Dictionary<string, List<string>> StartSayTiers { get; init; } = new();
+    public string? StartEmotion { get; init; }
+
+    public string? EndSay { get; init; }
+    public Dictionary<string, List<string>> EndSayTiers { get; init; } = new();
+    public string? EndEmotion { get; init; }
+
     public string? InterruptSay { get; init; }
+    public string? InterruptEmotion { get; init; }
+
     public string? Status { get; init; }
     public double? LlmRatio { get; init; }
     public Action? Run { get; init; }
     public Action<int>? OnInterrupt { get; init; }
+
+    /// <summary>
+    /// 按好感度从 EndSayTiers 选一句。严格向下回退：当前层 → 低层 → default。
+    /// 未配置分层时回落 <see cref="EndSay"/>。
+    /// </summary>
+    public string? ResolveEndSay(int favorability, Random rng) =>
+        ResolveTiered(EndSayTiers, EndSay, favorability, rng);
+
+    /// <summary>
+    /// 按好感度从 StartSayTiers 选一句。回退规则同 <see cref="ResolveEndSay"/>。
+    /// </summary>
+    public string? ResolveStartSay(int favorability, Random rng) =>
+        ResolveTiered(StartSayTiers, StartSay, favorability, rng);
+
+    private static string? ResolveTiered(
+        Dictionary<string, List<string>> tiers,
+        string? fallback, int favorability, Random rng)
+    {
+        if (tiers.Count == 0) return fallback;
+        var tier = favorability >= 70 ? "love"
+            : favorability >= 40 ? "friend"
+            : favorability >= 15 ? "know"
+            : "default";
+        var fallbackOrder = tier switch
+        {
+            "love" => new[] { "love", "friend", "know", "default" },
+            "friend" => new[] { "friend", "know", "default" },
+            "know" => new[] { "know", "default" },
+            _ => new[] { "default" }
+        };
+        foreach (var t in fallbackOrder)
+        {
+            if (tiers.TryGetValue(t, out var list) && list.Count > 0)
+                return list[rng.Next(list.Count)];
+        }
+        return fallback;
+    }
 }
 
 public sealed class InteractionResult
@@ -80,6 +127,9 @@ public sealed class InteractionService : IDisposable
 
     public Func<double>? LlmRatioProvider { get; set; }
     public Func<InteractionDef, Task<bool>>? LlmSayHandler { get; set; }
+
+    /// <summary>情绪图标触发回调，由 PetWindow 接 ExpressionService</summary>
+    public Action<string>? EmotionShower { get; set; }
 
     private static readonly Random RouteRandom = new();
 
@@ -145,6 +195,19 @@ public sealed class InteractionService : IDisposable
         _progressForm.FormClosed += (_, _) => _progressForm = null;
         _progressForm.Show(_anchor);
         _timer.Start();
+
+        var startSay = def.ResolveStartSay((int)_stats.Favorability, RouteRandom);
+        if (!string.IsNullOrEmpty(startSay))
+        {
+            _bubble.Show(startSay);
+            DebugLog.Info("interaction", $"{def.Category}/{def.Id} start text={startSay}");
+        }
+        if (!string.IsNullOrEmpty(def.StartEmotion))
+        {
+            EmotionShower?.Invoke(def.StartEmotion);
+            DebugLog.Info("interaction", $"{def.Category}/{def.Id} start emotion={def.StartEmotion}");
+        }
+
         return new InteractionResult { Ok = true, DurationSec = def.DurationSec };
     }
 
@@ -164,7 +227,14 @@ public sealed class InteractionService : IDisposable
         var settled = ApplyEffects(def.Effects, ratio);
         var penalty = ApplyEffects(def.InterruptPenalty, 1);
         def.OnInterrupt?.Invoke((int)(DateTime.Now - _startedAt).TotalSeconds);
-        _bubble.Show(def.InterruptSay ?? $"{def.Title}被打断了…");
+        var interruptSay = def.InterruptSay ?? $"{def.Title}被打断了…";
+        _bubble.Show(interruptSay);
+        DebugLog.Info("interaction", $"{def.Category}/{def.Id} interrupt text={interruptSay}");
+        if (!string.IsNullOrEmpty(def.InterruptEmotion))
+        {
+            EmotionShower?.Invoke(def.InterruptEmotion);
+            DebugLog.Info("interaction", $"{def.Category}/{def.Id} interrupt emotion={def.InterruptEmotion}");
+        }
         Interrupted?.Invoke(def.Category, def.Id);
         FinishActive();
         return new InteractionResult
@@ -195,16 +265,18 @@ public sealed class InteractionService : IDisposable
 
     private void RouteSay(InteractionDef def)
     {
+        var endSay = def.ResolveEndSay((int)_stats.Favorability, RouteRandom);
         var handler = LlmSayHandler;
         var ratio = def.LlmRatio ?? LlmRatioProvider?.Invoke() ?? 0;
         var routed = handler != null && ratio > 0 && RouteRandom.NextDouble() < ratio;
         if (!routed)
         {
-            DebugLog.Info("interaction", $"{def.Category}/{def.Id} routed=say");
-            if (!string.IsNullOrEmpty(def.Say)) _bubble.Show(def.Say);
+            DebugLog.Info("interaction", $"{def.Category}/{def.Id} end routed=local text={endSay} emotion={def.EndEmotion}");
+            if (!string.IsNullOrEmpty(endSay)) _bubble.Show(endSay);
+            if (!string.IsNullOrEmpty(def.EndEmotion)) EmotionShower?.Invoke(def.EndEmotion);
             return;
         }
-        DebugLog.Info("interaction", $"{def.Category}/{def.Id} routed=llm");
+        DebugLog.Info("interaction", $"{def.Category}/{def.Id} end routed=llm");
         _ = Task.Run(async () =>
         {
             var shown = false;
@@ -218,8 +290,9 @@ public sealed class InteractionService : IDisposable
             }
             if (!shown)
             {
-                DebugLog.Info("interaction", $"{def.Category}/{def.Id} llm 失败回落 say");
-                if (!string.IsNullOrEmpty(def.Say)) _bubble.Show(def.Say);
+                DebugLog.Info("interaction", $"{def.Category}/{def.Id} llm fallback text={endSay} emotion={def.EndEmotion}");
+                if (!string.IsNullOrEmpty(endSay)) _bubble.Show(endSay);
+                if (!string.IsNullOrEmpty(def.EndEmotion)) EmotionShower?.Invoke(def.EndEmotion);
             }
         });
     }

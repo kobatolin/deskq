@@ -69,7 +69,11 @@ public sealed class PetWindow : Form
     }
 
     internal string EffectiveSystemPrompt() =>
-        _llmClient.BuildSystemPrompt(_animator.AvailableStatuses, strict: false, BuildStatusContext());
+        _llmClient.BuildSystemPrompt(
+            _animator.AvailableStatuses
+                .Where(s => s.StartsWith("action/", StringComparison.OrdinalIgnoreCase))
+                .ToList(),
+            strict: false, BuildStatusContext());
 
     private PetStatusContext BuildStatusContext() =>
         new(_animator.CurrentStatus ?? "Default/Nomal",
@@ -165,6 +169,7 @@ public sealed class PetWindow : Form
         ctx.Inventory = _inventory;
         ctx.Shop = _shop;
         ctx.Interactions = _interactions;
+        _interactions.EmotionShower = key => _expressions.Show(key);
 
         _llmClient = new LlmClient(_llmConfig);
         _chatCache = new ChatCache(Path.Combine(AppContext.BaseDirectory, "data", "chat_cache.json"));
@@ -361,12 +366,17 @@ public sealed class PetWindow : Form
             string.Equals(c, v, StringComparison.OrdinalIgnoreCase));
     }
 
+    private IReadOnlyList<string> GetActionStatuses() =>
+        _animator.AvailableStatuses
+            .Where(s => s.StartsWith("action/", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
     private async Task<bool> InteractionLlmSayAsync(InteractionDef def)
     {
         if (!_llmConfig.HasApiKey) return false;
         var reply = await _llmClient.ChatAsync(Array.Empty<ChatMessage>(),
             $"你刚刚完成了「{def.Title}」。用一句话表达你现在的感受。",
-            _animator.AvailableStatuses, BuildStatusContext());
+            GetActionStatuses(), BuildStatusContext());
         if (reply == null) return false;
         BeginInvoke(() =>
         {
@@ -374,7 +384,7 @@ public sealed class PetWindow : Form
             if (_llmConfig.TtsEnabled) SpeakFiltered(reply.Reply);
             var emotion = MatchKey(reply.Emotion, _expressions.Available.Keys);
             if (emotion != null) _expressions.Show(emotion);
-            var hint = MatchKey(reply.StatusHint, _animator.AvailableStatuses);
+            var hint = MatchKey(reply.StatusHint, GetActionStatuses());
             if (hint != null)
             {
                 _stateMachine.SuppressFor(TimeSpan.FromSeconds(30));
@@ -479,7 +489,7 @@ public sealed class PetWindow : Form
         try
         {
             _bubble.Show("思考中…");
-            var statuses = _animator.AvailableStatuses;
+            var statuses = GetActionStatuses();
             var reply = await _llmClient.ChatAsync(_chatCache.Messages, input, statuses, BuildStatusContext());
             if (reply == null)
             {
@@ -508,7 +518,7 @@ public sealed class PetWindow : Form
         if (_llmConfig.TtsEnabled) SpeakFiltered(reply.Reply);
         var emotion = MatchKey(reply.Emotion, _expressions.Available.Keys);
         if (emotion != null) _expressions.Show(emotion);
-        var hint = MatchKey(reply.StatusHint, _animator.AvailableStatuses);
+        var hint = MatchKey(reply.StatusHint, GetActionStatuses());
         if (hint != null)
         {
             _stateMachine.SuppressFor(TimeSpan.FromSeconds(30));
@@ -529,7 +539,7 @@ public sealed class PetWindow : Form
             if (!_llmConfig.HasApiKey)
                 throw new InvalidOperationException("api_key 未配置");
             reply = await _llmClient.ChatAsync(
-                _chatCache.Messages, text, _animator.AvailableStatuses, BuildStatusContext())
+                _chatCache.Messages, text, GetActionStatuses(), BuildStatusContext())
                 ?? throw new InvalidOperationException("LLM 请求失败，详见 /api/logs");
         }
 

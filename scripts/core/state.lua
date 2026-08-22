@@ -1,5 +1,5 @@
 -- 用途：桌宠核心状态机 v2
--- 内容：评分制 get_status，支持时段权重、冷却机制、好感度分层台词
+-- 内容：评分制 get_status，只从 action/* 中随机选择；交互动作在 interaction/*，由交互/商店/autonomy 显式触发
 -- 依赖：pet 相关 API；返回值 {status=, mood=, say=}
 -- 注意：本工程 MoonSharp 环境在函数内访问 pcall 似乎解析为 nil（已踩坑），因此全部用裸 API 调用
 
@@ -85,23 +85,6 @@ end
 -- ========== 候选动作表 ==========
 local CANDIDATES = {
     {
-        status = "action/sleeping", mood = "annoyance",
-        cooldown_sec = 120,
-        say = {
-            default = { "撑不住了……先睡了", "晚安……", "好累，休息一下" },
-            know = { "今天也辛苦了，先睡吧", "眼皮好重……" },
-            friend = { "抱……抱枕……zzz", "梦里见啦~" },
-            love = { "一起睡好不好……", "枕着尾巴睡最舒服了……zzz" }
-        },
-        score = function(s, f)
-            local sc = (100 - s.energy) * 0.8
-            if s.energy <= 10 then sc = sc + 500 end
-            if s.energy <= 25 then sc = sc + 100 end
-            if time_slot() == "night" then sc = sc + 40 end
-            return sc
-        end
-    },
-    {
         status = "action/sitting", mood = "boredom",
         cooldown_sec = 30,
         say = {
@@ -185,25 +168,6 @@ local CANDIDATES = {
         end
     },
     {
-        status = "action/eating", mood = "happiness",
-        cooldown_sec = 90,
-        say = {
-            default = { "好吃的！", "补充能量~" },
-            know = { "这顿不错~", "肚子终于不叫了" },
-            friend = { "分汝一口？……不", "好吃到摇尾巴~" },
-            love = { "啊——张嘴~……骗汝的", "汝喂的才最好吃" }
-        },
-        score = function(s, f)
-            local sc = math.max(0, 70 - s.energy) * 0.8
-            sc = sc + math.max(0, s.mood - 40) * 0.5
-            local slot = time_slot()
-            if slot == "morning" then sc = sc + 30 end
-            if slot == "afternoon" then sc = sc + 20 end
-            if slot == "evening" then sc = sc + 40 end
-            return sc
-        end
-    },
-    {
         status = "action/feelinghigh", mood = "happiness",
         cooldown_sec = 45,
         say = {
@@ -224,24 +188,6 @@ local CANDIDATES = {
         end
     },
     {
-        status = "action/peeking", mood = "joy",
-        cooldown_sec = 30,
-        say = {
-            default = { "咦？那是什么？", "看看那边~" },
-            know = { "那边有动静……", "什么东西在发光？" },
-            friend = { "汝在看什么？让我也看看~", "好奇宝宝上线" },
-            love = { "汝在看别的？……吃醋了", "发现汝偷看我~" }
-        },
-        score = function(s, f)
-            local sc = 0
-            if s.mood >= 70 then sc = sc + 45 end
-            if s.energy >= 50 then sc = sc + 12 end
-            sc = sc + math.max(0, s.favorability - 20) * 0.25
-            if time_slot() == "afternoon" then sc = sc + 15 end
-            return sc
-        end
-    },
-    {
         status = "action/footbath", mood = "smile",
         cooldown_sec = 100,
         say = {
@@ -256,59 +202,6 @@ local CANDIDATES = {
             sc = sc + math.max(0, 80 - s.energy) * 0.4
             local slot = time_slot()
             if slot == "evening" or slot == "night" then sc = sc + 25 end
-            return sc
-        end
-    },
-    {
-        status = "action/listeningmusic", mood = "smile",
-        cooldown_sec = 60,
-        say = {
-            default = { "听首歌~", "音乐时间" },
-            know = { "这首旋律不错", "节奏感~" },
-            friend = { "汝歌单借我~", "一起听？戴耳机~" },
-            love = { "这首歌像汝……", "汝的声音比歌好听" }
-        },
-        score = function(s, f)
-            local sc = 0
-            if s.mood >= 50 then sc = sc + 28 end
-            if s.energy >= 40 then sc = sc + 8 end
-            local slot = time_slot()
-            if slot == "evening" or slot == "night" then sc = sc + 15 end
-            return sc
-        end
-    },
-    {
-        status = "action/playing_videogame", mood = "joy",
-        cooldown_sec = 60,
-        say = {
-            default = { "来一局！", "这把稳了" },
-            know = { "操作拉满~", "速通！", "Rage quit……才怪" },
-            friend = { "带汝飞？手柄借我", "这局输了就睡觉" },
-            love = { "双人模式~汝当2P", "输了的人亲赢家一口~" }
-        },
-        score = function(s, f)
-            local sc = 0
-            if s.mood >= 60 and s.energy >= 60 then sc = sc + 32 end
-            local slot = time_slot()
-            if slot == "afternoon" or slot == "evening" then sc = sc + 10 end
-            if slot == "morning" then sc = sc - 10 end
-            return sc
-        end
-    },
-    {
-        status = "action/study_napping", mood = "boredom",
-        cooldown_sec = 50,
-        say = {
-            default = { "学累了，打个盹", "假装在学习" },
-            know = { "知识它不进脑子……", "书看着看着就困了" },
-            friend = { "这题我会……zzz", "学习五分钟，睡觉两小时" },
-            love = { "汝教我的话……可能学得进去", "被汝盯着没法偷懒……" }
-        },
-        score = function(s, f)
-            local sc = 0
-            if s.energy <= 55 and s.mood >= 30 then sc = sc + 30 end
-            if s.energy <= 40 then sc = sc + 20 end
-            if time_slot() == "afternoon" then sc = sc + 15 end
             return sc
         end
     },
@@ -442,7 +335,8 @@ pet.register_menu("喂食", function()
         pet.take_item("onigiri", 1)
         pet.add_stat("energy", 15)
         pet.add_stat("mood", 5)
-        pet.set_status("action/eating")
+        pet.set_status("interaction/eating")
+        pet.set_num("_autonomy_hold_until", pet.time_now() + 30)
         pet.say("啊呜啊呜……饭团真好吃~")
     else
         pet.say("仓库里没有饭团了……汝去买嘛~")

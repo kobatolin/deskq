@@ -157,8 +157,20 @@ public sealed class LuaHost
                 RequireItem = GetStr(d, "require_item"),
                 RequireStatus = GetStr(d, "require_status"),
                 RequireFlag = GetStr(d, "require_flag"),
-                Say = GetStr(d, "say"),
+
+                StartSay = GetStr(d, "start_say"),
+                StartSayTiers = GetSayTiers(d, "start_say"),
+                StartEmotion = GetStr(d, "start_emotion"),
+
+                EndSay = GetStr(d, "end_say") ?? GetStr(d, "say"),
+                EndSayTiers = GetSayTiers(d, "end_say").Count > 0
+                    ? GetSayTiers(d, "end_say")
+                    : GetSayTiers(d, "say"),
+                EndEmotion = GetStr(d, "end_emotion"),
+
                 InterruptSay = GetStr(d, "interrupt_say"),
+                InterruptEmotion = GetStr(d, "interrupt_emotion"),
+
                 Status = GetStr(d, "status"),
                 LlmRatio = d.Get("llm_ratio").Type == DataType.Number
                     ? d.Get("llm_ratio").Number
@@ -301,6 +313,32 @@ public sealed class LuaHost
         {
             if (pair.Key.Type == DataType.String && pair.Value.Type == DataType.Number)
                 result[pair.Key.String.ToLowerInvariant()] = (int)pair.Value.Number;
+        }
+        return result;
+    }
+
+    private static Dictionary<string, List<string>> GetSayTiers(Table t, string key)
+    {
+        var result = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        var v = t.Get(key);
+        if (v.Type != DataType.Table) return result;
+        foreach (var pair in v.Table.Pairs)
+        {
+            if (pair.Key.Type != DataType.String) continue;
+            var tier = pair.Key.String.ToLowerInvariant();
+            if (pair.Value.Type == DataType.String)
+            {
+                result[tier] = new List<string> { pair.Value.String };
+                continue;
+            }
+            if (pair.Value.Type != DataType.Table) continue;
+            var list = new List<string>();
+            foreach (var inner in pair.Value.Table.Values)
+            {
+                if (inner.Type == DataType.String)
+                    list.Add(inner.String);
+            }
+            if (list.Count > 0) result[tier] = list;
         }
         return result;
     }

@@ -5,6 +5,6 @@
 pet.register_shop_item({
     id = "onigiri", title = "饭团", kind = "food", price = 10,
     effects = { energy = 15 },
-    status = "action/eating",
+    status = "interaction/eating",
     say = "啊呜啊呜……饭团真好吃"
 })

@@ -15,6 +15,23 @@
   - `BubbleService.BubbleForm` 加 `ShowWithoutActivation => true`，修复气泡抢焦点
   - 验证：启动后 60s 内低 energy 不触发自主交互；money=10/energy=80/mood=80 触发 `打工/flyer`，完成后 money+10、状态回 standing；连续 eval 不再出现 working_leafets；`/api/logs` 可见 state/lua 完整决策链
 
+- [x] 拆分 action 与 interaction 动作资源（2026-08-22 完成）
+  - `assets/avatar/Kitsune/` 物理拆分为 `action/<动作>/`（状态机可选）与 `interaction/<动作>/`（只能由交互/商店/autonomy 触发）
+  - 占位帧统一重命名为合法格式 `<动作>_000_1000.png`
+  - 复制 `action/peeking|readingbook|footbath` 占位为 `interaction/walk|coding|bath`，保留状态机动作多样性
+  - `state.lua` 候选只保留 `action/*`；`interactions/*.lua`、商店食物、autonomy fallback 全部改用 `interaction/*`
+  - LLM status_hint 候选列表过滤为仅 `action/*`
+  - `InteractionDef` 支持按亲密度分层 `say`；`interactions/*.lua` 全部改成 `{default,know,friend,love}` 表；严格向下回退
+  - `expression/` 图标保留原始尺寸；同步 GUIDE.md / DBGAPI.md / ISSUE.md / TODO.md
+  - 验证：构建 0 警告；多组 stats 下 `/api/state/eval` 不返回 `interaction/*`；交互/商店触发后正确进入 `interaction/*` 并返回 `action/*`
+
+- [x] 交互对话拆分为开始/结束/打断三阶段（2026-08-22 完成）
+  - `InteractionDef` 新增 `StartSay/StartSayTiers/StartEmotion`、`EndSay/EndSayTiers/EndEmotion`、`InterruptEmotion`
+  - `InteractionService` 在 Start/Cancel/RouteSay 中分别触发 start/interrupt/end say+emotion
+  - `LuaHost` 解析 `start_say`、`end_say`（旧 `say` 兼容）、`start_emotion`、`end_emotion`、`interrupt_emotion`
+  - 所有 `interactions/*.lua` 补全三阶段台词与心情图标
+  - 规则：`start_*` 和 `interrupt_*` 固定本地即时；`end_*` 按 `interaction_llm_ratio` 走 LLM，失败回落本地并触发 `end_emotion`
+  - 验证：`favorability=0` 时 bath start 为 default、end 为 default；`favorability=60` 时 start/end 均命中 friend 层；cancel 后只触发 interrupt_say + interrupt_emotion
 - [x] 修复快速切动画 Bitmap 已释放竞态（2026-08-22 完成）
   - `PetWindow.OnFrame` 在同步点先 `new Bitmap(frame)` 复制，再传给 `BeginInvoke`
   - 验证：循环快速切换 30 次 animation + 20 次 tick 无异常

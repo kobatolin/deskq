@@ -5,6 +5,6 @@
 pet.register_shop_item({
     id = "chocolate", title = "巧克力", kind = "food", price = 25,
     effects = { energy = 10, mood = 20 },
-    status = "action/eating",
+    status = "interaction/eating",
     say = "巧克力是正义！……就是有点甜"
 })

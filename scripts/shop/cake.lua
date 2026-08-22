@@ -5,7 +5,7 @@
 pet.register_shop_item({
     id = "cake", title = "草莓蛋糕", kind = "food", price = 30,
     effects = { energy = 30, mood = 10 },
-    status = "action/eating",
+    status = "interaction/eating",
     flag = "ate_cake",
     say = "蛋糕！幸福感满满"
 })

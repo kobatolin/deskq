@@ -114,24 +114,24 @@ local FOODS = {
 
 local COMFORTS = {
     { type = "interaction", category = "娱乐", id = "music", weight = 30,
-      fallback = { status = "action/listeningmusic", mood = 10, energy = 0, say = "自己放了首歌听……" } },
+      fallback = { status = "interaction/listeningmusic", mood = 10, energy = 0, say = "自己放了首歌听……" } },
     { type = "interaction", category = "娱乐", id = "walk", weight = 20,
-      fallback = { status = "action/peeking", mood = 8, energy = -1, say = "看看窗外转移心情……" } },
+      fallback = { status = "interaction/walk", mood = 8, energy = -1, say = "看看窗外转移心情……" } },
     { type = "interaction", category = "休息", id = "bath", weight = 15,
-      fallback = { status = "action/footbath", mood = 12, energy = -3, say = "自己泡个脚放松下……" } },
+      fallback = { status = "interaction/bath", mood = 12, energy = -3, say = "自己泡个脚放松下……" } },
     { type = "instant", status = "action/sitting", mood = 5, energy = 0,
       say = "汝不在的时候……有点寂寞", weight = 10, require_favorability = 50 },
 }
 
 local BOREDOM_ACTIVITIES = {
     { type = "interaction", category = "娱乐", id = "music",
-      fallback = { status = "action/listeningmusic", say = "听首歌~" } },
+      fallback = { status = "interaction/listeningmusic", say = "听首歌~" } },
     { type = "interaction", category = "娱乐", id = "walk",
-      fallback = { status = "action/peeking", say = "咦？外面有什么？" } },
+      fallback = { status = "interaction/walk", say = "咦？外面有什么？" } },
     { type = "interaction", category = "娱乐", id = "gaming",
-      fallback = { status = "action/playing_videogame", say = "来一局！" } },
+      fallback = { status = "interaction/playing_videogame", say = "来一局！" } },
     { type = "interaction", category = "休息", id = "nap",
-      fallback = { status = "action/study_napping", say = "自己趴一会儿……" } },
+      fallback = { status = "interaction/study_napping", say = "自己趴一会儿……" } },
 }
 
 -- ========== 决策规则 ==========
@@ -150,16 +150,16 @@ local function try_sleep(s)
     -- 回落：强制倒头睡
     if s.energy < 15 then
         hold_for(240)
-        pet.set_status("action/sleeping")
+        pet.set_status("interaction/sleeping")
         pet.add_stat("energy", 20)
         pet.say("撑不住了……自己睡了……")
-        mark_status_cooldown("action/sleeping")
+        mark_status_cooldown("interaction/sleeping")
     else
         hold_for(120)
-        pet.set_status("action/study_napping")
+        pet.set_status("interaction/study_napping")
         pet.add_stat("energy", 10)
         pet.say("自己趴一会儿……")
-        mark_status_cooldown("action/study_napping")
+        mark_status_cooldown("interaction/study_napping")
     end
     mark_rule_cooldown("sleep")
     mark_global_cooldown()
@@ -207,12 +207,12 @@ local function try_eat(s)
     -- 回落：原地吃掉
     pet.add_stat("energy", food.energy)
     pet.add_stat("mood", food.mood)
-    pet.set_status("action/eating")
+    pet.set_status("interaction/eating")
     pet.say(food.say)
     pet.set_flag("_autonomy_starving", false)
     hold_for(50)
     mark_rule_cooldown("eat")
-    mark_status_cooldown("action/eating")
+    mark_status_cooldown("interaction/eating")
     mark_global_cooldown()
     log_decision("P1_eat", "fallback instant item=" .. food.id, s)
     return true
@@ -232,11 +232,11 @@ local function try_nap(s)
 
     -- 回落
     hold_for(120)
-    pet.set_status("action/study_napping")
+    pet.set_status("interaction/study_napping")
     pet.add_stat("energy", 10)
     pet.say("自己趴一会儿……")
     mark_rule_cooldown("sleep")
-    mark_status_cooldown("action/study_napping")
+    mark_status_cooldown("interaction/study_napping")
     mark_global_cooldown()
     log_decision("P3_nap", "fallback instant", s)
     return true

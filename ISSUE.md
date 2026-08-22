@@ -2,6 +2,18 @@
 
 > 格式：`[日期] 标题` → 现象 / 原因 / 解决方案 / 状态
 
+[2026-08-22] 交互对话只有完成时一句 say
+- 现象：交互开始和被打断时没有气泡/心情反馈，只有完成后才弹出一句 say；体验单调
+- 原因：`InteractionDef` 只支持单个 `say`，`InteractionService` 只在 Tick 完成时调用 `RouteSay`
+- 解决方案：把交互对话拆为三阶段字段：`start_say/start_emotion`（开始本地即时）、`end_say/end_emotion`（完成走原 LLM 路径，失败回落本地）、`interrupt_say/interrupt_emotion`（打断本地即时）；旧 `say` 自动兼容为 `end_say`
+- 状态：已完成
+
+[2026-08-22] 交互动作与状态机动作混在一起，状态机可能随机选中交互动作
+- 现象：状态机偶尔切到 `action/sleeping`、`action/eating` 等看起来正在进行睡觉/吃饭的状态，但这些状态应该只在交互/商店/autonomy 中触发；同时 `action/working_leafets` 也曾被状态机选中却无金钱收益
+- 原因：`assets/avatar/Kitsune/action/` 下同时放了状态机动作和交互动作，Lua 状态机候选和交互注册都用 `action/*` 路径，无法区分
+- 解决方案：把 pack 资源拆成 `action/<动作>/`（状态机）与 `interaction/<动作>/`（交互专用）；`state.lua` 候选只保留 `action/*`；`interactions/*.lua`、商店食物、autonomy fallback 全部改用 `interaction/*`；LLM status_hint 候选列表也过滤为仅 `action/*`
+- 状态：已修复
+
 [2026-08-22] 自主决策启动时立即触发（如开机就睡觉/吃东西）
 - 现象：一启动程序，桌宠立刻根据持久化的低 energy/mood 启动睡觉/吃东西等自主交互，用户还没坐到桌前
 - 原因：`autonomy.lua` 注册 `pet.on("startup", autonomy_check)`，启动时无条件执行；而持久化数值在 startup 前已加载，低数值直接触发决策

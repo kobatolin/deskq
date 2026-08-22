@@ -36,7 +36,7 @@
 
 | 方法 | 路径 | 请求体 | 说明 |
 |---|---|---|---|
-| GET | `/api/animations` | - | 可用 status 列表（两段式 category/variant） |
+| GET | `/api/animations` | - | 可用 status 列表（两段式 category/variant；包含 action/* 与 interaction/*） |
 | POST | `/api/animation` | `{"status":"IDEL/Boring"}` | 切换动画，返回 `{applied, current}`（验证回落链） |
 | POST | `/api/say` | `{"text":"..."}` | 气泡显示 |
 | POST | `/api/tts` | `{"text":"..."}` | TTS 朗读（先经过滤管线：`tts_strip_pattern` 正则 → Lua `filter_tts`） |
@@ -47,7 +47,7 @@
 | POST | `/api/hover-card` | `{"visible":true}` | 强制显隐悬停状态卡 |
 | GET | `/api/hover-card/snapshot` | - | 状态卡离屏渲染 PNG（`image/png`，可存图人工核对样式） |
 | GET | `/api/expressions` | - | 可用心情图标列表 [{key, desc, has_icon}]（清单来自 pack avatar_rule.lua，未注册时回落文件扫描） |
-| POST | `/api/expression` | `{"key":"joy","duration":3}` | 弹出心情图标（128×128 直绘，宠物右上角外侧+per-action 偏移）；duration 省略时用 config `expression_duration_sec`；未知 key 忽略并记日志 |
+| POST | `/api/expression` | `{"key":"joy","duration":3}` | 弹出心情图标（原始尺寸直绘，宠物右上角外侧+per-action 偏移）；duration 省略时用 config `expression_duration_sec`；未知 key 忽略并记日志 |
 | GET | `/api/theme` | - | 可用主题列表 + 当前主题 |
 | POST | `/api/theme` | `{"name":"default"}` | 切换 UI 主题并写入 config.json `ui_theme`；未知名称 400 |
 
