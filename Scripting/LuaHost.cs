@@ -1,3 +1,4 @@
+using desq.Llm;
 using MoonSharp.Interpreter;
 
 namespace desq.Scripting;
@@ -7,6 +8,7 @@ public sealed class PetContext
     public required Core.Stats Stats { get; init; }
     public required Core.Animator Animator { get; init; }
     public required Core.TrayService Tray { get; init; }
+    public required LlmConfig Config { get; init; }
     public Core.BubbleService? Bubble { get; set; }
     public Core.ExpressionService? Expression { get; set; }
     public Core.Inventory? Inventory { get; set; }
@@ -174,30 +176,37 @@ public sealed class LuaHost
     }
 
     /// <summary>
-    /// 求值 get_status。兼容两种返回：string（仅状态）或 table {status=..., mood=...}。
+    /// 求值 get_status。兼容两种返回：string（仅状态）或 table {status=..., mood=..., say=...}。
+    /// 第三/四参分别为当前状态和选项表（sticky/jitter）。
     /// </summary>
-    public (string? Status, string? Mood) EvalStatus()
+    public (string? Status, string? Mood, string? Say) EvalStatus(string? current = null)
     {
         var fn = _script.Globals.Get("get_status");
-        if (fn.Type != DataType.Function) return (null, null);
+        if (fn.Type != DataType.Function) return (null, null, null);
         try
         {
-            var result = _script.Call(fn, BuildStatsTable(), BuildFlagsTable());
-            if (result.Type == DataType.String) return (result.String, null);
+            var opts = DynValue.NewTable(_script).Table;
+            opts.Set("sticky", DynValue.NewNumber(_ctx.Config.StateSticky));
+            opts.Set("jitter", DynValue.NewNumber(_ctx.Config.StateJitter));
+
+            var result = _script.Call(fn, BuildStatsTable(), BuildFlagsTable(),
+                current ?? string.Empty, opts);
+            if (result.Type == DataType.String) return (result.String, null, null);
             if (result.Type == DataType.Table)
             {
                 var t = result.Table;
                 var status = t.Get("status").Type == DataType.String ? t.Get("status").String : null;
                 var mood = t.Get("mood").Type == DataType.String ? t.Get("mood").String : null;
-                return (status, mood);
+                var say = t.Get("say").Type == DataType.String ? t.Get("say").String : null;
+                return (status, mood, say);
             }
-            return (null, null);
+            return (null, null, null);
         }
         catch (Exception ex)
         {
             Core.DebugLog.Error("lua", $"get_status 执行失败: {ex.Message}");
             _ctx.Tray.ShowBalloon($"get_status 执行失败: {ex.Message}");
-            return (null, null);
+            return (null, null, null);
         }
     }
 

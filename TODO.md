@@ -4,7 +4,15 @@
 
 ## 进行中
 
-## 待办
+## 已完成（本阶段追加）
+- [x] 评分制状态机（2026-08-22 完成）
+  - Lua `get_status` 重写为候选表评分制：`score(stats)` 系数累加 + `sticky` 当前状态加成 + `jitter` 随机抖动，取最高分
+  - 每个候选自带 `mood`（心情图标）与 `say` 台词池；硬性阈值改用大额加分表达，不再 if-return 链
+  - C# `StateMachine` 在状态切换成功时按 `state_say_chance` 概率弹气泡，状态未变时按 `state_idle_say_chance` + `state_idle_say_cooldown_sec` 冷却触发停留闲聊
+  - `LlmConfig` 新增 5 个可配置字段：`state_sticky` / `state_jitter` / `state_say_chance` / `state_idle_say_chance` / `state_idle_say_cooldown_sec`；`/api/config` 暴露
+  - `LuaHost.EvalStatus` 注入 `current` 与 opts 表，`/api/state/eval` 响应扩展 `{evaluated, current, mood, say}`
+  - 验证：构建 0 警告；不同 energy/mood 组合求值映射符合预期（如 90/90→feelinghigh、80/80→peeking、50/50→sitting、80/10→feelingbad、10/50→sleeping）
+
 - [ ] 表情差分渲染：`action/<动作>/diff/<表情>/` 与主体帧叠加合成（目录约定已定，占位目录为空，素材到位后实现）
 
 ## 已完成（本阶段追加）

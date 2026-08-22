@@ -1,3 +1,4 @@
+using desq.Llm;
 using desq.Scripting;
 
 namespace desq.Core;
@@ -8,19 +9,26 @@ public sealed class StateMachine : IDisposable
     private readonly Animator _animator;
     private readonly Stats _stats;
     private readonly ExpressionService? _expression;
+    private readonly BubbleService? _bubble;
+    private readonly LlmConfig _config;
     private readonly System.Windows.Forms.Timer _timer;
+    private readonly Random _rng = new();
     private DateTime _suppressUntil = DateTime.MinValue;
+    private DateTime _lastSayAt = DateTime.MinValue;
     private string? _lastMood;
 
     public TimeSpan EvalInterval { get; } = TimeSpan.FromSeconds(5);
 
     public StateMachine(LuaHost lua, Animator animator, Stats stats,
-        ExpressionService? expression = null)
+        ExpressionService? expression = null, BubbleService? bubble = null,
+        LlmConfig? config = null)
     {
         _lua = lua;
         _animator = animator;
         _stats = stats;
         _expression = expression;
+        _bubble = bubble;
+        _config = config ?? new LlmConfig();
         _timer = new System.Windows.Forms.Timer
         {
             Interval = (int)EvalInterval.TotalMilliseconds
@@ -35,12 +43,12 @@ public sealed class StateMachine : IDisposable
     public void SuppressFor(TimeSpan duration) =>
         _suppressUntil = DateTime.Now + duration;
 
-    public string? PeekStatus() => _lua.EvalStatus().Status;
+    public (string? Status, string? Mood, string? Say) PeekStatus() => _lua.EvalStatus(_animator.CurrentStatus);
 
     public void Evaluate()
     {
         if (DateTime.Now < _suppressUntil) return;
-        var (status, mood) = _lua.EvalStatus();
+        var (status, mood, say) = _lua.EvalStatus(_animator.CurrentStatus);
         if (!string.IsNullOrEmpty(mood) &&
             !string.Equals(mood, _lastMood, StringComparison.OrdinalIgnoreCase))
         {
@@ -51,12 +59,33 @@ public sealed class StateMachine : IDisposable
         {
             _lastMood = null; // 情绪恢复，下次触发可再次弹出
         }
-        if (!string.IsNullOrEmpty(status) &&
-            !string.Equals(status, _animator.CurrentStatus, StringComparison.OrdinalIgnoreCase))
+
+        if (string.IsNullOrEmpty(status)) return;
+
+        bool changed = !string.Equals(status, _animator.CurrentStatus, StringComparison.OrdinalIgnoreCase);
+        if (changed)
         {
             if (_animator.SetStatus(status))
+            {
                 _lua.Emit("status_changed", status);
+                if (!string.IsNullOrEmpty(say) && _rng.NextDouble() < _config.StateSayChance)
+                {
+                    ShowSay(say);
+                }
+            }
         }
+        else if (!string.IsNullOrEmpty(say) &&
+                 DateTime.Now >= _lastSayAt + TimeSpan.FromSeconds(_config.StateIdleSayCooldownSec) &&
+                 _rng.NextDouble() < _config.StateIdleSayChance)
+        {
+            ShowSay(say);
+        }
+    }
+
+    private void ShowSay(string say)
+    {
+        _bubble?.Show(say);
+        _lastSayAt = DateTime.Now;
     }
 
     public void Dispose() => _timer.Dispose();

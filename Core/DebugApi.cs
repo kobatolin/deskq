@@ -517,9 +517,9 @@ public sealed class DebugApi : IDisposable
         if (method == "POST" && path == "/api/state/eval")
             return Ui(() =>
             {
-                var evaluated = _host.StateMachineRef.PeekStatus();
+                var (status, mood, say) = _host.StateMachineRef.PeekStatus();
                 _host.StateMachineRef.Evaluate();
-                return new { evaluated, current = _host.AnimatorRef.CurrentStatus };
+                return new { evaluated = status, current = _host.AnimatorRef.CurrentStatus, mood, say };
             });
 
         if (method == "GET" && path == "/api/logs")
@@ -549,6 +549,11 @@ public sealed class DebugApi : IDisposable
                 window_y = cfg.WindowY,
                 hover_card_delay_ms = cfg.HoverCardDelayMs,
                 interaction_llm_ratio = cfg.InteractionLlmRatio,
+                state_sticky = cfg.StateSticky,
+                state_jitter = cfg.StateJitter,
+                state_say_chance = cfg.StateSayChance,
+                state_idle_say_chance = cfg.StateIdleSayChance,
+                state_idle_say_cooldown_sec = cfg.StateIdleSayCooldownSec,
                 bubble_duration_scale = cfg.BubbleDurationScale,
                 bubble_duration_min = cfg.BubbleDurationMinSec,
                 bubble_duration_max = cfg.BubbleDurationMaxSec,

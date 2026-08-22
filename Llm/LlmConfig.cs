@@ -22,6 +22,16 @@ public sealed class LlmConfig
     public int? WindowY { get; set; }
     public int HoverCardDelayMs { get; set; } = 800;
     public double InteractionLlmRatio { get; set; } = 0.3;
+    /// <summary>状态机：当前状态粘性加成（评分时 +score，防止随机抖动翻状态）</summary>
+    public int StateSticky { get; set; } = 12;
+    /// <summary>状态机：随机抖动幅度，最终总分 += random(0..jitter)</summary>
+    public int StateJitter { get; set; } = 8;
+    /// <summary>状态机：状态切换时触发预设对话的概率 0..1</summary>
+    public double StateSayChance { get; set; } = 0.8;
+    /// <summary>状态机：状态未切换时触发停留闲聊的概率 0..1</summary>
+    public double StateIdleSayChance { get; set; } = 0.2;
+    /// <summary>状态机：最短冷却秒数（切换台词也重置冷却），闲聊不会连续刷屏</summary>
+    public int StateIdleSayCooldownSec { get; set; } = 120;
     /// <summary>对话气泡时长倍率（乘在 字数/5 的自动时长上）</summary>
     public double BubbleDurationScale { get; set; } = 1.0;
     public int BubbleDurationMinSec { get; set; } = 3;
@@ -78,6 +88,16 @@ public sealed class LlmConfig
                 cfg.WindowY = wy.GetInt32();
             if (root.TryGetProperty("hover_card_delay_ms", out var hd)) cfg.HoverCardDelayMs = hd.GetInt32();
             if (root.TryGetProperty("interaction_llm_ratio", out var ilr)) cfg.InteractionLlmRatio = ilr.GetDouble();
+            if (root.TryGetProperty("state_sticky", out var ss) && ss.ValueKind == JsonValueKind.Number)
+                cfg.StateSticky = Math.Max(0, ss.GetInt32());
+            if (root.TryGetProperty("state_jitter", out var sj) && sj.ValueKind == JsonValueKind.Number)
+                cfg.StateJitter = Math.Max(0, sj.GetInt32());
+            if (root.TryGetProperty("state_say_chance", out var ssc) && ssc.ValueKind == JsonValueKind.Number)
+                cfg.StateSayChance = Math.Clamp(ssc.GetDouble(), 0.0, 1.0);
+            if (root.TryGetProperty("state_idle_say_chance", out var sis) && sis.ValueKind == JsonValueKind.Number)
+                cfg.StateIdleSayChance = Math.Clamp(sis.GetDouble(), 0.0, 1.0);
+            if (root.TryGetProperty("state_idle_say_cooldown_sec", out var sic) && sic.ValueKind == JsonValueKind.Number)
+                cfg.StateIdleSayCooldownSec = Math.Max(0, sic.GetInt32());
             if (root.TryGetProperty("bubble_duration_scale", out var bds) && bds.ValueKind == JsonValueKind.Number)
                 cfg.BubbleDurationScale = Math.Max(0.1, bds.GetDouble());
             if (root.TryGetProperty("bubble_duration_min", out var bmin) && bmin.ValueKind == JsonValueKind.Number)
@@ -129,6 +149,11 @@ public sealed class LlmConfig
             window_y = WindowY,
             hover_card_delay_ms = HoverCardDelayMs,
             interaction_llm_ratio = InteractionLlmRatio,
+            state_sticky = StateSticky,
+            state_jitter = StateJitter,
+            state_say_chance = StateSayChance,
+            state_idle_say_chance = StateIdleSayChance,
+            state_idle_say_cooldown_sec = StateIdleSayCooldownSec,
             bubble_duration_scale = BubbleDurationScale,
             bubble_duration_min = BubbleDurationMinSec,
             bubble_duration_max = BubbleDurationMaxSec,

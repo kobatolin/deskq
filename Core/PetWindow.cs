@@ -154,7 +154,7 @@ public sealed class PetWindow : Form
         _expressions = new ExpressionService(this, avatarRoot);
         _expressions.DefaultDurationSec = _llmConfig.ExpressionDurationSec;
 
-        var ctx = new PetContext { Stats = _stats, Animator = _animator, Tray = _tray, Bubble = _bubble, Expression = _expressions };
+        var ctx = new PetContext { Stats = _stats, Animator = _animator, Tray = _tray, Config = _llmConfig, Bubble = _bubble, Expression = _expressions };
         _petCtx = ctx;
         _persistence = new Persistence(Path.Combine(AppContext.BaseDirectory, "data"));
         _persistence.LoadState(_stats, ctx.Flags);
@@ -187,7 +187,7 @@ public sealed class PetWindow : Form
         _animator.SetStatus(_lua.DefaultStatus
             ?? _animator.AvailableStatuses.FirstOrDefault()
             ?? "Default/Nomal");
-        _stateMachine = new StateMachine(_lua, _animator, _stats, _expressions);
+        _stateMachine = new StateMachine(_lua, _animator, _stats, _expressions, _bubble, _llmConfig);
         _interactions.StateMachineRef = _stateMachine;
         _interactions.FlagChecker = name => ctx.Flags.TryGetValue(name, out var v) && v;
         _interactions.LlmRatioProvider = () => _llmConfig.InteractionLlmRatio;
