@@ -17,10 +17,10 @@
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/health` | 探活，返回 version / uptime_sec |
-| GET | `/api/state` | 总览：stats、flags、当前动画 status、当前 expression、tts（enabled/voice/configured_voice/strip_pattern）、窗口位置/尺寸/可见/置顶、hermes（enabled/port/listening/requests） |
+| GET | `/api/state` | 总览：stats、flags、当前动画 status、当前 expression、tts（enabled/voice/configured_voice/strip_pattern）、窗口位置/尺寸/可见/置顶、hermes（enabled/bind/port/listening/requests） |
 | POST | `/api/state/eval` | 立即执行一次 Lua `get_status` 求值，返回 `{evaluated, current, mood, say}` |
 | GET | `/api/logs?limit=N` | 内存环形日志（Lua/LLM/API 错误均在此，容量 200） |
-| GET | `/api/config` | 脱敏配置（has_api_key 布尔，不返回 key 本体；含 api_mode / conversation / avatar_pack / window_x / window_y / tts_voice / tts_strip_pattern / user_prompt / ui_theme / hover_card_delay_ms / interaction_llm_ratio / state_sticky / state_jitter / state_say_chance / state_idle_say_chance / state_idle_say_cooldown_sec / autonomy_cooldown_sec / bubble_duration_scale / bubble_duration_min / bubble_duration_max / expression_duration_sec / debug_api_enabled / debug_api_port / hermes_enabled / hermes_port / hermes_token_configured） |
+| GET | `/api/config` | 脱敏配置（has_api_key 布尔，不返回 key 本体；含 api_mode / conversation / avatar_pack / window_x / window_y / tts_voice / tts_strip_pattern / user_prompt / ui_theme / hover_card_delay_ms / interaction_llm_ratio / state_sticky / state_jitter / state_say_chance / state_idle_say_chance / state_idle_say_cooldown_sec / autonomy_cooldown_sec / bubble_duration_scale / bubble_duration_min / bubble_duration_max / expression_duration_sec / debug_api_enabled / debug_api_port / hermes_enabled / hermes_bind / hermes_port / hermes_token_configured / max_bubble_chars） |
 
 ### 数值与标志
 
@@ -120,7 +120,8 @@ curl -s "$B/logs?limit=50"
 
 | 方法 | 路径 | 请求体/说明 |
 |---|---|---|
-| GET | `/health` | 探活，返回 `{ok, service:"desq-hermes", auth_required}` |
+| GET | `/health` | 探活，返回 `{ok, service:"desq-hermes", version, protocol_version, auth_required, max_text_length}` |
+| GET | `/manifest` | 返回 `{version, protocol_version, max_text_length, bind, port, endpoints, emotions, actions, interactions}`，供 skill 版本协商与缓存更新，受 token 保护 |
 | POST | `/notify` | `{text, emotion?, emotion_duration?, duration?, tts?, source?}`。token 在 `X-Deskq-Token` 或 `Authorization: Bearer` 头中 |
 
 ### 示例
@@ -128,6 +129,10 @@ curl -s "$B/logs?limit=50"
 ```bash
 # 探活
 curl -s http://127.0.0.1:12640/health
+
+# 拉取清单（版本协商）
+curl -s http://127.0.0.1:12640/manifest \
+  -H "X-Deskq-Token: <token>"
 
 # 推送（token 从桌宠托盘「复制 Hermes Token」菜单获取）
 curl -s -X POST http://127.0.0.1:12640/notify \

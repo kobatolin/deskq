@@ -110,5 +110,5 @@
 - [x] Lua/菜单：暴露 `pet.hermes_info()` / `pet.copy_to_clipboard`，托盘菜单加「复制 Hermes Token」
 - [x] DebugApi：`/api/state`、`/api/config` 增加 hermes 信息
 - [x] Hermes 侧：提供 `integrations/hermes/deskq-notify/SKILL.md`
-- [x] 文档同步：`GUIDE.md`/`AGENTS.md`/`DBGAPI.md`/`TODO.md`
-- **验收**：构建 0 警告；`GET /health`、`POST /notify` token 校验、401/413 错误码、`/api/state` requests 累加
+- [x] v2 增强：新增 `hermes_bind` 支持 LAN/`+` 监听；`/health` 返回 `version`/`protocol_version`/`max_text_length`；新增 `GET /manifest` 供 skill 版本协商与缓存更新；`max_bubble_chars` 配置 + 超长自动截断
+- **验收**：构建 0 警告；/health 含版本与 max_text_length；/manifest 清单完整；token 校验；超长文字截断；文档同步

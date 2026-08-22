@@ -167,6 +167,7 @@ public sealed class PetWindow : Form
         _bubble.DurationScale = _llmConfig.BubbleDurationScale;
         _bubble.DurationMinSec = _llmConfig.BubbleDurationMinSec;
         _bubble.DurationMaxSec = _llmConfig.BubbleDurationMaxSec;
+        _bubble.MaxTextChars = _llmConfig.MaxBubbleChars;
         _expressions = new ExpressionService(this, avatarRoot);
         _expressions.DefaultDurationSec = _llmConfig.ExpressionDurationSec;
 
@@ -300,7 +301,7 @@ public sealed class PetWindow : Form
         {
             try
             {
-                _hermesListener = new HermesListener(this, _llmConfig.HermesPort, _llmConfig.HermesToken);
+                _hermesListener = new HermesListener(this, _llmConfig.HermesBind, _llmConfig.HermesPort, _llmConfig.HermesToken);
                 _hermesListener.Start();
             }
             catch (Exception ex)

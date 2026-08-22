@@ -29,10 +29,10 @@ Windows 桌宠（C# WinForms, net10.0-windows）。工作流：改代码 → 构
 - **绝不预加载全部帧**（2909 张 1000×1000 解码约 11GB）——Animator 按需加载、切换释放，已在 ISSUE.md 记录
 - 状态机规则由 `assets/avatar/<pack>/action/<name>/plugin.lua` 通过 `register_action_candidate` 注册，`scripts/core/state.lua` 提供 `get_status(stats, flags)` 框架（MoonSharp 沙箱）；回落链 `variant → Nomal → Default/Nomal` 在 Animator 内
 - 历史 bug 勿回退：`UpdateLayeredWindow` 的 `pptDst` 必须传 NULL（否则窗口跳回左上角）；Microsoft.Data.Sqlite 连接串必须 `Pooling=False`，导出用 `VACUUM INTO`（否则文件锁 IOException）
-- UI 线程：DebugApi 收到的请求一律 `Form.Invoke` 封送后再碰 stats/animator/tray
-- HermesListener 常驻接收端：仅绑定 `127.0.0.1:12640`，POST `/notify` 经 token 校验、限速、body 大小限制后 `Form.Invoke` 串行执行气泡/表情/TTS/Lua 事件
+- UI 线程：DebugApi / HermesListener 收到的请求一律 `Form.Invoke` 封送后再碰 stats/animator/tray
+- HermesListener 接收端：config `hermes_bind` 默认 `127.0.0.1`，可改为 `+` 或具体 IP 暴露到局域网；Windows 非 loopback 绑定需 `netsh http add urlacl`。`POST /notify` 经 token 校验、限速、body 大小限制后 `Form.Invoke` 串行执行气泡/表情/TTS/Lua 事件；`GET /manifest` 返回版本与表情/动作/交互清单，受 token 保护
 
 ## 配置
 
 - `config.json`（输出目录）：api_key 用 DPAPI 加密，**不要**明文写入或提交；`debug_api_enabled` null 时 Debug 开/Release 关
-- `hermes_enabled` / `hermes_port` / `hermes_token`：Hermes 消息推送接收端配置；token 用 DPAPI 加密，`hermes_enabled` null 时默认开启；服务仅绑定 `127.0.0.1`
+- `hermes_enabled` / `hermes_bind` / `hermes_port` / `hermes_token` / `max_bubble_chars`：Hermes 消息推送接收端配置；token 用 DPAPI 加密，`hermes_enabled` null 时默认开启，`hermes_bind` 默认 `127.0.0.1`；改为 `+` 或具体 IP 暴露到局域网时需要 URL ACL

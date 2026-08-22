@@ -37,7 +37,7 @@ Windows 平台桌面宠物，支持 TTS 语音、接入 OpenAI 兼容 LLM endpoi
 - TTS：SAPI 朗读 LLM 回复，抽象 ITtsEngine 接口；音色可选（config.json `tts_voice` / 托盘 / API）
 - TTS 文本过滤管线：原文 → config `tts_strip_pattern` 正则 → Lua `filter_tts(text)`（示例实现 emoji 剔除）→ TTS
 - 悬停状态卡：悬停 `hover_card_delay_ms`（默认 800ms）显示 Lv + 体力/心情/好感/经验状态条；便贴纸主题
-- 显示时长配置：对话气泡 `bubble_duration_scale/_min/_max`（默认 字数/5×1.0，clamp 3~12s）；心情图标 `expression_duration_sec`（默认 3s，Lua/API 调用点传参优先）
+- 显示时长配置：对话气泡 `bubble_duration_scale/_min/_max`（默认 字数/5×1.0，clamp 3~12s）；心情图标 `expression_duration_sec`（默认 3s，Lua/API 调用点传参优先）；`max_bubble_chars`（默认 200，超长自动截断并记日志）
 - UI 主题系统：`themes/<name>/theme.css` + PNG 素材（轻量 CSS 子集 + 九宫格），`ui_theme` 配置可换肤，渲染接口 `IStatusCardRenderer` 预留扩展
 - 右下角系统托盘
 
@@ -53,7 +53,7 @@ Windows 平台桌面宠物，支持 TTS 语音、接入 OpenAI 兼容 LLM endpoi
 9. tick 衰减交棒 Lua：C# 仅触发 30s 一次的 `tick` 事件，由 `tick_enhanced.lua` 完成非线性衰减、时段倍率、活动修正、好感度自然增长；energy/mood/favorability 内部用 double，只在显示/API 层 floor 为 int
 10. Lua 运行环境：本工程 MoonSharp 实例中 `ipairs`/`pairs` 在函数内会报 "attempt to call a nil value"（numeric for 正常），脚本内统一用 numeric for（见 ISSUE.md）
 11. 自主决策：`autonomy.lua` 提供引擎，监听 `tick` 事件；具体规则/选项由各个 `interaction/<name>/plugin.lua` / `action/<name>/plugin.lua` 通过 `Autonomy.register_rule` / `Autonomy.register_option`（flag=`comfort`/`bored`/`work`）注册；优先级按 `priority` 排序；交互完成后清空 StateMachine 抑制，让状态机立即切回 `action/*`，避免停在交互图片上
-12. Hermes 消息推送：deskq 作为被动接收端，`Core/HermesListener` 仅监听 `127.0.0.1:12640`，接收 `POST /notify`；Hermes 侧通过 skill 让 agent 用 terminal/HTTP 工具直接 POST，不依赖 Hermes 固定 deliver 列表；UI 线程统一用 `Form.Invoke` 串行处理，避免与状态机/动画/气泡并发冲突；请求校验 token、限速、body 大小限制
+12. Hermes 消息推送：deskq 作为被动接收端，`Core/HermesListener` 默认监听 `127.0.0.1:12640`，config `hermes_bind` 可改为 `+` 或具体 IP 以暴露到局域网（Windows 需 URL ACL）；`/health` 返回版本与 `max_text_length`，`/manifest` 返回表情/动作/交互清单，供 skill 版本协商与本地缓存更新；`/notify` 校验 token、限速、body 大小限制；UI 线程统一用 `Form.Invoke` 串行处理，避免与状态机/动画/气泡并发冲突
 
 ## 目录结构
 ```

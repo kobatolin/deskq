@@ -46,8 +46,10 @@ public sealed class LlmConfig
     public int DebugApiPort { get; set; } = 12580;
 
     public bool? HermesEnabled { get; set; }
+    public string HermesBind { get; set; } = "127.0.0.1";
     public int HermesPort { get; set; } = 12640;
     public string? HermesToken { get; private set; }
+    public int MaxBubbleChars { get; set; } = 200;
 
     private string? _apiKeyEnc;
     private string? _hermesTokenEnc;
@@ -127,6 +129,8 @@ public sealed class LlmConfig
             if (root.TryGetProperty("hermes_enabled", out var he) &&
                 he.ValueKind is JsonValueKind.True or JsonValueKind.False)
                 cfg.HermesEnabled = he.GetBoolean();
+            if (root.TryGetProperty("hermes_bind", out var hb) && hb.ValueKind == JsonValueKind.String)
+                cfg.HermesBind = hb.GetString()!;
             if (root.TryGetProperty("hermes_port", out var hp)) cfg.HermesPort = hp.GetInt32();
             if (root.TryGetProperty("hermes_token_enc", out var hte))
             {
@@ -141,6 +145,8 @@ public sealed class LlmConfig
                 cfg.HermesToken = plain;
                 cfg._hermesTokenEnc = Encrypt(plain);
             }
+            if (root.TryGetProperty("max_bubble_chars", out var mbc) && mbc.ValueKind == JsonValueKind.Number)
+                cfg.MaxBubbleChars = Math.Max(1, mbc.GetInt32());
         }
         catch
         {
@@ -195,8 +201,10 @@ public sealed class LlmConfig
             debug_api_enabled = DebugApiEnabled,
             debug_api_port = DebugApiPort,
             hermes_enabled = HermesEnabled,
+            hermes_bind = HermesBind,
             hermes_port = HermesPort,
-            hermes_token_enc = _hermesTokenEnc
+            hermes_token_enc = _hermesTokenEnc,
+            max_bubble_chars = MaxBubbleChars
         }, new JsonSerializerOptions { WriteIndented = true });
         File.WriteAllText(_path, json);
     }

@@ -7,9 +7,9 @@ using System.Text.Json;
 namespace desq.Core;
 
 /// <summary>
-/// Hermes Agent 消息网关的本地推送接收端。
-/// 仅监听 127.0.0.1，收到 POST /notify 后把 text/emotion/tts 等封送到 UI 线程，
-/// 并触发 Lua 事件 hermes，供脚本自定义后续反应。
+/// Hermes Agent 消息网关的推送接收端。
+/// 监听可配置的地址（默认 127.0.0.1，可设为 + 暴露到局域网），
+/// 收到 POST /notify 后把 text/emotion/tts 等封送到 UI 线程，并触发 Lua 事件 hermes。
 /// </summary>
 public sealed class HermesListener : IDisposable
 {
@@ -24,6 +24,9 @@ public sealed class HermesListener : IDisposable
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
+    private static string Version => typeof(HermesListener).Assembly.GetName().Version?.ToString() ?? "0.0.0.0";
+    private const int ProtocolVersion = 1;
+
     private readonly HttpListener _listener = new();
     private readonly PetWindow _host;
     private readonly string? _token;
@@ -35,11 +38,12 @@ public sealed class HermesListener : IDisposable
     private Task? _loop;
     private long _requestCount;
 
-    public HermesListener(PetWindow host, int port, string? token)
+    public HermesListener(PetWindow host, string bind, int port, string? token)
     {
         _host = host;
         _token = token;
-        _listener.Prefixes.Add($"http://127.0.0.1:{port}/");
+        var effectiveBind = string.IsNullOrWhiteSpace(bind) ? "127.0.0.1" : bind.Trim();
+        _listener.Prefixes.Add($"http://{effectiveBind}:{port}/");
     }
 
     public long RequestCount => Interlocked.Read(ref _requestCount);
@@ -98,8 +102,15 @@ public sealed class HermesListener : IDisposable
                 {
                     ok = true,
                     service = "desq-hermes",
-                    auth_required = !string.IsNullOrEmpty(_token)
+                    version = Version,
+                    protocol_version = ProtocolVersion,
+                    auth_required = !string.IsNullOrEmpty(_token),
+                    max_text_length = _host.LlmConfigRef.MaxBubbleChars
                 };
+            }
+            else if (ctx.Request.HttpMethod == "GET" && path == "/manifest")
+            {
+                payload = new { ok = true, data = await HandleManifestAsync(ctx) };
             }
             else if (ctx.Request.HttpMethod == "POST" && path == "/notify")
             {
@@ -141,22 +152,47 @@ public sealed class HermesListener : IDisposable
         ctx.Response.Close();
     }
 
+    private async Task<object> HandleManifestAsync(HttpListenerContext ctx)
+    {
+        RequireToken(ctx);
+
+        var ip = ctx.Request.RemoteEndPoint?.Address?.ToString() ?? "unknown";
+        if (!CheckRateLimit(ip))
+            throw new ApiError(429, "请求过于频繁");
+
+        Interlocked.Increment(ref _requestCount);
+        DebugLog.Info("hermes", "收到 manifest 请求");
+
+        // 清单数据在 UI 线程读取，避免与加载/注册并发
+        return _host.Invoke(BuildManifest);
+    }
+
+    private object BuildManifest()
+    {
+        var cfg = _host.LlmConfigRef;
+        return new
+        {
+            version = Version,
+            protocol_version = ProtocolVersion,
+            server = "desq-hermes",
+            max_text_length = cfg.MaxBubbleChars,
+            bind = cfg.HermesBind,
+            port = cfg.HermesPort,
+            endpoints = new { health = "/health", manifest = "/manifest", notify = "/notify" },
+            emotions = _host.ExpressionsRef.Available.Keys.ToList(),
+            actions = _host.AnimatorRef.AvailableStatuses
+                .Where(s => s.StartsWith("action/", StringComparison.OrdinalIgnoreCase))
+                .ToList(),
+            interactions = _host.InteractionsRef.All.ToDictionary(
+                kv => kv.Key,
+                kv => kv.Value.Select(d => new { d.Id, d.Title, d.DurationSec }).ToList())
+        };
+    }
+
     private async Task HandleNotifyAsync(HttpListenerContext ctx, string? body)
     {
-        // token 校验
-        if (!string.IsNullOrEmpty(_token))
-        {
-            var provided = ctx.Request.Headers["X-Deskq-Token"]
-                           ?? ctx.Request.Headers["Authorization"];
-            if (!string.IsNullOrEmpty(provided) &&
-                provided.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
-                provided = provided["Bearer ".Length..].Trim();
+        RequireToken(ctx);
 
-            if (!string.Equals(provided, _token, StringComparison.Ordinal))
-                throw new ApiError(401, "Token 无效");
-        }
-
-        // 限速
         var ip = ctx.Request.RemoteEndPoint?.Address?.ToString() ?? "unknown";
         if (!CheckRateLimit(ip))
             throw new ApiError(429, "请求过于频繁");
@@ -198,6 +234,20 @@ public sealed class HermesListener : IDisposable
         });
 
         await Task.CompletedTask;
+    }
+
+    private void RequireToken(HttpListenerContext ctx)
+    {
+        if (string.IsNullOrEmpty(_token)) return;
+
+        var provided = ctx.Request.Headers["X-Deskq-Token"]
+                       ?? ctx.Request.Headers["Authorization"];
+        if (!string.IsNullOrEmpty(provided) &&
+            provided.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+            provided = provided["Bearer ".Length..].Trim();
+
+        if (!string.Equals(provided, _token, StringComparison.Ordinal))
+            throw new ApiError(401, "Token 无效");
     }
 
     private bool CheckRateLimit(string ip)

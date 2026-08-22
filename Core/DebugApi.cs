@@ -161,6 +161,7 @@ public sealed class DebugApi : IDisposable
                 hermes = new
                 {
                     enabled = _host.LlmConfigRef.HermesEnabled ?? true,
+                    bind = _host.LlmConfigRef.HermesBind,
                     port = _host.LlmConfigRef.HermesPort,
                     listening = _host.HermesListenerRef != null,
                     requests = _host.HermesListenerRef?.RequestCount ?? 0
@@ -567,11 +568,13 @@ public sealed class DebugApi : IDisposable
                 bubble_duration_max = cfg.BubbleDurationMaxSec,
                 expression_duration_sec = cfg.ExpressionDurationSec,
                 has_api_key = cfg.HasApiKey,
-                debug_api_port = cfg.DebugApiPort,
                 debug_api_enabled = cfg.DebugApiEnabled,
+                debug_api_port = cfg.DebugApiPort,
                 hermes_enabled = cfg.HermesEnabled,
+                hermes_bind = cfg.HermesBind,
                 hermes_port = cfg.HermesPort,
-                hermes_token_configured = !string.IsNullOrEmpty(cfg.HermesToken)
+                hermes_token_configured = !string.IsNullOrEmpty(cfg.HermesToken),
+                max_bubble_chars = cfg.MaxBubbleChars
             };
         }
 

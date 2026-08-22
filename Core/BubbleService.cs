@@ -9,6 +9,8 @@ public sealed class BubbleService
     public double DurationScale { get; set; } = 1.0;
     public int DurationMinSec { get; set; } = 3;
     public int DurationMaxSec { get; set; } = 12;
+    /// <summary>气泡文字最大字符数，超长自动截断并记日志</summary>
+    public int MaxTextChars { get; set; } = 200;
 
     public BubbleService(Form anchor)
     {
@@ -22,12 +24,18 @@ public sealed class BubbleService
             _anchor.Invoke(() => Show(text, durationSec));
             return;
         }
+        var displayText = text;
+        if (displayText.Length > MaxTextChars)
+        {
+            displayText = displayText[..(MaxTextChars - 1)] + "…";
+            DebugLog.Warn("bubble", $"文字过长，已截断至 {MaxTextChars} 字符: {displayText[..Math.Min(displayText.Length, 30)]}…");
+        }
         _current?.Close();
         var seconds = durationSec.HasValue
             ? Math.Max(1, durationSec.Value)
-            : (int)Math.Clamp(text.Length / 5.0 * DurationScale,
+            : (int)Math.Clamp(displayText.Length / 5.0 * DurationScale,
                 DurationMinSec, DurationMaxSec);
-        _current = new BubbleForm(text, seconds);
+        _current = new BubbleForm(displayText, seconds);
         var anchorRect = _anchor.Bounds;
         var screen = Screen.FromControl(_anchor).WorkingArea;
         var x = Math.Clamp(anchorRect.X + anchorRect.Width / 2 - _current.Width / 2,

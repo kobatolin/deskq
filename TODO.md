@@ -5,6 +5,15 @@
 ## 进行中
 
 ## 已完成（本阶段追加）
+- [x] Hermes 消息网关推送接收 v2（2026-08-22 完成）
+  - `LlmConfig` 新增 `hermes_bind`（默认 `127.0.0.1`，可 `+` 或具体 IP）与 `max_bubble_chars`（默认 200）
+  - `HermesListener` 支持自定义 bind；`/health` 返回 `version`/`protocol_version`/`max_text_length`
+  - 新增 `GET /manifest`，返回版本、max_text_length、emotions/actions/interactions 清单，受 token 保护
+  - `BubbleService.Show` 按 `MaxTextChars` 截断超长文字并记日志
+  - DebugApi `/api/state`、`/api/config` 同步 `hermes_bind`、`max_bubble_chars`
+  - 更新 `integrations/hermes/deskq-notify/SKILL.md`：版本协商、manifest 缓存、max_text_length、LAN 监听与 URL ACL 说明
+  - 验证：/health 含版本与 max_text_length；/manifest 返回清单；token 校验 401；超长文字触发 bubble 截断日志；loopback 正常，非 loopback 绑定提示需 URL ACL
+
 - [x] Hermes 消息网关推送接收（2026-08-22 完成）
   - 新建 `Core/HermesListener.cs`：HttpListener 仅绑 `127.0.0.1:12640`，`GET /health` + `POST /notify`；token 校验（`X-Deskq-Token` / `Authorization: Bearer`）、限速 30/min、body ≤64KB、统一 `{ok,error}` 响应
   - `LlmConfig` 新增 `hermes_enabled`/`hermes_port`/`hermes_token`（DPAPI 三件套）；启动时若启用且无 token 自动生成并加密保存；兼容明文 `hermes_token` 配置并自动加密
