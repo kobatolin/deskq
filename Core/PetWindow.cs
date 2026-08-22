@@ -193,8 +193,17 @@ public sealed class PetWindow : Form
         _interactions.LlmRatioProvider = () => _llmConfig.InteractionLlmRatio;
         _interactions.LlmSayHandler = InteractionLlmSayAsync;
         _shop.StateMachineRef = _stateMachine;
-        _interactions.Completed += (_, _) => SaveState();
-        _interactions.Interrupted += (_, _) => SaveState();
+        _interactions.Completed += (_, id) =>
+        {
+            _lua.Emit("interaction_complete", id);
+            SaveState();
+        };
+        _interactions.Interrupted += (_, id) =>
+        {
+            _lua.Emit("interaction_complete", id);
+            SaveState();
+        };
+        _stats.Ticked += () => _lua.Emit("tick", 30);
         _inventory.Changed += RebuildInventoryMenu;
 
         _tray.AddChatMenu(OpenChat, SetApiKey);

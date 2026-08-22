@@ -15,6 +15,8 @@ public sealed class PetContext
     public Core.InteractionService? Interactions { get; set; }
     public Core.ShopService? Shop { get; set; }
     public Dictionary<string, bool> Flags { get; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>数值型临时存储（冷却时间戳等），内存态，不持久化</summary>
+    public Dictionary<string, double> Nums { get; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
 public sealed class LuaHost
@@ -62,11 +64,20 @@ public sealed class LuaHost
         t["get_flag"] = (Func<string, bool>)(name =>
             _ctx.Flags.TryGetValue(name, out var v) && v);
         t["get_stats"] = () => BuildStatsTable();
-        t["add_stat"] = (Action<string, int>)((name, delta) =>
+        t["add_stat"] = (Action<string, double>)((name, delta) =>
         {
             if (!_ctx.Stats.Apply(name, delta))
                 Core.DebugLog.Error("lua", $"add_stat 未知数值 [{name}]");
         });
+        t["time_hour"] = (Func<int>)(() => DateTime.Now.Hour);
+        t["time_now"] = (Func<double>)(() => DateTimeOffset.Now.ToUnixTimeSeconds());
+        t["get_status"] = (Func<string?>)(() => _ctx.Animator.CurrentStatus);
+        t["set_num"] = (Action<string, double>)((name, value) =>
+        {
+            _ctx.Nums[name] = value;
+        });
+        t["get_num"] = (Func<string, double>)(name =>
+            _ctx.Nums.TryGetValue(name, out var v) ? v : 0.0);
         t["register_menu"] = (Action<string, DynValue>)((title, fn) =>
         {
             if (fn.Type != DataType.Function) return;
@@ -270,7 +281,7 @@ public sealed class LuaHost
     private Table BuildStatsTable()
     {
         var tbl = DynValue.NewTable(_script).Table;
-        foreach (var (k, v) in _ctx.Stats.Snapshot())
+        foreach (var (k, v) in _ctx.Stats.SnapshotRaw())
             tbl.Set(k, DynValue.NewNumber(v));
         return tbl;
     }

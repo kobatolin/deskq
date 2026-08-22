@@ -27,7 +27,7 @@ public sealed class StatusCardService : IDisposable
     public Rectangle? CardBounds => _form?.Bounds;
 
     public StatusCardData CurrentData() =>
-        new(_stats.Level, _stats.Energy, _stats.Mood, _stats.Favorability,
+        new(_stats.Level, (int)_stats.Energy, (int)_stats.Mood, (int)_stats.Favorability,
             _stats.Exp, _stats.ExpToNext, _stats.Money);
 
     public void SetTheme(string name)

@@ -49,7 +49,7 @@ public sealed class Persistence
     public void SaveState(Stats stats, IReadOnlyDictionary<string, bool> flags)
     {
         using var conn = Open();
-        SetKv(conn, "stats", JsonSerializer.Serialize(stats.Snapshot()));
+        SetKv(conn, "stats", JsonSerializer.Serialize(stats.SnapshotRaw()));
         SetKv(conn, "flags", JsonSerializer.Serialize(flags));
     }
 
@@ -59,14 +59,14 @@ public sealed class Persistence
         var statsJson = GetKv(conn, "stats");
         if (statsJson == null) return false;
 
-        var s = JsonSerializer.Deserialize<Dictionary<string, int>>(statsJson);
+        var s = JsonSerializer.Deserialize<Dictionary<string, double>>(statsJson);
         if (s != null)
         {
             if (s.TryGetValue("energy", out var e)) stats.Energy = e;
             if (s.TryGetValue("mood", out var m)) stats.Mood = m;
             if (s.TryGetValue("favorability", out var f)) stats.Favorability = f;
-            if (s.TryGetValue("exp", out var exp)) stats.Exp = exp;
-            if (s.TryGetValue("money", out var money)) stats.Money = money;
+            if (s.TryGetValue("exp", out var exp)) stats.Exp = (int)exp;
+            if (s.TryGetValue("money", out var money)) stats.Money = (int)money;
         }
 
         var flagsJson = GetKv(conn, "flags");

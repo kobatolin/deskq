@@ -5,6 +5,20 @@
 ## 进行中
 
 ## 已完成（本阶段追加）
+- [x] Lua 接管 tick 衰减（2026-08-22 完成）
+  - `Stats` double 化：energy/mood/favorability 内部按 double 计算，`Snapshot()` floor 给显示/LLM，`SnapshotRaw()` 给 Lua
+  - `Stats.Tick()` 删除硬编码 -1/-1，改为触发 `Ticked` 事件，由 Lua `tick_enhanced.lua` 接管非线性衰减、时段倍率、活动修正、好感度自然增长
+  - `LuaHost` 新增 `time_hour/time_now/get_status/set_num/get_num`，`add_stat` 改为 double
+  - 好感度自然增长按用户要求改为每 tick +1/60（即约每 30min +1）
+  - 洗澡交互 `rest_bath.lua` 设置 `just_bathed` flag，`tick_enhanced.lua` 负责 30min 过期，`state.lua` 让 feelinghigh 受益
+  - 验证：手动触发 `tick` 事件后 energy/mood 按规则下降；`interaction_complete bath` 正确置 flag
+
+- [x] 状态机 v2（sidereview 合并）（2026-08-22 完成）
+  - 时段权重 / 冷却机制 / 好感度分层台词全部合入 `scripts/core/state.lua`
+  - 新增 4 个菜单（当前时段/撒娇/摸摸头/喂食），保留原"打招呼"
+  - 新增交互 `fun_walk.lua` / `rest_bath.lua`，新增商品 `chocolate.lua`
+  - 为适配本工程 MoonSharp，去掉 `ipairs`/`pairs`，改写为 numeric for
+
 - [x] 评分制状态机（2026-08-22 完成）
   - Lua `get_status` 重写为候选表评分制：`score(stats)` 系数累加 + `sticky` 当前状态加成 + `jitter` 随机抖动，取最高分
   - 每个候选自带 `mood`（心情图标）与 `say` 台词池；硬性阈值改用大额加分表达，不再 if-return 链

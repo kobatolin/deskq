@@ -2,22 +2,36 @@ namespace desq.Core;
 
 public sealed class Stats : IDisposable
 {
-    public const int MaxStat = 100;
+    public const double MaxStat = 100.0;
 
     private readonly System.Windows.Forms.Timer _tickTimer;
 
-    private int _energy = 80;
-    private int _mood = 80;
-    private int _favorability = 10;
+    private double _energy = 80.0;
+    private double _mood = 80.0;
+    private double _favorability = 10.0;
     private int _level = 1;
     private int _exp;
     private int _money;
 
     public TimeSpan TickInterval { get; } = TimeSpan.FromSeconds(30);
 
-    public int Energy { get => _energy; set => SetField(ref _energy, value); }
-    public int Mood { get => _mood; set => SetField(ref _mood, value); }
-    public int Favorability { get => _favorability; set => SetField(ref _favorability, value); }
+    public double Energy
+    {
+        get => _energy;
+        set { _energy = Math.Clamp(value, 0.0, MaxStat); Changed?.Invoke(); }
+    }
+
+    public double Mood
+    {
+        get => _mood;
+        set { _mood = Math.Clamp(value, 0.0, MaxStat); Changed?.Invoke(); }
+    }
+
+    public double Favorability
+    {
+        get => _favorability;
+        set { _favorability = Math.Clamp(value, 0.0, MaxStat); Changed?.Invoke(); }
+    }
 
     public int Money
     {
@@ -49,6 +63,8 @@ public sealed class Stats : IDisposable
     public int ExpToNext => Level * 100;
 
     public event Action? Changed;
+    /// <summary>每 TickInterval 触发一次，C# 侧不再硬编码衰减，由 Lua tick_enhanced 接管</summary>
+    public event Action? Ticked;
 
     public Stats()
     {
@@ -64,30 +80,40 @@ public sealed class Stats : IDisposable
 
     private void Tick()
     {
-        Energy -= 1;
-        Mood -= 1;
+        Ticked?.Invoke();
     }
 
-    private void SetField(ref int field, int value)
+    private static void SetField(ref int field, int value)
     {
-        field = Math.Clamp(value, 0, MaxStat);
-        Changed?.Invoke();
+        field = Math.Clamp(value, 0, (int)MaxStat);
     }
 
-    public bool Apply(string name, int delta)
+    public bool Apply(string name, double delta)
     {
         switch (name.ToLowerInvariant())
         {
             case "energy": Energy += delta; return true;
             case "mood": Mood += delta; return true;
             case "favorability": Favorability += delta; return true;
-            case "exp": Exp += delta; return true;
-            case "money": Money += delta; return true;
+            case "exp": Exp += (int)delta; return true;
+            case "money": Money += (int)delta; return true;
             default: return false;
         }
     }
 
+    /// <summary>返回 floor 后的整数值，供 LLM/显示/HTTP 等消费侧使用</summary>
     public IReadOnlyDictionary<string, int> Snapshot() => new Dictionary<string, int>
+    {
+        ["energy"] = (int)Energy,
+        ["mood"] = (int)Mood,
+        ["favorability"] = (int)Favorability,
+        ["level"] = Level,
+        ["exp"] = Exp,
+        ["money"] = Money,
+    };
+
+    /// <summary>返回原始 double，供 Lua 计算（衰减/评分）使用</summary>
+    public IReadOnlyDictionary<string, double> SnapshotRaw() => new Dictionary<string, double>
     {
         ["energy"] = Energy,
         ["mood"] = Mood,

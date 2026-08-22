@@ -13,12 +13,13 @@ Windows 平台桌面宠物，支持 TTS 语音、接入 OpenAI 兼容 LLM endpoi
 
 ## 主要功能
 - 桌面透明异形窗口：可拖动位置、可置顶/隐藏、右键功能菜单
-- 数值系统：`体力` / `心情` / `等级+经验` / `好感度` / `金钱`
+- 数值系统：`体力` / `心情` / `等级+经验` / `好感度` / `金钱`；energy/mood/favorability 内部按 double 计算，显示时 floor 为 int
 - 交互系统：打工/休息/娱乐，Lua `register_interaction` 注册（requires 道具/等级/状态/flag 前置），读条执行，可标记 `interruptible`——打断按经过时间比例结算并附加 `interrupt_penalty`
 - 商店/仓库：Lua `register_shop_item` 注册（food 入仓库投喂 / gift 购买即生效可触发动画 / tool 作前置），仓库持久化于 SQLite inventory 表
 - 交互完成导流：按 `interaction_llm_ratio`（默认 0.3，def 可用 `llm_ratio` 覆盖）随机将完成语导流 LLM 生成（气泡+TTS+status_hint），失败/未命中回落 def `say`
-- 脚本组织：`scripts/` 按目录分域（core/ 状态机+TTS过滤+状态描述，shop/ 商品，interactions/ 交互），一行为一文件，**每个脚本文件头部必须有注释块**（用途/内容/依赖）
-- 状态机：数值 + flag 组合驱动不同 status，规则由 Lua 脚本定义；`get_status` 可返回 string（仅状态）或 table `{status=, mood=, say=}`——mood 变化时弹心情图标，say 由 C# StateMachine 在状态切换/停留闲聊时按配置概率弹气泡；状态机内部采用候选表评分制（系数累加 + sticky 粘性 + jitter 随机），config.json `state_sticky`/`state_jitter`/`state_say_chance`/`state_idle_say_chance`/`state_idle_say_cooldown_sec` 可调
+- 脚本组织：`scripts/` 按目录分域（core/ 状态机+TTS过滤+状态描述+tick，shop/ 商品，interactions/ 交互），一行为一文件，**每个脚本文件头部必须有注释块**（用途/内容/依赖）
+- 状态机：数值 + flag 组合驱动不同 status，规则由 Lua 脚本定义；`get_status` 返回 `{status=, mood=, say=}`，支持时段权重、冷却机制、好感度分层台词；mood 变化弹心情图标，say 由 C# StateMachine 在状态切换/停留闲聊时按配置概率弹气泡
+- tick 衰减：C# 每 30s 触发 `tick` 事件，Lua `tick_enhanced.lua` 接管非线性衰减、时段倍率、当前状态活动修正、好感度自然增长；避免与 C# 硬编码衰减叠加
 - 动画：两段式状态 `<category>/<variant>`（如 `Default/Nomal`），直接映射 avatar 目录结构
 - Avatar pack：config.json `avatar_pack`（默认 Kitsune，空值回落 legacy 根 assets/avatar）。pack 根约定：`action/<动作>/` 主体帧、`action/<动作>/diff/<表情>/` 面部表情差分（预留，与主体帧一一叠加，暂不渲染）、`expression/*.png` 心情图标（`序号_名字.png`）、`avatar_rule.lua` pack 资源清单/hook（注册默认状态/表情清单/状态描述/per-action 心情图标偏移）
 - 显示尺寸：pack 模式不缩放（窗口随帧原大，如 386×386）；legacy 模式缩放到 150
@@ -47,7 +48,9 @@ Windows 平台桌面宠物，支持 TTS 语音、接入 OpenAI 兼容 LLM endpoi
 5. Lua 沙箱禁用 os/io，仅暴露 pet.* API；取字符码用 `pet.char_code`（MoonSharp `string.byte` 对非 Latin-1 字符不可靠，见 ISSUE.md）
 6. 远端会话模式：hermes 的 system prompt 经 Responses API `instructions` 字段传入（叠加在 agent 核心提示之上），会话名 `conversation` 配置默认 `desq`，改名即开新会话
 7. avatar 初始状态由 pack  的 `avatar_rule.lua` 经 `pet.set_default_status` 注册（而非硬编码）；pack 资源相关 hook 集中该文件
-8. 状态机评分制：每个候选动作独立算分（累加 stats/flags 系数）→ 加上 sticky 当前状态加成 → 加上 jitter 随机抖动 → 取最高分；硬性阈值表达为大额加分而非 if-return；台词池由 C# 在状态切换/闲聊冷却时按概率触发，避免 Lua 纯函数中产生副作用
+8. 状态机评分制：每个候选动作独立算分（累加 stats/flags 系数 + 时段权重 + 冷却惩罚）→ 加上 sticky 当前状态加成 → 加上 jitter 随机抖动 → 取最高分；台词池按好感度分层（default/know/friend/love），由 C# 在状态切换/闲聊冷却时按概率触发，避免 Lua 纯函数中产生副作用
+9. tick 衰减交棒 Lua：C# 仅触发 30s 一次的 `tick` 事件，由 `tick_enhanced.lua` 完成非线性衰减、时段倍率、活动修正、好感度自然增长；energy/mood/favorability 内部用 double，只在显示/API 层 floor 为 int
+10. Lua 运行环境：本工程 MoonSharp 实例中 `ipairs`/`pairs` 在函数内会报 "attempt to call a nil value"（numeric for 正常），脚本内统一用 numeric for（见 ISSUE.md）
 
 ## 目录结构
 ```

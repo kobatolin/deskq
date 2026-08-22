@@ -2,6 +2,18 @@
 
 > 格式：`[日期] 标题` → 现象 / 原因 / 解决方案 / 状态
 
+[2026-08-22] MoonSharp 函数内 `ipairs`/`pairs` 报 "attempt to call a nil value"
+- 现象：合并 sidereview 的状态机 v2 后，`get_status` 执行失败，日志为 `attempt to call a nil value`；同样的代码在脚本顶层（如 startup 事件）调用 `time_slot()` 却正常
+- 原因：本工程 MoonSharp 沙箱实例中，`ipairs`/`pairs` 在函数局部作用域内解析为 nil（可能与 CoreModules 加载顺序或环境有关）；numeric for 与直接索引正常
+- 解决方案：所有 Lua 脚本中弃用 `ipairs`/`pairs`，统一改用 numeric for + `#table` 直接索引；`state.lua`、`tick_enhanced.lua`、`rest_bath.lua` 均已改写
+- 状态：已规避
+
+[2026-08-22] 状态机 v2 在 `get_status` 内使用 `pcall` 也会报 "attempt to call a nil value"
+- 现象：即使不调用 `ipairs`/`pairs`，只要 `get_status` 内部或它调用的辅助函数里使用 `pcall(...)` 就会触发同样错误
+- 原因：与 `ipairs`/`pairs` 类似，本工程 MoonSharp 实例中函数内的 `pcall` 似乎未正确解析（待查）；脚本顶层使用正常
+- 解决方案：因 `time_hour/time_now/get_status/get_num/set_num` 等 API 已在 C# 侧实现，直接裸调用即可，不再需要 `pcall` fallback；所有相关脚本已去掉 `pcall`
+- 状态：已规避
+
 [2026-08-20] LLM 把 "key(描述)" 整体抄回 status_hint/emotion
 - 现象：hermes 返回 `status_hint:"action/standing(站立)"`、`emotion:"幸福"`，SetStatus/表情匹配静默失败（动画不变、心情图标不弹）
 - 原因：prompt 候选列表用 `key(描述)` 格式，模型直接照抄含描述后缀；emotion 此前从未被消费所以未暴露，status_hint 在旧资源（无描述命名冲突小的 Default/Nomal）上问题隐蔽
