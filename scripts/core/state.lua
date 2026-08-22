@@ -1,16 +1,11 @@
--- 用途：桌宠核心状态机 v2
--- 内容：评分制 get_status，只从 action/* 中随机选择；交互动作在 interaction/*，由交互/商店/autonomy 显式触发
--- 依赖：pet 相关 API；返回值 {status=, mood=, say=}
--- 注意：本工程 MoonSharp 环境在函数内访问 pcall 似乎解析为 nil（已踩坑），因此全部用裸 API 调用
+-- 用途：桌宠核心状态机 v3（插件化框架）
+-- 内容：提供 register_action_candidate / time_slot 等全局 API；get_status 遍历插件注册的状态候选
+-- 依赖：pet.* API；全部用裸 API 调用，避免 MoonSharp 函数内 pcall 解析为 nil 的问题
 
 -- ========== 工具函数 ==========
 
-local function now_hour()
-    return pet.time_hour()
-end
-
-local function time_slot(h)
-    h = h or now_hour()
+function time_slot(h)
+    h = h or pet.time_hour()
     if h >= 5 and h < 11 then return "morning" end
     if h >= 11 and h < 17 then return "afternoon" end
     if h >= 17 and h < 22 then return "evening" end
@@ -60,170 +55,30 @@ local function pick_say(pool, favorability)
     return candidates[math.random(n)]
 end
 
--- ========== 时段权重表 ==========
--- 结构：{slot, {{keyword, bonus}, ...}}，用 numeric for 遍历
-local TIME_WEIGHTS = {
-    morning   = { {"sleeping", -200}, {"study", 30}, {"working", 20}, {"eating", 40}, {"playing", -10} },
-    afternoon = { {"sleeping", -100}, {"playing", 20}, {"working", 30}, {"eating", 20} },
-    evening   = { {"sleeping", 10}, {"playing", 30}, {"eating", 30}, {"footbath", 20}, {"listeningmusic", 20} },
-    night     = { {"sleeping", 80}, {"study", -20}, {"playing", -30}, {"working", -50}, {"footbath", 30} },
-}
+-- ========== 候选注册表 ==========
 
-local function time_bonus(status, slot)
-    slot = slot or time_slot()
-    local weights = TIME_WEIGHTS[slot]
-    if not weights then return 0 end
-    for i = 1, #weights do
-        local entry = weights[i]
-        if string.find(status, entry[1], 1, true) then
-            return entry[2]
-        end
+local CANDIDATES = {}
+
+function register_action_candidate(def)
+    if type(def) ~= "table" then
+        pet.log("state: 无效的候选定义")
+        return
     end
-    return 0
+    if type(def.status) ~= "string" then
+        pet.log("state: 候选缺少 status 字段，跳过")
+        return
+    end
+    if type(def.score) ~= "function" then
+        pet.log("state: 候选 " .. def.status .. " 缺少 score 函数，跳过")
+        return
+    end
+    CANDIDATES[#CANDIDATES + 1] = def
 end
-
--- ========== 候选动作表 ==========
-local CANDIDATES = {
-    {
-        status = "action/sitting", mood = "boredom",
-        cooldown_sec = 30,
-        say = {
-            default = { "坐一会儿吧", "歇会儿……" },
-            know = { "腿麻了……", "坐下喘口气" },
-            friend = { "椅子的温度刚刚好~", "瘫.jpg" },
-            love = { "要一起坐吗？挤挤~", "腿上空空的……" }
-        },
-        score = function(s, f)
-            local sc = math.max(0, 100 - s.energy) * 1.0
-            if s.energy <= 30 then sc = sc + 200 end
-            if s.energy <= 15 then sc = sc + 100 end
-            if s.energy >= 40 and s.mood <= 30 then sc = sc + 20 end
-            return sc
-        end
-    },
-    {
-        status = "action/feelingbad", mood = "annoyance",
-        cooldown_sec = 90,
-        say = {
-            default = { "身体不太舒服……", "头好昏……" },
-            know = { "是不是着凉了……", "有点反胃……" },
-            friend = { "需要抱抱……", "想喝热的东西……" },
-            love = { "汝不在的时候……更难受了", "要摸摸头才会好……" }
-        },
-        score = function(s, f)
-            local sc = math.max(0, 20 - s.mood) * 35
-            sc = sc + math.max(0, 15 - s.energy) * 4
-            if f and f.sick then sc = sc + 200 end
-            return sc
-        end
-    },
-    {
-        status = "action/feelingdown", mood = "boredom",
-        cooldown_sec = 60,
-        say = {
-            default = { "有点没精神……", "唉……", "无聊透顶" },
-            know = { "今天提不起劲……", "什么都不想做" },
-            friend = { "想找人聊聊天……", "发呆中，勿扰" },
-            love = { "汝不陪我的话……会更低落的", "想被汝摸摸……" }
-        },
-        score = function(s, f)
-            return math.max(0, 40 - s.mood) * 3.5
-        end
-    },
-    {
-        status = "action/drinking_tea", mood = "smile",
-        cooldown_sec = 60,
-        say = {
-            default = { "泡杯茶歇一会儿~", "喝茶放松一下" },
-            know = { "这茶还不错的样子", "咕噜咕噜……" },
-            friend = { "汝要一起喝吗？", " tea time ~" },
-            love = { "这杯给汝……骗汝的，我自己喝~", "汝嘴角沾了茶叶哦" }
-        },
-        score = function(s, f)
-            local sc = 0
-            if s.energy >= 40 then sc = sc + 20 end
-            sc = sc + math.max(0, 60 - s.mood) * 0.7
-            local slot = time_slot()
-            if slot == "afternoon" or slot == "evening" then sc = sc + 15 end
-            return sc
-        end
-    },
-    {
-        status = "action/readingbook", mood = "smile",
-        cooldown_sec = 45,
-        say = {
-            default = { "看会儿书吧", "学点新知识~" },
-            know = { "这本书有点意思", "记个笔记……" },
-            friend = { "汝推荐的书看完了哦", "知识就是力量~" },
-            love = { "给汝念一段？……算了汝会睡着的", "书里写的还不如汝有趣" }
-        },
-        score = function(s, f)
-            local sc = 0
-            if s.mood >= 40 then sc = sc + 15 end
-            if s.energy >= 40 then sc = sc + 15 end
-            sc = sc + math.max(0, s.favorability) * 0.08
-            local slot = time_slot()
-            if slot == "morning" or slot == "afternoon" then sc = sc + 15 end
-            return sc
-        end
-    },
-    {
-        status = "action/feelinghigh", mood = "happiness",
-        cooldown_sec = 45,
-        say = {
-            default = { "今天状态超好！", "开心到飞起~" },
-            know = { "嘿嘿~心情不错", "想唱歌~" },
-            friend = { "来high five！", "今天诸事皆宜~" },
-            love = { "因为汝在所以开心~", "想转圈圈~" }
-        },
-        score = function(s, f)
-            local sc = 0
-            if s.energy >= 85 and s.mood >= 80 then sc = sc + 160 end
-            sc = sc + math.max(0, s.mood - 70) * 0.7
-            sc = sc + math.max(0, s.favorability - 30) * 0.3
-            if f and f.just_bathed then sc = sc + 15 end
-            local slot = time_slot()
-            if slot == "night" then sc = sc - 30 end
-            return sc
-        end
-    },
-    {
-        status = "action/footbath", mood = "smile",
-        cooldown_sec = 100,
-        say = {
-            default = { "泡泡脚真舒服~", "放松一下jiojio" },
-            know = { "水温刚刚好~", "jiojio 酥了……" },
-            friend = { "汝也来泡？脚伸过来~", "泡脚是最廉价的幸福" },
-            love = { "帮汝捏捏肩？……先泡脚", "jiojio 泡软了好捏~" }
-        },
-        score = function(s, f)
-            local sc = 0
-            if s.energy <= 70 and s.mood >= 40 then sc = sc + 35 end
-            sc = sc + math.max(0, 80 - s.energy) * 0.4
-            local slot = time_slot()
-            if slot == "evening" or slot == "night" then sc = sc + 25 end
-            return sc
-        end
-    },
-    {
-        status = "action/standing",
-        cooldown_sec = 15,
-        say = {
-            default = { "随便站站", "发呆中", "……" },
-            know = { "站累了……", "思考狐生" },
-            friend = { "在想中午吃什么~", "待机中，可随时唤醒" },
-            love = { "在等汝跟我说话……", "汝不看我的时候……我也在看汝" }
-        },
-        score = function(s, f)
-            return 18
-        end
-    }
-}
 
 -- ========== 主函数 ==========
 
 function get_status(stats, flags, current, opts)
-    -- 自主决策 hold 锁：autonomy.lua 执行后锁定一段时间，防止 StateMachine 立即覆盖
+    -- 自主决策 hold 锁：autonomy 执行后锁定一段时间，防止 StateMachine 立即覆盖
     local hold_until = pet.get_num("_autonomy_hold_until")
     if type(hold_until) == "number" and pet.time_now() < hold_until then
         return { status = current ~= "" and current or "action/standing" }
@@ -243,7 +98,6 @@ function get_status(stats, flags, current, opts)
     end
 
     current = current or ""
-    local slot = time_slot()
 
     local best = nil
     local bestScore = -math.huge
@@ -255,8 +109,6 @@ function get_status(stats, flags, current, opts)
         if c.status == current then
             sc = sc + sticky
         end
-
-        sc = sc + time_bonus(c.status, slot)
 
         if c.status ~= current and c.cooldown_sec then
             sc = sc + cooldown_penalty(c.status, c.cooldown_sec)
@@ -283,6 +135,8 @@ end
 -- ========== 事件钩子 ==========
 
 pet.on("startup", function()
+    pet.log("state: 已注册 " .. #CANDIDATES .. " 个 action 候选")
+
     local slot = time_slot()
     local greetings = {
         morning = { "早安~", "新的一天开始了", "早上好，今天也要加油~" },
@@ -296,55 +150,4 @@ end)
 
 pet.on("status_changed", function(status)
     pet.set_num("_last_" .. status, pet.time_now())
-end)
-
-pet.register_menu("当前时段", function()
-    local slot = time_slot()
-    local names = { morning = "早晨", afternoon = "下午", evening = "晚上", night = "深夜" }
-    pet.say("现在是" .. (names[slot] or "未知时段") .. "~")
-end)
-
-pet.register_menu("撒娇", function()
-    local says = {
-        "汝在忙吗？",
-        "陪陪我嘛~",
-        "尾巴摇得好累……",
-        "汝不理我的话，我就要捣乱了~"
-    }
-    pet.say(says[math.random(#says)])
-    pet.show_expression("love")
-    pet.add_stat("favorability", 1)
-end)
-
-pet.register_menu("摸摸头", function()
-    local says = {
-        "呜……好舒服~",
-        "耳朵被碰到了……！",
-        "再摸一下嘛~",
-        "汝的手……暖暖的……"
-    }
-    pet.say(says[math.random(#says)])
-    pet.show_expression("happiness")
-    pet.add_stat("mood", 5)
-    pet.add_stat("favorability", 2)
-end)
-
-pet.register_menu("喂食", function()
-    local count = pet.item_count("onigiri")
-    if count > 0 then
-        pet.take_item("onigiri", 1)
-        pet.add_stat("energy", 15)
-        pet.add_stat("mood", 5)
-        pet.set_status("interaction/eating")
-        pet.set_num("_autonomy_hold_until", pet.time_now() + 30)
-        pet.say("啊呜啊呜……饭团真好吃~")
-    else
-        pet.say("仓库里没有饭团了……汝去买嘛~")
-        pet.show_expression("annoyance")
-    end
-end)
-
-pet.register_menu("打招呼", function()
-    pet.say("你好呀")
-    pet.show_expression("joy")
 end)

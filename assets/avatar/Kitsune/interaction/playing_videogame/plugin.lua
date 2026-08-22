@@ -1,6 +1,8 @@
--- 用途：交互 - 娱乐/玩游戏
--- 内容：15s 不可打断；需道具「游戏手柄」；心情 +20 好感 +5，体力 -10，探头专注
--- 依赖：pet.register_interaction；前置道具见 shop/gamepad.lua
+-- 用途：插件 - interaction/playing_videogame
+-- 内容：交互注册、状态描述/偏移、bored 自治选项
+
+pet.register_status_desc("interaction/playing_videogame", "玩游戏")
+pet.register_expression_offset("interaction/playing_videogame", -104, 50)
 
 pet.register_interaction("娱乐", {
     id = "gaming", title = "玩游戏", duration = 15,
@@ -23,4 +25,10 @@ pet.register_interaction("娱乐", {
         love = { "双人模式~汝当2P", "输了的人亲赢家一口~" }
     },
     end_emotion = "happiness"
+})
+
+Autonomy.register_option("bored", {
+    require_item = "gamepad",
+    interaction = { category = "娱乐", id = "gaming" },
+    fallback = { status = "interaction/playing_videogame", say = "来一局！" }
 })

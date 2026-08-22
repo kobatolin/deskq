@@ -1,6 +1,8 @@
--- 用途：交互 - 打工/写代码
--- 内容：20s 不可打断；需 Lv.2；金钱 +30 经验 +15，体力 -20 心情 -10，坐着搬砖
--- 依赖：pet.register_interaction
+-- 用途：插件 - interaction/coding
+-- 内容：交互注册、状态描述/偏移、work 自治选项（order=1，优先尝试）
+
+pet.register_status_desc("interaction/coding", "写代码")
+pet.register_expression_offset("interaction/coding", -104, 50)
 
 pet.register_interaction("打工", {
     id = "coding", title = "写代码", duration = 20,
@@ -23,4 +25,9 @@ pet.register_interaction("打工", {
         love = { "写个 bug 都是爱汝的形状", "为了汝的效率加班也甜" }
     },
     end_emotion = "smile"
+})
+
+Autonomy.register_option("work", {
+    order = 1,
+    interaction = { category = "打工", id = "coding" }
 })

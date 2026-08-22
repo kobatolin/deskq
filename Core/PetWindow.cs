@@ -185,6 +185,11 @@ public sealed class PetWindow : Form
         var packRuleFile = Path.Combine(avatarRoot, "avatar_rule.lua");
         if (isPack && File.Exists(packRuleFile))
             _lua.LoadFile(packRuleFile);
+        if (isPack)
+        {
+            _lua.LoadDirectory(Path.Combine(avatarRoot, "action"));
+            _lua.LoadDirectory(Path.Combine(avatarRoot, "interaction"));
+        }
         _expressions.Registered = _lua.ExpressionDescriptions;
         _expressions.StatusProvider = () => _animator.CurrentStatus;
         _expressions.Offsets = _lua.ExpressionOffsets;

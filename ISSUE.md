@@ -2,6 +2,12 @@
 
 > 格式：`[日期] 标题` → 现象 / 原因 / 解决方案 / 状态
 
+[2026-08-22] 交互打断/完成后仍停在 interaction/* 图片
+- 现象：交互被用户取消或自然完成后，宠物仍保持 `interaction/bath`、`interaction/walk` 等图片，不恢复状态机动作
+- 原因：`InteractionService.Start` 期间调用 `_stateMachine.SuppressFor(duration)`，但 `FinishActive`（在 Cancel/Complete 时调用）只触发 `_stateMachine.Evaluate()`，没有取消抑制；`Evaluate()` 因 `DateTime.Now < _suppressUntil` 直接返回，状态机无法接管
+- 解决方案：`InteractionService.FinishActive` 在 `Evaluate()` 前先调用 `_stateMachine.SuppressFor(TimeSpan.Zero)` 清空抑制
+- 状态：已修复
+
 [2026-08-22] 交互对话只有完成时一句 say
 - 现象：交互开始和被打断时没有气泡/心情反馈，只有完成后才弹出一句 say；体验单调
 - 原因：`InteractionDef` 只支持单个 `say`，`InteractionService` 只在 Tick 完成时调用 `RouteSay`

@@ -5,6 +5,15 @@
 ## 进行中
 
 ## 已完成（本阶段追加）
+- [x] 动作/交互插件化（2026-08-22 完成）
+  - `scripts/core/state.lua` 瘦身为框架，提供 `register_action_candidate`；`scripts/core/autonomy.lua` 提供 `Autonomy.register_rule` / `Autonomy.register_option`；托盘菜单拆到 `scripts/core/menus.lua`
+  - `assets/avatar/Kitsune/action/<name>/plugin.lua` 注册候选/描述/偏移；`assets/avatar/Kitsune/interaction/<name>/plugin.lua` 注册交互/描述/偏移/自治规则或选项
+  - `assets/avatar/Kitsune/avatar_rule.lua` 仅保留默认状态与表情清单
+  - `PetWindow` 加载顺序：`scripts/` → `avatar_rule.lua` → `action/**/*.lua` → `interaction/**/*.lua`
+  - 新增动作流程：复制现有目录 → 改名 → 换帧 → 改 `plugin.lua` 的 `status/score/台词/选项`，零 core 改动
+  - 修复：交互完成/打断后清空 StateMachine 抑制，让状态机立即切回 `action/*`
+  - 验证：构建 0 警告；state eval 行为等价；autonomy sleep/comfort/work 均按优先级触发；交互打断后状态回到 `action/*`
+
 - [x] 自主决策系统最终打磨（2026-08-22 完成）
   - 全局冷却：`LlmConfig.AutonomyCooldownSec`（默认 60s），`/api/config` 暴露；`autonomy.lua` 启动时进入冷却，任意决策成功后刷新冷却
   - 新增 Lua API `pet.get_config_num(name)`（先支持 autonomy_cooldown_sec 等配置键）

@@ -1,6 +1,8 @@
--- 用途：交互 - 娱乐/散步
--- 内容：10s 不可打断；心情 +10 好感 +3，体力 -5
--- 依赖：pet.register_interaction
+-- 用途：插件 - interaction/walk
+-- 内容：交互注册、状态描述/偏移、comfort 与 bored 自治选项
+
+pet.register_status_desc("interaction/walk", "散步")
+pet.register_expression_offset("interaction/walk", -104, 50)
 
 pet.register_interaction("娱乐", {
     id = "walk", title = "散步", duration = 10,
@@ -22,4 +24,15 @@ pet.register_interaction("娱乐", {
         love = { "汝在看别的？……吃醋了", "发现汝偷看我~" }
     },
     end_emotion = "happiness"
+})
+
+Autonomy.register_option("comfort", {
+    weight = 20,
+    interaction = { category = "娱乐", id = "walk" },
+    fallback = { status = "interaction/walk", mood = 8, energy = -1, say = "看看窗外转移心情……" }
+})
+
+Autonomy.register_option("bored", {
+    interaction = { category = "娱乐", id = "walk" },
+    fallback = { status = "interaction/walk", say = "咦？外面有什么？" }
 })

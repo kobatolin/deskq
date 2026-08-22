@@ -27,7 +27,7 @@ Windows 桌宠（C# WinForms, net10.0-windows）。工作流：改代码 → 构
 
 - 动画资源：VPet 风格序列帧，`assets/avatar/<category>/<variant>/`，帧时长编码在文件名 `名字_序号_时长ms.png`（解析要宽松，存在 `从右边爬上000_125.png` 这类无前缀下划线命名）。数字子目录拼接为一段动画，命名子目录随机选一个
 - **绝不预加载全部帧**（2909 张 1000×1000 解码约 11GB）——Animator 按需加载、切换释放，已在 ISSUE.md 记录
-- 状态机规则在 `scripts/**.lua` 的 `get_status(stats, flags)`（MoonSharp 沙箱）；回落链 `variant → Nomal → Default/Nomal` 在 Animator 内
+- 状态机规则由 `assets/avatar/<pack>/action/<name>/plugin.lua` 通过 `register_action_candidate` 注册，`scripts/core/state.lua` 提供 `get_status(stats, flags)` 框架（MoonSharp 沙箱）；回落链 `variant → Nomal → Default/Nomal` 在 Animator 内
 - 历史 bug 勿回退：`UpdateLayeredWindow` 的 `pptDst` 必须传 NULL（否则窗口跳回左上角）；Microsoft.Data.Sqlite 连接串必须 `Pooling=False`，导出用 `VACUUM INTO`（否则文件锁 IOException）
 - UI 线程：DebugApi 收到的请求一律 `Form.Invoke` 封送后再碰 stats/animator/tray
 

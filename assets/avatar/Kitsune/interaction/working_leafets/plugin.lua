@@ -1,6 +1,8 @@
--- 用途：交互 - 打工/发传单
--- 内容：10s 不可打断；金钱 +10 经验 +5，体力 -10 心情 -5，站立派单
--- 依赖：pet.register_interaction
+-- 用途：插件 - interaction/working_leafets
+-- 内容：交互注册、状态描述/偏移、work 自治选项（order=2，coding 失败后尝试）
+
+pet.register_status_desc("interaction/working_leafets", "发传单")
+pet.register_expression_offset("interaction/working_leafets", -104, 50)
 
 pet.register_interaction("打工", {
     id = "flyer", title = "发传单", duration = 10,
@@ -22,4 +24,9 @@ pet.register_interaction("打工", {
         love = { "赚钱给汝买好吃的", "虽然累但想到汝就不累了" }
     },
     end_emotion = "smile"
+})
+
+Autonomy.register_option("work", {
+    order = 2,
+    interaction = { category = "打工", id = "flyer" }
 })

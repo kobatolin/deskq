@@ -1,6 +1,8 @@
--- 用途：交互 - 娱乐/听音乐
--- 内容：10s 可打断（无惩罚）；心情 +10，体力 -5，听音乐放松
--- 依赖：pet.register_interaction
+-- 用途：插件 - interaction/listeningmusic
+-- 内容：交互注册、状态描述/偏移、comfort 与 bored 自治选项
+
+pet.register_status_desc("interaction/listeningmusic", "听音乐")
+pet.register_expression_offset("interaction/listeningmusic", -104, 50)
 
 pet.register_interaction("娱乐", {
     id = "music", title = "听音乐", duration = 10,
@@ -26,4 +28,15 @@ pet.register_interaction("娱乐", {
 
     interrupt_say = "歌被打断了……",
     interrupt_emotion = "annoyance"
+})
+
+Autonomy.register_option("comfort", {
+    weight = 30,
+    interaction = { category = "娱乐", id = "music" },
+    fallback = { status = "interaction/listeningmusic", mood = 10, energy = 0, say = "自己放了首歌听……" }
+})
+
+Autonomy.register_option("bored", {
+    interaction = { category = "娱乐", id = "music" },
+    fallback = { status = "interaction/listeningmusic", say = "听首歌~" }
 })

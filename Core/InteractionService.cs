@@ -334,6 +334,8 @@ public sealed class InteractionService : IDisposable
         _timer.Stop();
         _active = null;
         _progressForm?.Close();
+        // 交互结束后取消 StateMachine 抑制，让状态机立即切回 action/*，而不是停在 interaction/* 图片上
+        _stateMachine?.SuppressFor(TimeSpan.Zero);
         _stateMachine?.Evaluate();
     }
 
