@@ -6,6 +6,6 @@ pet.register_interaction("娱乐", {
     id = "music", title = "听音乐", duration = 10,
     interruptible = true,
     effects = { mood = 10, energy = -5 },
-    status = "action/footbath",
+    status = "action/listeningmusic",
     say = "这首歌真好听"
 })

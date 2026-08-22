@@ -5,6 +5,6 @@
 pet.register_interaction("打工", {
     id = "flyer", title = "发传单", duration = 10,
     effects = { money = 10, exp = 5, energy = -10, mood = -5 },
-    status = "action/standing",
+    status = "action/working_leafets",
     say = "发完传单啦，赚了点零花钱"
 })

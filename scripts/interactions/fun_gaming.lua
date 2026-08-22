@@ -6,6 +6,6 @@ pet.register_interaction("娱乐", {
     id = "gaming", title = "玩游戏", duration = 15,
     require_item = "gamepad",
     effects = { mood = 20, favorability = 5, energy = -10 },
-    status = "action/peeking",
+    status = "action/playing_videogame",
     say = "这局打得真过瘾！"
 })

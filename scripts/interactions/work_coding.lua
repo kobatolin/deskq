@@ -6,6 +6,6 @@ pet.register_interaction("打工", {
     id = "coding", title = "写代码", duration = 20,
     require_level = 2,
     effects = { money = 30, exp = 15, energy = -20, mood = -10 },
-    status = "action/sitting",
+    status = "action/readingbook",
     say = "代码写完了，又进步了一点"
 })

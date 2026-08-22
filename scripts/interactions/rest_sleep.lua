@@ -8,6 +8,6 @@ pet.register_interaction("休息", {
     interrupt_penalty = { mood = -10 },
     interrupt_say = "睡到一半被叫醒，好难受……",
     effects = { energy = 50, mood = 10 },
-    status = "action/sitting",
+    status = "action/sleeping",
     say = "睡了个好觉！"
 })
