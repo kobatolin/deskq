@@ -2,6 +2,12 @@
 
 > 格式：`[日期] 标题` → 现象 / 原因 / 解决方案 / 状态
 
+[2026-08-22] 快速切换动画时 PetWindow.OnFrame 抛出 System.ArgumentException: Parameter is not valid
+- 现象：日志 `System.Drawing.Image.get_Width()` 在 `PetWindow.OnFrame` 行 292 报错 `Parameter is not valid`，伴随状态切换时程序无响应/崩溃
+- 原因：`Animator.Emit` 把当前帧 Bitmap 经 `FrameChanged` 事件传给 `PetWindow.OnFrame`，`OnFrame` 用 `BeginInvoke` 异步绘制；若在这延迟期间 `Animator.SetStatus` 切换动画并调用 `UnloadFrames()`，`BeginInvoke` 回调访问的原始 Bitmap 已被 `Dispose()`，导致 `Image.get_Width()` 抛出 ArgumentException
+- 解决方案：`OnFrame` 在同步点立即 `new Bitmap(frame)` 复制一份，把复制品传给 `BeginInvoke` 绘制并随后释放；原始帧即使被 Animator 释放也不会影响 UI 回调
+- 状态：已修复
+
 [2026-08-22] MoonSharp 函数内 `ipairs`/`pairs` 报 "attempt to call a nil value"
 - 现象：合并 sidereview 的状态机 v2 后，`get_status` 执行失败，日志为 `attempt to call a nil value`；同样的代码在脚本顶层（如 startup 事件）调用 `time_slot()` 却正常
 - 原因：本工程 MoonSharp 沙箱实例中，`ipairs`/`pairs` 在函数局部作用域内解析为 nil（可能与 CoreModules 加载顺序或环境有关）；numeric for 与直接索引正常

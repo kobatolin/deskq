@@ -284,17 +284,33 @@ public sealed class PetWindow : Form
 
     private void OnFrame(Bitmap frame)
     {
-        if (IsDisposed || !IsHandleCreated) return;
-        BeginInvoke(() =>
+        if (frame == null || IsDisposed || !IsHandleCreated) return;
+        // Animator 可能在 BeginInvoke 执行前切换状态并释放旧帧，
+        // 因此必须在当前同步点先复制一份，避免 lambda 访问已释放的 Bitmap。
+        Bitmap clone;
+        try { clone = new Bitmap(frame); }
+        catch { return; }
+        try
         {
-            try
+            BeginInvoke(() =>
             {
-                if (_isPackMode && (Width != frame.Width || Height != frame.Height))
-                    ResizeToFrame(frame);
-                NativeMethods.SetLayeredBitmap(Handle, frame);
-            }
-            catch (ObjectDisposedException) { }
-        });
+                try
+                {
+                    if (IsDisposed) return;
+                    if (_isPackMode && (Width != clone.Width || Height != clone.Height))
+                        ResizeToFrame(clone);
+                    NativeMethods.SetLayeredBitmap(Handle, clone);
+                }
+                finally
+                {
+                    clone.Dispose();
+                }
+            });
+        }
+        catch
+        {
+            clone.Dispose();
+        }
     }
 
     private void ResizeToFrame(Bitmap frame)
