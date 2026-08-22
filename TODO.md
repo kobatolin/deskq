@@ -5,6 +5,13 @@
 ## 进行中
 
 ## 已完成（本阶段追加）
+- [x] 自主决策系统（2026-08-22 完成）
+  - 新增 `scripts/core/autonomy.lua`，按 P0 强制睡 / P1 饿了偷吃 / P2 情绪低落自我安慰 / P4 无聊找事做 的优先级在 `tick` 事件里瞬时执行
+  - `LuaHost` 暴露 `pet.is_interacting()`，autonomy 检测到用户交互进行中时跳过，避免踩读条动画
+  - 自主行为后写 `_autonomy_hold_until`，`scripts/core/state.lua` 的 `get_status` 顶部检查 hold 未过期则直接返回 current，防止状态机立即覆盖
+  - 食物从仓库现有存货中随机挑选；断粮时只抱怨一次（`_autonomy_starving` flag 防刷屏），吃到食物后清除
+  - 验证：energy 8→`action/sleeping`；energy 40 + onigiri→`action/eating` 且库存/体力变化；mood 20→`action/listeningmusic`；交互中 + energy 8 保持交互状态；无食物→`_autonomy_starving` 置 true
+
 - [x] Lua 接管 tick 衰减（2026-08-22 完成）
   - `Stats` double 化：energy/mood/favorability 内部按 double 计算，`Snapshot()` floor 给显示/LLM，`SnapshotRaw()` 给 Lua
   - `Stats.Tick()` 删除硬编码 -1/-1，改为触发 `Ticked` 事件，由 Lua `tick_enhanced.lua` 接管非线性衰减、时段倍率、活动修正、好感度自然增长

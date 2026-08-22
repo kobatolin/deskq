@@ -72,6 +72,7 @@ public sealed class LuaHost
         t["time_hour"] = (Func<int>)(() => DateTime.Now.Hour);
         t["time_now"] = (Func<double>)(() => DateTimeOffset.Now.ToUnixTimeSeconds());
         t["get_status"] = (Func<string?>)(() => _ctx.Animator.CurrentStatus);
+        t["is_interacting"] = (Func<bool>)(() => _ctx.Interactions?.IsBusy ?? false);
         t["set_num"] = (Action<string, double>)((name, value) =>
         {
             _ctx.Nums[name] = value;

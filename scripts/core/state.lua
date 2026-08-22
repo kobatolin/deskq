@@ -349,6 +349,12 @@ local CANDIDATES = {
 -- ========== 主函数 ==========
 
 function get_status(stats, flags, current, opts)
+    -- 自主决策 hold 锁：autonomy.lua 执行后锁定一段时间，防止 StateMachine 立即覆盖
+    local hold_until = pet.get_num("_autonomy_hold_until")
+    if type(hold_until) == "number" and pet.time_now() < hold_until then
+        return { status = current ~= "" and current or "action/standing" }
+    end
+
     local sticky = 12
     local jitter = 8
     if type(opts) == "table" then

@@ -51,6 +51,7 @@ Windows 平台桌面宠物，支持 TTS 语音、接入 OpenAI 兼容 LLM endpoi
 8. 状态机评分制：每个候选动作独立算分（累加 stats/flags 系数 + 时段权重 + 冷却惩罚）→ 加上 sticky 当前状态加成 → 加上 jitter 随机抖动 → 取最高分；台词池按好感度分层（default/know/friend/love），由 C# 在状态切换/闲聊冷却时按概率触发，避免 Lua 纯函数中产生副作用
 9. tick 衰减交棒 Lua：C# 仅触发 30s 一次的 `tick` 事件，由 `tick_enhanced.lua` 完成非线性衰减、时段倍率、活动修正、好感度自然增长；energy/mood/favorability 内部用 double，只在显示/API 层 floor 为 int
 10. Lua 运行环境：本工程 MoonSharp 实例中 `ipairs`/`pairs` 在函数内会报 "attempt to call a nil value"（numeric for 正常），脚本内统一用 numeric for（见 ISSUE.md）
+11. 自主决策：新增 `autonomy.lua` 监听 `tick` 事件，按「饿了偷吃/困了睡/低落自我安慰/无聊找事做」优先级瞬时执行；用 `pet.is_interacting()` 守卫避免踩读条动画，用 `_autonomy_hold_until` hold 锁让 `get_status` 在自主行为期间不立刻顶掉；食物从仓库现有存货中随机挑选
 
 ## 目录结构
 ```
