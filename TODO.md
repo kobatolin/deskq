@@ -6,11 +6,17 @@
 
 ## 已完成（本阶段追加）
 - [x] 自主决策系统（2026-08-22 完成）
-  - 新增 `scripts/core/autonomy.lua`，按 P0 强制睡 / P1 饿了偷吃 / P2 情绪低落自我安慰 / P4 无聊找事做 的优先级在 `tick` 事件里瞬时执行
-  - `LuaHost` 暴露 `pet.is_interacting()`，autonomy 检测到用户交互进行中时跳过，避免踩读条动画
-  - 自主行为后写 `_autonomy_hold_until`，`scripts/core/state.lua` 的 `get_status` 顶部检查 hold 未过期则直接返回 current，防止状态机立即覆盖
-  - 食物从仓库现有存货中随机挑选；断粮时只抱怨一次（`_autonomy_starving` flag 防刷屏），吃到食物后清除
-  - 验证：energy 8→`action/sleeping`；energy 40 + onigiri→`action/eating` 且库存/体力变化；mood 20→`action/listeningmusic`；交互中 + energy 8 保持交互状态；无食物→`_autonomy_starving` 置 true
+  - 新增 `scripts/core/autonomy.lua`，按 P0 强制睡 / P1 饿了偷吃 / P2 情绪低落自我安慰 / P4 无聊找事做 的优先级在 `tick` 事件里决策
+  - `LuaHost` 暴露 `pet.is_interacting()`、`pet.start_interaction(category, id)`、`pet.log(text)`
+  - 自主决策优先启动读条交互：`休息/sleep`、`休息/nap`、`自主/eat`（新注册）、`娱乐/music`、`娱乐/walk`、`休息/bath`；失败时回落瞬时 action 切换
+  - 新增 `scripts/interactions/self_eat.lua` 注册 `自主/eat`（12s，interruptible，status=action/eating）
+  - `state.lua` 修复冷却惩罚误伤当前状态导致的无限乒乓切换：`c.status ~= current` 时才加 cooldown_penalty
+  - `StateMachine.Evaluate` 状态切换时记录 `state` 日志（old→new、stats、flags）；autonomy 用 `pet.log` 记录决策 rule/choice/stats/flags
+  - 验证：同一组 stats 连续 10 次 `/api/state/eval` 结果稳定；energy 8→`休息/sleep` 读条；energy 40+onigiri→`自主/eat` 读条且库存-1；mood 20+favor<50→`娱乐/walk` 读条；日志 `/api/logs` 可见 state/lua 条目
+
+- [x] 修复快速切动画 Bitmap 已释放竞态（2026-08-22 完成）
+  - `PetWindow.OnFrame` 在同步点先 `new Bitmap(frame)` 复制，再传给 `BeginInvoke`，避免 Animator 切换状态释放原帧后 UI 回调访问已释放 Bitmap
+  - 验证：循环快速切换 30 次 animation + 20 次 tick 无异常
 
 - [x] Lua 接管 tick 衰减（2026-08-22 完成）
   - `Stats` double 化：energy/mood/favorability 内部按 double 计算，`Snapshot()` floor 给显示/LLM，`SnapshotRaw()` 给 Lua
@@ -49,7 +55,7 @@
   - **触发源**：状态机（get_status 返回 `{status=, mood=}`，mood 变化弹图标，清空后可重触发）/ LLM emotion 字段（首次消费）/ Lua `pet.show_expression` / `POST /api/expression`
   - **修复**：Animator/TrayService 排除保留目录 diff/expression（diff 被随机命中导致动画加载失败的潜在 bug）；LLM 照抄 "key(描述)" → prompt 澄清 + MatchKey 容错匹配（均记 ISSUE.md）；Animator.Start 立即补发首帧
   - **验证**：pack 模式（status=action/standing、窗口 386、11 表情带描述、手动/状态机/LLM 三源触发）与 legacy 回落（Default/*、150 窗口）均通过；构建 0 警告
-- [x] 心情图标 per-action 偏移补偿（2026-08-20 完成）：standing 帧实测 bbox (109,20)-(296,365) 右透明带 90px；`pet.register_expression_offset(action, dx, dy)` 入 avatar_rule.lua（standing: -94,+50 → 主体右缘外 4px 肩部高度）；Animator 新增 StatusChanged 事件，切换动作即时重排
+- [x] 心情图标 per-action 偏移补偿（2026-08-20 完成）：standing 帧实测 bbox (109,20)-(296,365) 右透明带 90px；`pet.register_expression_offset(action, dx, dy)` 入 avatar_rule.lua（standing: -94,+50 → 主体右缘外 4px 肩部高度）；Animator 切换动作即时重排
 - [x] 托盘「位置记录」默认启动位置（2026-08-20 完成）：托盘菜单新增「位置记录」，当前窗口位置写入 config.json `window_x/window_y`；启动时应用（越出所有屏幕工作区则忽略回落默认），pack 首帧自适应时不再做右下角重定位；`/api/config` 暴露该字段
 - [x] 气泡/心情图标时长可配置（2026-08-20 完成）：config.json 新增 `bubble_duration_scale/_min/_max`（气泡=字数/5×scale clamp min~max，默认 1.0/3/12）与 `expression_duration_sec`（心情图标默认 3s，Lua `pet.show_expression`/API 传参优先）；`/api/config` 暴露；自定义值重启生效实测通过
 

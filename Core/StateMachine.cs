@@ -1,3 +1,4 @@
+using System.Text;
 using desq.Llm;
 using desq.Scripting;
 
@@ -65,9 +66,11 @@ public sealed class StateMachine : IDisposable
         bool changed = !string.Equals(status, _animator.CurrentStatus, StringComparison.OrdinalIgnoreCase);
         if (changed)
         {
+            string oldStatus = _animator.CurrentStatus;
             if (_animator.SetStatus(status))
             {
                 _lua.Emit("status_changed", status);
+                LogStateChange(oldStatus, status);
                 if (!string.IsNullOrEmpty(say) && _rng.NextDouble() < _config.StateSayChance)
                 {
                     ShowSay(say);
@@ -86,6 +89,29 @@ public sealed class StateMachine : IDisposable
     {
         _bubble?.Show(say);
         _lastSayAt = DateTime.Now;
+    }
+
+    private void LogStateChange(string? oldStatus, string newStatus)
+    {
+        var sb = new StringBuilder();
+        sb.Append(oldStatus ?? "(none)").Append(" -> ").Append(newStatus).Append(" | ");
+        var snapshot = _stats.Snapshot();
+        foreach (var kv in snapshot)
+            sb.Append(kv.Key).Append('=').Append(kv.Value).Append(' ');
+        sb.Append("| flags=");
+        var flags = _lua.Flags;
+        if (flags.Count == 0)
+        {
+            sb.Append("(none)");
+        }
+        else
+        {
+            foreach (var kv in flags)
+            {
+                sb.Append(kv.Key).Append('=').Append(kv.Value ? "1" : "0").Append(' ');
+            }
+        }
+        DebugLog.Info("state", sb.ToString().TrimEnd());
     }
 
     public void Dispose() => _timer.Dispose();

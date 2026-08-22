@@ -378,7 +378,7 @@ function get_status(stats, flags, current, opts)
 
         sc = sc + time_bonus(c.status, slot)
 
-        if c.cooldown_sec then
+        if c.status ~= current and c.cooldown_sec then
             sc = sc + cooldown_penalty(c.status, c.cooldown_sec)
         end
 

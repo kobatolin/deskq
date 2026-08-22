@@ -8,6 +8,12 @@
 - 解决方案：`OnFrame` 在同步点立即 `new Bitmap(frame)` 复制一份，把复制品传给 `BeginInvoke` 绘制并随后释放；原始帧即使被 Animator 释放也不会影响 UI 回调
 - 状态：已修复
 
+[2026-08-22] 状态机冷却惩罚误伤当前状态，导致 action 无限乒乓切换
+- 现象：桌宠进入空闲后，动作每 5 秒就在不同 action 之间反复横跳，停不下来
+- 原因：`state.lua` 的 `cooldown_penalty` 读取 `_last_<status>` 并在 `get_status` 循环中对**每个候选**（含当前状态）都加 -500 惩罚；`status_changed` 在状态切换时立即把当前状态写进 `_last_<status>`，于是当前状态刚进就被自己打 -500 分，sticky +12 完全抵不住，下一轮 eval 必然切走，切走的新状态又立刻被自己的冷却惩罚顶掉，形成无限乒乓
+- 解决方案：`get_status` 评分循环中，冷却惩罚只在 `c.status ~= current` 时应用；当前状态靠 sticky 保持，冷却语义回归为「防刚离开的状态立刻回来」
+- 状态：已修复
+
 [2026-08-22] MoonSharp 函数内 `ipairs`/`pairs` 报 "attempt to call a nil value"
 - 现象：合并 sidereview 的状态机 v2 后，`get_status` 执行失败，日志为 `attempt to call a nil value`；同样的代码在脚本顶层（如 startup 事件）调用 `time_slot()` 却正常
 - 原因：本工程 MoonSharp 沙箱实例中，`ipairs`/`pairs` 在函数局部作用域内解析为 nil（可能与 CoreModules 加载顺序或环境有关）；numeric for 与直接索引正常

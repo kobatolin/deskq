@@ -30,6 +30,7 @@ public sealed class LuaHost
 
     public IReadOnlyDictionary<string, string> StatusDescriptions => _statusDescriptions;
     public IReadOnlyDictionary<string, string> ExpressionDescriptions => _expressionDescriptions;
+    public IReadOnlyDictionary<string, bool> Flags => _ctx.Flags;
 
     /// <summary>per-action 心情图标偏移（avatar_rule.lua 注册，叠加在右上角默认锚点上）</summary>
     public IReadOnlyDictionary<string, (int Dx, int Dy)> ExpressionOffsets => _expressionOffsets;
@@ -73,6 +74,13 @@ public sealed class LuaHost
         t["time_now"] = (Func<double>)(() => DateTimeOffset.Now.ToUnixTimeSeconds());
         t["get_status"] = (Func<string?>)(() => _ctx.Animator.CurrentStatus);
         t["is_interacting"] = (Func<bool>)(() => _ctx.Interactions?.IsBusy ?? false);
+        t["start_interaction"] = (Func<string, string, string>)((category, id) =>
+        {
+            if (_ctx.Interactions == null) return "交互系统未就绪";
+            var result = _ctx.Interactions.Start(category, id);
+            return result.Ok ? "ok" : (result.Reason ?? "失败");
+        });
+        t["log"] = (Action<string>)(text => Core.DebugLog.Info("lua", text));
         t["set_num"] = (Action<string, double>)((name, value) =>
         {
             _ctx.Nums[name] = value;
