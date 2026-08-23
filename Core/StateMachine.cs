@@ -16,6 +16,7 @@ public sealed class StateMachine : IDisposable
     private readonly Random _rng = new();
     private DateTime _suppressUntil = DateTime.MinValue;
     private DateTime _lastSayAt = DateTime.MinValue;
+    private DateTime _lastSwitchAt = DateTime.MinValue;
     private string? _lastMood;
 
     public TimeSpan EvalInterval { get; } = TimeSpan.FromSeconds(5);
@@ -66,9 +67,19 @@ public sealed class StateMachine : IDisposable
         bool changed = !string.Equals(status, _animator.CurrentStatus, StringComparison.OrdinalIgnoreCase);
         if (changed)
         {
+            var cooldown = TimeSpan.FromSeconds(_config.StateSwitchCooldownSec);
+            if (cooldown > TimeSpan.Zero && DateTime.Now < _lastSwitchAt + cooldown)
+            {
+                var remain = (int)Math.Ceiling((_lastSwitchAt + cooldown - DateTime.Now).TotalSeconds);
+                DebugLog.Info("state",
+                    $"skip {_animator.CurrentStatus} -> {status} (global cooldown, remain {remain}s)");
+                return;
+            }
+
             string oldStatus = _animator.CurrentStatus;
             if (_animator.SetStatus(status))
             {
+                _lastSwitchAt = DateTime.Now;
                 _lua.Emit("status_changed", status);
                 LogStateChange(oldStatus, status);
                 if (!string.IsNullOrEmpty(say) && _rng.NextDouble() < _config.StateSayChance)

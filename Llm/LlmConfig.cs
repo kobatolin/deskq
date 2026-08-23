@@ -34,6 +34,8 @@ public sealed class LlmConfig
     public int StateIdleSayCooldownSec { get; set; } = 120;
     /// <summary>自主决策全局冷却秒数（任意自主行为成功后进入该冷却）</summary>
     public int AutonomyCooldownSec { get; set; } = 60;
+    /// <summary>状态机：任意自动状态切换后的全局冷却秒数（0=关闭；手动切换不受影响）</summary>
+    public int StateSwitchCooldownSec { get; set; } = 60;
     /// <summary>对话气泡时长倍率（乘在 字数/5 的自动时长上）</summary>
     public double BubbleDurationScale { get; set; } = 1.0;
     public int BubbleDurationMinSec { get; set; } = 3;
@@ -109,6 +111,8 @@ public sealed class LlmConfig
                 cfg.StateIdleSayCooldownSec = Math.Max(0, sic.GetInt32());
             if (root.TryGetProperty("autonomy_cooldown_sec", out var acs) && acs.ValueKind == JsonValueKind.Number)
                 cfg.AutonomyCooldownSec = Math.Max(0, acs.GetInt32());
+            if (root.TryGetProperty("state_switch_cooldown_sec", out var swc) && swc.ValueKind == JsonValueKind.Number)
+                cfg.StateSwitchCooldownSec = Math.Max(0, swc.GetInt32());
             if (root.TryGetProperty("bubble_duration_scale", out var bds) && bds.ValueKind == JsonValueKind.Number)
                 cfg.BubbleDurationScale = Math.Max(0.1, bds.GetDouble());
             if (root.TryGetProperty("bubble_duration_min", out var bmin) && bmin.ValueKind == JsonValueKind.Number)
@@ -193,6 +197,7 @@ public sealed class LlmConfig
             state_idle_say_chance = StateIdleSayChance,
             state_idle_say_cooldown_sec = StateIdleSayCooldownSec,
             autonomy_cooldown_sec = AutonomyCooldownSec,
+            state_switch_cooldown_sec = StateSwitchCooldownSec,
             bubble_duration_scale = BubbleDurationScale,
             bubble_duration_min = BubbleDurationMinSec,
             bubble_duration_max = BubbleDurationMaxSec,

@@ -34,8 +34,12 @@ Windows 桌宠（C# WinForms, net10.0-windows）。工作流：改代码 → 构
 - 悬浮窗跟随：`BubbleService` / `ExpressionService` / `StatusCardService` / `InteractionService` 均订阅 `PetWindow.Move` 事件，拖动 avatar 时实时重算位置并 clamp 到当前屏幕工作区
 - HermesListener 接收端：config `hermes_bind` 默认 `127.0.0.1`，可改为 `+` 或具体 IP 暴露到局域网；Windows 非 loopback 绑定需 `netsh http add urlacl`。`POST /notify` 经 token 校验、限速、body 大小限制后 `Form.Invoke` 串行执行气泡/表情/TTS/Lua 事件；`GET /manifest` 返回版本与表情/动作/交互清单，受 token 保护
 - avatar 右键菜单：`Core/AvatarMenuService` 在 `PetWindow.MouseDown` 右键分支弹出；菜单模型按「交互类 / 商店 / 对话 / 互动行为」分组，由 `InteractionService` / `ShopService` / `TrayService.ScriptMenuEntries` 实时构建；不可用项禁用并附原因
+- 状态机全局冷却：`StateMachine.Evaluate` 自动切换受 `state_switch_cooldown_sec`（默认 60s，0=关闭）限制，冷却中记 skip 日志；mood/say 不受影响，手动切换（status_hint/交互/商店/托盘/API）不经过也不刷新冷却钟
+- 单实例：`Program.cs` 命名 Mutex `desq-single-instance`，双开会抢 Debug API 端口且双写 SQLite，第二个实例弹提示后退出
+- 商店购买：`ShopService.Buy` 的 food/tool 不弹 `def.Say`（进食/使用台词留给 `UseItem`），购买统一提示「买到了…已放入仓库」
 
 ## 配置
 
 - `config.json`（输出目录）：api_key 用 DPAPI 加密，**不要**明文写入或提交；`debug_api_enabled` null 时 Debug 开/Release 关
 - `hermes_enabled` / `hermes_bind` / `hermes_port` / `hermes_token` / `max_bubble_chars`：Hermes 消息推送接收端配置；token 用 DPAPI 加密，`hermes_enabled` null 时默认开启，`hermes_bind` 默认 `127.0.0.1`；改为 `+` 或具体 IP 暴露到局域网时需要 URL ACL
+- `state_switch_cooldown_sec`：状态机自动切换全局冷却秒数（默认 60，0=关闭），`/api/config` 可见

@@ -78,7 +78,8 @@ public sealed class ShopService
             case "food":
             case "tool":
                 _inventory.Add(def.Id, 1);
-                _bubble.Show(def.Say ?? $"买到了「{def.Title}」，已放入仓库");
+                // def.Say 是进食/使用台词，留给 UseItem；购买只给购买提示
+                _bubble.Show($"买到了「{def.Title}」，已放入仓库");
                 break;
             case "gift":
                 ApplyEffects(def);

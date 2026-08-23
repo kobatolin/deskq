@@ -113,6 +113,12 @@
 - [x] v2 增强：新增 `hermes_bind` 支持 LAN/`+` 监听；`/health` 返回 `version`/`protocol_version`/`max_text_length`；新增 `GET /manifest` 供 skill 版本协商与缓存更新；`max_bubble_chars` 配置 + 超长自动截断
 - **验收**：构建 0 警告；/health 含版本与 max_text_length；/manifest 清单完整；token 校验；超长文字截断；文档同步
 
+## M10 稳定性（全局冷却 + 单实例 + 购买台词）
+- [x] 状态机切换全局冷却：`LlmConfig.StateSwitchCooldownSec`（默认 60s，0=关闭），`StateMachine.Evaluate` 切换前判 `_lastSwitchAt`；冷却中记 skip 日志并跳过切换，mood/say 不受影响；手动切换不经过也不刷新冷却
+- [x] 启动单实例检查：`Program.cs` 命名 Mutex `desq-single-instance`（本地会话），重复运行弹「desq 已在运行」后退出，防止双开抢 Debug API 端口与双写 SQLite
+- [x] 商店购买 food/tool 不再使用 `def.Say`（进食/使用台词留给 `UseItem`），购买统一提示「买到了…已放入仓库」
+- **验收**：构建 0 警告；`/api/config` 含 `state_switch_cooldown_sec`；改 stats 连造两次切换，第二次日志 `skip ... (global cooldown, remain Ns)`；双开第二个实例仅阻塞在提示框（26MB 未初始化）；购买入仓/使用消耗正常
+
 ## M9 体验修复（右键菜单 + 拖动跟随 + 焦点）
 - [x] 拖动 avatar 时所有悬浮窗跟随：气泡、心情图标、悬停状态卡、交互读条进度窗统一订阅 `PetWindow.Move`，位置实时重算并 clamp 到当前屏幕工作区
 - [x] 修复输入焦点被抢：统一给 `BubbleForm` / `IconForm` / `StatusCardForm` / `ProgressForm` 加 `ShowWithoutActivation` 与 `WS_EX_NOACTIVATE`，根杀表情/气泡/进度在对话框输入时抢前台焦点

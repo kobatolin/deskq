@@ -4,12 +4,18 @@
 
 ## 进行中
 
-- [ ] 状态机切换增加全局冷却时间，默认 1 min，可在 config.json 中配置
-- [ ] 启动时检查，确保没有重复运行
 - [ ] 确认数值，尤其经验/等级进入数据库是否正常
 - [ ] 对话历史查看
 - [ ] 气泡字体、大小 config.json
-- [ ] 商店购买`食物`时，不要触发对话
+
+## 已完成（M10 稳定性）
+- [x] 状态机切换全局冷却（默认 60s，config.json `state_switch_cooldown_sec` 可配，0=关闭）
+  - `StateMachine.Evaluate` 切换前判 `_lastSwitchAt` 全局冷却；冷却中记 `state` 日志（skip A->B, remain Ns）并跳过
+  - 只挡状态机自动切换；mood 图标与 say 不受影响；手动切换（LLM status_hint/交互/商店/托盘/API）不受限也不刷新冷却钟
+  - `/api/state/eval` 走 `PeekStatus` 无副作用，不受冷却影响
+- [x] 启动单实例检查（`Program.cs` 命名 Mutex `desq-single-instance`，重复运行弹提示后退出）
+- [x] 商店购买 food/tool 不再冒进食台词（`def.Say` 留给 `UseItem`，购买统一显示「买到了…已放入仓库」）
+- 验证：构建 0 警告；连续两次切换第二次被 skip（remain 60s）；双开第二个实例阻塞在提示框不初始化；购买/使用链路正常
 
 ## 已完成（M9 体验修复）
 - [x] 拖动 avatar 时所有元素跟随
