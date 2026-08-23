@@ -113,6 +113,14 @@
 - [x] v2 增强：新增 `hermes_bind` 支持 LAN/`+` 监听；`/health` 返回 `version`/`protocol_version`/`max_text_length`；新增 `GET /manifest` 供 skill 版本协商与缓存更新；`max_bubble_chars` 配置 + 超长自动截断
 - **验收**：构建 0 警告；/health 含版本与 max_text_length；/manifest 清单完整；token 校验；超长文字截断；文档同步
 
+## M14 对话记录查看（ChatLogWindow）
+- [x] `Persistence.ReadDialogue(limit, beforeId)` 分页（返回 id 升序）+ `DialogueAppended` 事件（追加/清空均触发）；`AppendDialogue` 加 65535 字符硬上限（气泡 max_bubble_chars 仅截显示文本，日志全文存储）
+- [x] `Ui/ChatLogWindow` 480×640 竖窗聊天气泡风：assistant 左/user 右、时间戳小字、气泡 ≤70% 宽自动换行（MeasureString 布局缓存、只画可见区）；首载 50 条贴底、滚顶自动翻页（pendingAdjust 保持视口不跳）、新消息贴底跟随、空状态「还没有对话记录」；样式走 theme.css `chatlog.*`
+- [x] 入口：托盘「对话」旁 + avatar 菜单「对话」组加「对话记录」；`PetWindow.OpenChatLogWindow` 单例
+- [x] 调试端点 `POST /api/chat-window`（open/close/scroll/older），`/api/state` 增 `chat_window`（open/loaded/has_older/scroll），`/api/dialogue` 增 `before_id` 参数
+- **验收**：构建 0 警告；dry chat 造数 → 开窗加载/贴底（scroll=4985）；实时刷新（40→42 条且保持贴底）；翻页 50→100→150→151 has_older 收尾 false 且视口不跳；before_id 过滤正确；清空日志 → 空状态；截图核对气泡左右布局/换行/时间戳
+- **坑**：`ReadDialogue` 原有 `rows.Reverse()`（返回升序），窗口端误判为倒序又反转一次导致消息顺序倒置——已修并修正注释
+
 ## M13 仓库界面（InventoryWindow）
 - [x] 抽取 `Ui/ItemGridWindow` 抽象基类：窗口骨架/Tab/网格/滚动/详情面板/命中体系全部上移；**主题选择器前缀参数化**（`.inventory.*` 缺失回落 `.shop.*`，但 logo/buy 图为窗口专属素材不回落）；ShopWindow 重构为子类（公开 API 与行为不变）
 - [x] `Ui/InventoryWindow`：Tab 食物/道具；数据源 Inventory join ShopItemDef；徽标 `×N`；面板按钮「使用」GDI 自绘（**仅 food 显示，tool 隐藏**）；用后数量-1，减到 0 条目从网格消失、选中自动落空；空仓库提示「仓库空空如也」；标题区画「仓库」文字

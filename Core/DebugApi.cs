@@ -167,7 +167,8 @@ public sealed class DebugApi : IDisposable
                     requests = _host.HermesListenerRef?.RequestCount ?? 0
                 },
                 shop_window = ShopWindowState(),
-                inventory_window = InventoryWindowState()
+                inventory_window = InventoryWindowState(),
+                chat_window = ChatLogWindowState()
             });
 
         if (method == "GET" && path == "/api/expressions")
@@ -567,7 +568,43 @@ public sealed class DebugApi : IDisposable
 
         if (method == "GET" && path == "/api/dialogue")        {
             var limit = int.TryParse(query["limit"], out var n) ? n : 50;
-            return _host.PersistenceRef.ReadDialogue(limit);
+            long? beforeId = long.TryParse(query["before_id"], out var b) ? b : null;
+            return _host.PersistenceRef.ReadDialogue(limit, beforeId);
+        }
+
+        if (method == "POST" && path == "/api/chat-window")
+        {
+            var doc = RequireBody(body);
+            var action = RequireString(doc, "action");
+            return Ui(() =>
+            {
+                switch (action)
+                {
+                    case "open":
+                        _host.OpenChatLogWindow();
+                        break;
+                    case "close":
+                        _host.CloseChatLogWindow();
+                        break;
+                    case "scroll":
+                    {
+                        var win = RequireChatLogWindow();
+                        var delta = doc.TryGetProperty("delta", out var dv) &&
+                            dv.ValueKind == JsonValueKind.Number ? dv.GetInt32() : 0;
+                        win.ScrollBy(delta);
+                        break;
+                    }
+                    case "older":
+                    {
+                        var win = RequireChatLogWindow();
+                        win.LoadOlder();
+                        break;
+                    }
+                    default:
+                        throw new ApiError(400, $"未知 action [{action}]（open/close/scroll/older）");
+                }
+                return ChatLogWindowState();
+            });
         }
 
         if (method == "GET" && path == "/api/menu")
@@ -755,6 +792,22 @@ public sealed class DebugApi : IDisposable
 
     private Ui.InventoryWindow RequireInventoryWindow() =>
         _host.InventoryWindowRef ?? throw new ApiError(400, "仓库窗口未打开（先 action=open）");
+
+    /// <summary>对话记录窗口状态快照（须在 UI 线程调用）</summary>
+    private object ChatLogWindowState()
+    {
+        var win = _host.ChatLogWindowRef;
+        return new
+        {
+            open = win != null,
+            loaded = win?.LoadedCount ?? 0,
+            has_older = win?.HasOlder ?? false,
+            scroll = win?.ScrollOffset ?? 0
+        };
+    }
+
+    private Ui.ChatLogWindow RequireChatLogWindow() =>
+        _host.ChatLogWindowRef ?? throw new ApiError(400, "对话记录窗口未打开（先 action=open）");
 
     private static JsonElement RequireBody(string? body)
     {

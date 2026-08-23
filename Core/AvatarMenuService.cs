@@ -15,11 +15,12 @@ public sealed class AvatarMenuService
     private readonly Action _onOpenShop;
     private readonly Inventory _inventory;
     private readonly Action _onOpenInventory;
+    private readonly Action _onShowChatLog;
     private readonly ContextMenuStrip _menu;
 
     public AvatarMenuService(PetWindow anchor, Stats stats, InteractionService interactions,
         ShopService shop, TrayService tray, Action onChat, Func<bool> chatBusy,
-        Action onOpenShop, Inventory inventory, Action onOpenInventory)
+        Action onOpenShop, Inventory inventory, Action onOpenInventory, Action onShowChatLog)
     {
         _anchor = anchor;
         _stats = stats;
@@ -31,6 +32,7 @@ public sealed class AvatarMenuService
         _onOpenShop = onOpenShop;
         _inventory = inventory;
         _onOpenInventory = onOpenInventory;
+        _onShowChatLog = onShowChatLog;
         _menu = new ContextMenuStrip();
     }
 
@@ -141,6 +143,7 @@ public sealed class AvatarMenuService
         var group = Group("对话");
         var busyReason = _chatBusy() ? "对话中" : null;
         group.Children.Add(Item("对话", _onChat, busyReason));
+        group.Children.Add(Item("对话记录", _onShowChatLog));
         return new List<AvatarMenuItemModel> { group };
     }
 

@@ -60,7 +60,7 @@
 | GET | `/api/prompt` | - | 当前 user_prompt 与生效的完整系统提示（含 status 列表） |
 | POST | `/api/prompt` | `{"prompt":"..."}` | 设置人设段并写入 config.json `user_prompt`；`null`/省略恢复默认（JSON 格式指令不受影响） |
 | GET | `/api/chat/cache` | - | 当前滚动对话缓存 |
-| GET | `/api/dialogue?limit=N` | - | SQLite dialogue_log（默认 50 条，上限 500） |
+| GET | `/api/dialogue?limit=N&before_id=ID` | - | SQLite dialogue_log（默认 50 条，上限 500，before_id 向前分页，返回 id 升序） |
 
 dry 模式走完整后续管线：缓存 + dialogue_log 落库 + 好感/经验 + 气泡 + TTS + status_hint + Lua `chat` 事件，可无 key 验证全链路。
 
@@ -74,6 +74,7 @@ dry 模式走完整后续管线：缓存 + dialogue_log 落库 + 好感/经验 +
 | GET | `/api/shop` | - | 已注册商品列表（id/title/kind/price/effects/emotion/has_icon） |
 | POST | `/api/shop-window` | `{"action":"open"}` | 商店窗口控制：open/close/tab/select/scroll；tab 需 `tab`，select 需 `id`，scroll 需 `delta`；返回窗口状态 |
 | POST | `/api/inventory-window` | `{"action":"open"}` | 仓库窗口控制：open/close/tab/select/scroll（参数同 shop-window）；返回窗口状态（含 selected_count） |
+| POST | `/api/chat-window` | `{"action":"open"}` | 对话记录窗口控制：open/close/scroll/older；scroll 需 `delta`，older 向前翻页；返回窗口状态（loaded/has_older/scroll） |
 | POST | `/api/shop/buy` | `{"id":"onigiri"}` | 购买；金钱不足/未知商品 400 |
 | GET | `/api/interactions` | - | 已注册交互（按分类）+ 当前进行中项（elapsed/duration/interruptible/progress_position 进度窗位置） |
 | POST | `/api/interaction` | `{"category":"打工","id":"flyer"}` | 开始交互（读条）；requires 不满足/占用中 400 含原因 |

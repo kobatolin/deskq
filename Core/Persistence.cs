@@ -113,8 +113,16 @@ public sealed class Persistence
         tx.Commit();
     }
 
+    /// <summary>对话日志硬上限（字符）；气泡显示上限（max_bubble_chars）不影响日志全文</summary>
+    public const int DialogueMaxChars = 65535;
+
+    /// <summary>新增对话日志后触发（AppendDialogue 末尾）</summary>
+    public event Action? DialogueAppended;
+
     public void AppendDialogue(string role, string content)
     {
+        if (content.Length > DialogueMaxChars)
+            content = content[..DialogueMaxChars];
         using var conn = Open();
         using var cmd = new SqliteCommand(
             "INSERT INTO dialogue_log(ts, role, content) VALUES ($ts, $role, $content)", conn);
@@ -122,20 +130,29 @@ public sealed class Persistence
         cmd.Parameters.AddWithValue("$role", role);
         cmd.Parameters.AddWithValue("$content", content);
         cmd.ExecuteNonQuery();
+        DialogueAppended?.Invoke();
     }
 
     public void ClearDialogueLog()
     {
         using var conn = Open();
         Exec(conn, "DELETE FROM dialogue_log");
+        DialogueAppended?.Invoke();
     }
 
-    public List<Dictionary<string, object>> ReadDialogue(int limit = 50)
+    /// <summary>读对话日志：取最新 limit 条（beforeId 非空时取比它更早的一页），返回按 id 升序</summary>
+    public List<Dictionary<string, object>> ReadDialogue(int limit = 50, long? beforeId = null)
     {
         using var conn = Open();
         using var cmd = new SqliteCommand(
-            "SELECT id, ts, role, content FROM dialogue_log ORDER BY id DESC LIMIT $n", conn);
+            """
+            SELECT id, ts, role, content FROM dialogue_log
+            WHERE ($before IS NULL OR id < $before)
+            ORDER BY id DESC LIMIT $n
+            """, conn);
         cmd.Parameters.AddWithValue("$n", Math.Clamp(limit, 1, 500));
+        cmd.Parameters.AddWithValue("$before",
+            beforeId.HasValue ? beforeId.Value : DBNull.Value);
         using var reader = cmd.ExecuteReader();
         var rows = new List<Dictionary<string, object>>();
         while (reader.Read())

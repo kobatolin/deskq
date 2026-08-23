@@ -4,8 +4,13 @@
 
 ## 进行中
 
-- [ ] 对话历史查看
 - [ ] 气泡字体、大小 config.json
+
+## 已完成（M14 对话记录查看）
+- [x] `Ui/ChatLogWindow` 聊天气泡风窗口（assistant 左/user 右、换行、时间戳），滚动自动分页（50 条/页，滚顶翻页视口不跳）
+- [x] `Persistence`：`ReadDialogue` beforeId 分页 + `DialogueAppended` 事件 + 日志 65535 字符硬上限（气泡截断不影响日志全文）
+- [x] 托盘/avatar 菜单「对话记录」入口；`POST /api/chat-window` + `/api/state.chat_window` + `/api/dialogue` before_id
+- [x] 验证：造数/贴底/实时刷新/翻页/清空空状态 + 截图核对
 
 ## 已完成（M13 仓库界面）
 - [x] 抽取 `Ui/ItemGridWindow` 基类（选择器前缀回落 shop.*），ShopWindow 重构为子类

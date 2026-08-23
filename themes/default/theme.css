@@ -159,3 +159,75 @@ shop {
   color: #E8DCC0;
   thumb-color: #B08968;
 }
+
+/* ===== 对话记录窗口 ChatLogWindow ===== */
+chatlog {
+  width: 480;
+  height: 640;
+  background-color: #FBF3E4;
+  border-color: #8B6B3D;
+  border-width: 4;
+  corner-radius: 24;
+  color: #5A4A32;
+  font-family: Microsoft YaHei UI;
+}
+
+.chatlog.title {
+  height: 56;
+  font-size: 18;
+  color: #7A5C2E;
+}
+
+.chatlog.close {
+  x: 432;
+  y: 14;
+  size: 28;
+  color: #B08968;
+  hover-color: #E76F51;
+}
+
+.chatlog.list {
+  x: 16;
+  y: 64;
+  width: 448;
+  height: 560;
+  spacing: 10;
+}
+
+.chatlog.bubble {
+  max-width: 320;
+  pad-x: 12;
+  pad-y: 10;
+  corner-radius: 14;
+  font-size: 12;
+}
+
+.chatlog.bubble.assistant {
+  background-color: #FFF8EC;
+  border-color: #E0CFA8;
+  color: #5A4A32;
+}
+
+.chatlog.bubble.user {
+  background-color: #F4A259;
+  border-color: #E08B3C;
+  color: #FFFFFF;
+}
+
+.chatlog.ts {
+  height: 16;
+  font-size: 9;
+  color: #B08968;
+}
+
+.chatlog.empty {
+  font-size: 14;
+  color: #B08968;
+}
+
+.chatlog.scroll {
+  width: 6;
+  margin-right: 4;
+  color: #E8DCC0;
+  thumb-color: #B08968;
+}

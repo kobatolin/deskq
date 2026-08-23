@@ -39,6 +39,7 @@ public sealed class PetWindow : Form
     private AvatarMenuService? _avatarMenu;
     private Ui.ShopWindow? _shopWindow;
     private Ui.InventoryWindow? _inventoryWindow;
+    private Ui.ChatLogWindow? _chatLogWindow;
 
     internal Stats StatsRef => _stats;
     internal Animator AnimatorRef => _animator;
@@ -60,6 +61,8 @@ public sealed class PetWindow : Form
     internal Ui.ShopWindow? ShopWindowRef => _shopWindow is { IsDisposed: false } ? _shopWindow : null;
     internal Ui.InventoryWindow? InventoryWindowRef =>
         _inventoryWindow is { IsDisposed: false } ? _inventoryWindow : null;
+    internal Ui.ChatLogWindow? ChatLogWindowRef =>
+        _chatLogWindow is { IsDisposed: false } ? _chatLogWindow : null;
     internal IDictionary<string, bool> FlagsRef => _petCtx.Flags;
 
     internal bool ChatBusy => _chatBusy;
@@ -241,14 +244,14 @@ public sealed class PetWindow : Form
         _stats.Ticked += () => _lua.Emit("tick", 30);
         _inventory.Changed += RebuildInventoryMenu;
 
-        _tray.AddChatMenu(OpenChat, SetApiKey);
+        _tray.AddChatMenu(OpenChat, SetApiKey, OpenChatLogWindow);
         _tray.AddScriptMenuItem("打开商店", OpenShopWindow, "tray");
         _tray.AddDataMenu(ExportData, ImportData, ResetStats, ClearDialogueLog);
         _tray.AddVoiceMenu(_tts.GetVoices(), () => _llmConfig.TtsVoice, v => SetTtsVoice(v));
         RebuildDynamicMenus();
 
         _avatarMenu = new AvatarMenuService(this, _stats, _interactions, _shop, _tray,
-            OpenChat, () => _chatBusy, OpenShopWindow, _inventory, OpenInventoryWindow);
+            OpenChat, () => _chatBusy, OpenShopWindow, _inventory, OpenInventoryWindow, OpenChatLogWindow);
 
         _themeManager = new ThemeManager(Path.Combine(AppContext.BaseDirectory, "themes"));
         _statusCard = new StatusCardService(this, _stats, _themeManager, _llmConfig.UiTheme);
@@ -539,6 +542,23 @@ public sealed class PetWindow : Form
 
     /// <summary>关闭仓库窗口（未打开则无操作）</summary>
     internal void CloseInventoryWindow() => InventoryWindowRef?.Close();
+
+    /// <summary>打开对话记录窗口（已打开则激活置顶）；单例，由 _chatLogWindow 追踪</summary>
+    internal void OpenChatLogWindow()
+    {
+        if (ChatLogWindowRef is { } open)
+        {
+            open.Activate();
+            return;
+        }
+        var win = new Ui.ChatLogWindow(_persistence, _themeManager, _llmConfig.UiTheme);
+        win.FormClosed += (_, _) => _chatLogWindow = null;
+        _chatLogWindow = win;
+        win.Show();
+    }
+
+    /// <summary>关闭对话记录窗口（未打开则无操作）</summary>
+    internal void CloseChatLogWindow() => ChatLogWindowRef?.Close();
 
     public void ResetPosition()
     {

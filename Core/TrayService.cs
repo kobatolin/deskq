@@ -112,11 +112,12 @@ public sealed class TrayService : IDisposable
             new ToolStripMenuItem(entry.Title, null, (_, _) => entry.Action()));
     }
 
-    public void AddChatMenu(Action onChat, Action onSetApiKey)
+    public void AddChatMenu(Action onChat, Action onSetApiKey, Action onShowChatLog)
     {
         var menu = _icon.ContextMenuStrip!;
         var index = menu.Items.IndexOf(_separator);
         menu.Items.Insert(index, new ToolStripMenuItem("设置 API Key", null, (_, _) => onSetApiKey()));
+        menu.Items.Insert(index, new ToolStripMenuItem("对话记录", null, (_, _) => onShowChatLog()));
         menu.Items.Insert(index, new ToolStripMenuItem("对话", null, (_, _) => onChat()));
     }
 
