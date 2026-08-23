@@ -21,6 +21,7 @@ public sealed class ShopWindow : Form
 
     private readonly ShopService _shop;
     private readonly Stats _stats;
+    private readonly Inventory _inventory;
     private readonly Theme _theme;
     private readonly Dictionary<string, Bitmap?> _icons = new(StringComparer.OrdinalIgnoreCase);
 
@@ -59,10 +60,11 @@ public sealed class ShopWindow : Form
     private readonly Color _closeColor, _closeHover;
     private readonly Font _fontTab, _fontPrice, _fontMoney, _fontPanelTitle, _fontPanel, _fontHint;
 
-    public ShopWindow(ShopService shop, Stats stats, ThemeManager themes, string themeName)
+    public ShopWindow(ShopService shop, Stats stats, Inventory inventory, ThemeManager themes, string themeName)
     {
         _shop = shop;
         _stats = stats;
+        _inventory = inventory;
         _theme = themes.Load(themeName);
         var t = _theme;
 
@@ -173,6 +175,8 @@ public sealed class ShopWindow : Form
     public int ScrollOffset => _scroll;
     /// <summary>面板内联提示（如金钱不足），无则 null</summary>
     public string? Hint => _hint;
+    /// <summary>选中物品在仓库中的数量（未选中为 null），供调试 API 验证</summary>
+    public int? SelectedInventoryCount => _selected == null ? null : _inventory.Count(_selected.Id);
 
     /// <summary>切换分类；未知 kind 返回 false</summary>
     public bool SelectTab(string kind)
@@ -553,8 +557,13 @@ public sealed class ShopWindow : Form
                     .Where(kv => kv.Value != 0)
                     .Select(kv => $"{EffectLabels.GetValueOrDefault(kv.Key, kv.Key)}+{kv.Value}"));
                 if (effects.Length > 0)
+                {
                     g.DrawString(effects, _fontPanel, textBrush,
                         new Rectangle(textX, y, textWidth, 22), centerFmt);
+                    y += 24;
+                }
+                g.DrawString($"仓库: ×{_inventory.Count(_selected.Id)}", _fontPanel, textBrush,
+                    new Rectangle(textX, y, textWidth, 22), centerFmt);
             }
         }
 

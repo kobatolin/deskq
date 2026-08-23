@@ -509,7 +509,7 @@ public sealed class PetWindow : Form
             open.Activate();
             return;
         }
-        var win = new Ui.ShopWindow(_shop, _stats, _themeManager, _llmConfig.UiTheme);
+        var win = new Ui.ShopWindow(_shop, _stats, _inventory, _themeManager, _llmConfig.UiTheme);
         win.FormClosed += (_, _) => _shopWindow = null;
         _shopWindow = win;
         win.Show();

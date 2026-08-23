@@ -684,6 +684,7 @@ public sealed class DebugApi : IDisposable
             open = win != null,
             tab = win?.CurrentTab,
             selected = win?.SelectedId,
+            selected_inventory = win?.SelectedInventoryCount,
             scroll = win?.ScrollOffset ?? 0,
             hint = win?.Hint
         };

@@ -115,7 +115,7 @@
 
 ## M12 商店界面（ShopWindow）
 - [x] `Ui/ShopWindow.cs`：1280×640 自绘交互窗口（参照 ref/shop_icon_ui 预览图），与悬浮窗不同**需要焦点**；布局/颜色/素材全部来自 theme.css `shop.*` 选择器（Themes 体系复用）
-- [x] 分类 Tab（食物/礼物/道具）切换 + 5 列网格 + MouseWheel 滚动（clip + clamp + 滚动条指示）+ 右侧详情面板（大图/名称/价格/effects 摘要/内联提示）+ 购买按钮图（pressed 高亮位移、金钱不足 disabled-alpha）
+- [x] 分类 Tab（食物/礼物/道具）切换 + 5 列网格 + MouseWheel 滚动（clip + clamp + 滚动条指示）+ 右侧详情面板（大图/名称/价格/effects 摘要/仓库数量/内联提示）+ 购买按钮图（pressed 高亮位移、金钱不足 disabled-alpha）
 - [x] 物品图标落地 `assets/item/<kind>/<id>/icon.png`（9 件全配），UI 素材 shop_logo/shop_buy.png 入 `themes/default/`
 - [x] 补齐 9 件商品：新增 lollipop(food 5金)/bubbletea(food 15金)/keyboard(tool 150金)/comic(tool 50金)，tool 为收藏道具
 - [x] 入口：avatar 右键菜单「商店」组顶部「打开商店」+ 托盘菜单「打开商店」（menu="tray"）；窗口单例 `PetWindow.OpenShopWindow/CloseShopWindow`
