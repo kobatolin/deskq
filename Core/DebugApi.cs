@@ -409,7 +409,9 @@ public sealed class DebugApi : IDisposable
                 i.Title,
                 i.Kind,
                 i.Price,
-                effects = i.Effects
+                effects = i.Effects,
+                i.Emotion,
+                has_icon = i.IconPath != null
             }).ToList());
 
         if (method == "POST" && path == "/api/shop/buy")

@@ -27,6 +27,8 @@ public sealed class LuaHost
     private readonly Dictionary<string, string> _statusDescriptions = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _expressionDescriptions = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, (int Dx, int Dy)> _expressionOffsets = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>当前正在加载的 Lua 文件（LoadFile 设置），供注册 API 定位物品目录</summary>
+    private string? _currentFile;
 
     public IReadOnlyDictionary<string, string> StatusDescriptions => _statusDescriptions;
     public IReadOnlyDictionary<string, string> ExpressionDescriptions => _expressionDescriptions;
@@ -209,16 +211,48 @@ public sealed class LuaHost
         {
             if (def.Type != DataType.Table || _ctx.Shop == null) return;
             var d = def.Table;
+            var id = GetStr(d, "id") ?? "unnamed";
+            var kind = GetStr(d, "kind") ?? "food";
+            string? iconPath = null;
+
+            // 物品插件目录约定：assets/item/<kind>/<id>/plugin.lua（+ 可选 icon.png）
+            if (_currentFile != null)
+            {
+                var itemDir = Path.GetDirectoryName(_currentFile);
+                var kindDir = itemDir != null ? Path.GetDirectoryName(itemDir) : null;
+                if (kindDir != null &&
+                    string.Equals(Path.GetFileName(Path.GetDirectoryName(kindDir)), "item",
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    var dirId = Path.GetFileName(itemDir);
+                    var dirKind = Path.GetFileName(kindDir);
+                    if (!string.Equals(dirId, id, StringComparison.OrdinalIgnoreCase))
+                        Core.DebugLog.Warn("lua",
+                            $"物品 id [{id}] 与目录名 [{dirId}] 不一致");
+                    if (!string.Equals(dirKind, kind, StringComparison.OrdinalIgnoreCase))
+                        Core.DebugLog.Warn("lua",
+                            $"物品 [{id}] kind [{kind}] 与父目录名 [{dirKind}] 不一致");
+                    var icon = Path.Combine(itemDir!, "icon.png");
+                    if (File.Exists(icon)) iconPath = icon;
+                }
+            }
+
+            var onBuy = d.Get("on_buy");
+            var onUse = d.Get("on_use");
             _ctx.Shop.Register(new Core.ShopItemDef
             {
-                Id = GetStr(d, "id") ?? "unnamed",
-                Title = GetStr(d, "title") ?? GetStr(d, "id") ?? "未命名",
-                Kind = GetStr(d, "kind") ?? "food",
+                Id = id,
+                Title = GetStr(d, "title") ?? id,
+                Kind = kind,
                 Price = Math.Max(0, GetInt(d, "price")),
                 Effects = GetEffects(d, "effects"),
                 Flag = GetStr(d, "flag"),
                 Status = GetStr(d, "status"),
-                Say = GetStr(d, "say")
+                Say = GetStr(d, "say"),
+                Emotion = GetStr(d, "emotion"),
+                IconPath = iconPath,
+                OnBuy = onBuy.Type == DataType.Function ? () => Call(onBuy) : null,
+                OnUse = onUse.Type == DataType.Function ? () => Call(onUse) : null
             });
         });
 
@@ -238,6 +272,7 @@ public sealed class LuaHost
     {
         try
         {
+            _currentFile = file;
             _script.DoFile(file);
             return true;
         }

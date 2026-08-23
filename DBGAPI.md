@@ -71,7 +71,7 @@ dry 模式走完整后续管线：缓存 + dialogue_log 落库 + 好感/经验 +
 | GET | `/api/inventory` | - | 仓库物品 `{id: count}` |
 | POST | `/api/inventory` | `{"item":"onigiri","count":3}` | 直接设置库存数量（测试用，0=移除） |
 | POST | `/api/inventory/use` | `{"item":"onigiri"}` | 使用仓库食物（消耗 1 并应用 effects） |
-| GET | `/api/shop` | - | 已注册商品列表（id/title/kind/price/effects） |
+| GET | `/api/shop` | - | 已注册商品列表（id/title/kind/price/effects/emotion/has_icon） |
 | POST | `/api/shop/buy` | `{"id":"onigiri"}` | 购买；金钱不足/未知商品 400 |
 | GET | `/api/interactions` | - | 已注册交互（按分类）+ 当前进行中项（elapsed/duration/interruptible/progress_position 进度窗位置） |
 | POST | `/api/interaction` | `{"category":"打工","id":"flyer"}` | 开始交互（读条）；requires 不满足/占用中 400 含原因 |

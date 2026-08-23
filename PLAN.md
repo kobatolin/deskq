@@ -113,6 +113,14 @@
 - [x] v2 增强：新增 `hermes_bind` 支持 LAN/`+` 监听；`/health` 返回 `version`/`protocol_version`/`max_text_length`；新增 `GET /manifest` 供 skill 版本协商与缓存更新；`max_bubble_chars` 配置 + 超长自动截断
 - **验收**：构建 0 警告；/health 含版本与 max_text_length；/manifest 清单完整；token 校验；超长文字截断；文档同步
 
+## M11 物品插件化（assets/item）
+- [x] 新建 `assets/item/<kind>/<id>/` 目录结构（food/gift/tool 分组），`scripts/shop/` 5 件商品迁移为 `plugin.lua` 并删除原目录
+- [x] `pet.register_shop_item` 扩展：`emotion`（使用时心情图标，gift 购买即触发）、`on_buy`（购买成功回调，所有 kind）、`on_use`（使用回调，gift 购买时立即）
+- [x] `LuaHost` 记录当前加载文件路径：校验物品 id/kind 与目录名一致（不一致 WARN），探测同目录 `icon.png` 填入 `ShopItemDef.IconPath`
+- [x] `ShopService` 新增 `EmotionShower`；Buy 全 kind 成功后调 `OnBuy`，gift 分支追加 emotion+`OnUse`；`UseItem` 追加 emotion+`OnUse`
+- [x] `/api/shop` 暴露 `emotion`、`has_icon`；onigiri 附 1×1 占位 icon.png
+- **验收**：构建 0 警告；5 件商品从 assets/item 加载且 kind 分组正确、无校验 WARN；buy onigiri 见 `on_buy` 日志且入仓、use onigiri energy+15 且见 `on_use` 日志；buy flower（gift）立即生效 mood+5；buy gamepad 见 `on_buy` 日志
+
 ## M10 稳定性（全局冷却 + 单实例 + 购买台词）
 - [x] 状态机切换全局冷却：`LlmConfig.StateSwitchCooldownSec`（默认 60s，0=关闭），`StateMachine.Evaluate` 切换前判 `_lastSwitchAt`；冷却中记 skip 日志并跳过切换，mood/say 不受影响；手动切换不经过也不刷新冷却
 - [x] 启动单实例检查：`Program.cs` 命名 Mutex `desq-single-instance`（本地会话），重复运行弹「desq 已在运行」后退出，防止双开抢 Debug API 端口与双写 SQLite

@@ -10,6 +10,14 @@ public sealed class ShopItemDef
     public string? Flag { get; init; }
     public string? Status { get; init; }
     public string? Say { get; init; }
+    /// <summary>使用时弹出的心情图标 key（gift 购买即触发）</summary>
+    public string? Emotion { get; init; }
+    /// <summary>物品目录下的 icon.png 绝对路径（无则为 null），供今后商店 UI 使用</summary>
+    public string? IconPath { get; init; }
+    /// <summary>购买成功回调（所有 kind；Lua on_buy）</summary>
+    public Action? OnBuy { get; init; }
+    /// <summary>使用回调（food 投喂时；gift 购买时立即；Lua on_use）</summary>
+    public Action? OnUse { get; init; }
 }
 
 public sealed class PurchaseResult
@@ -51,6 +59,9 @@ public sealed class ShopService
         set => _stateMachine = value;
     }
 
+    /// <summary>心情图标展示回调（PetWindow 装配 ExpressionService.Show）</summary>
+    public Action<string>? EmotionShower { get; set; }
+
     public IReadOnlyList<ShopItemDef> Items => _items;
 
     public ShopItemDef? Find(string id) =>
@@ -84,8 +95,11 @@ public sealed class ShopService
             case "gift":
                 ApplyEffects(def);
                 _bubble.Show(def.Say ?? $"送出了「{def.Title}」");
+                ShowEmotion(def);
+                def.OnUse?.Invoke();
                 break;
         }
+        def.OnBuy?.Invoke();
         return new PurchaseResult { Ok = true, Price = def.Price, MoneyLeft = _stats.Money };
     }
 
@@ -99,7 +113,14 @@ public sealed class ShopService
         _inventory.Take(id);
         ApplyEffects(def);
         _bubble.Show(def.Say ?? $"使用了「{def.Title}」");
+        ShowEmotion(def);
+        def.OnUse?.Invoke();
         return (true, null);
+    }
+
+    private void ShowEmotion(ShopItemDef def)
+    {
+        if (!string.IsNullOrEmpty(def.Emotion)) EmotionShower?.Invoke(def.Emotion);
     }
 
     private void ApplyEffects(ShopItemDef def)

@@ -7,6 +7,12 @@
 - [ ] 对话历史查看
 - [ ] 气泡字体、大小 config.json
 
+## 已完成（M11 物品插件化）
+- [x] `assets/item/<kind>/<id>/plugin.lua`（+ 可选 icon.png）物品插件结构，迁移 scripts/shop 5 件商品并删除原目录
+- [x] `register_shop_item` 扩展 `emotion` / `on_buy` / `on_use`；id/kind 与目录名一致性校验（WARN）；icon.png 探测入 `IconPath`
+- [x] `ShopService` 接 `EmotionShower`；Buy 调 `OnBuy`（gift 追加 `OnUse`+emotion），UseItem 调 `OnUse`+emotion
+- [x] `/api/shop` 暴露 `emotion`/`has_icon`；验证：buy/use/gift 链路 hook 日志齐全，行为等价
+
 ## 已完成（M10.1 数值持久化修复）
 - [x] 确认数值，尤其经验/等级进入数据库是否正常
   - 发现 bug：`Persistence.LoadState` 漏恢复 `level`（保存有、恢复丢），且 `Stats.Level` 为 `private set` 无法赋值；详见 ISSUE.md

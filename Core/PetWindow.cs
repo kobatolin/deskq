@@ -200,6 +200,7 @@ public sealed class PetWindow : Form
 
         _lua = new LuaHost(ctx);
         _lua.LoadDirectory(Path.Combine(AppContext.BaseDirectory, "scripts"));
+        _lua.LoadDirectory(Path.Combine(AppContext.BaseDirectory, "assets", "item"));
         var packRuleFile = Path.Combine(avatarRoot, "avatar_rule.lua");
         if (isPack && File.Exists(packRuleFile))
             _lua.LoadFile(packRuleFile);
@@ -221,6 +222,7 @@ public sealed class PetWindow : Form
         _interactions.LlmRatioProvider = () => _llmConfig.InteractionLlmRatio;
         _interactions.LlmSayHandler = InteractionLlmSayAsync;
         _shop.StateMachineRef = _stateMachine;
+        _shop.EmotionShower = key => _expressions.Show(key);
         _interactions.Completed += (_, id) =>
         {
             _lua.Emit("interaction_complete", id);
