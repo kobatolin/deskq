@@ -6,6 +6,11 @@
 
 - [ ] 气泡字体、大小 config.json
 
+## 已完成（M15 推送记录）
+- [x] hermes `/notify` 成功推送入库新表 `push_log`（text/emotion/tts，65535 上限）
+- [x] `ChatLogWindow` 泛化 LogSource，推送记录窗口（全左气泡 + emotion/TTS 标记）；托盘/avatar「推送记录」入口 + 「清空推送记录」
+- [x] `GET /api/pushlog` + `POST /api/push-window` + `/api/state.push_window`；验证：真发 notify/实时/翻页/清空/对话窗回归 + 截图
+
 ## 已完成（M14 对话记录查看）
 - [x] `Ui/ChatLogWindow` 聊天气泡风窗口（assistant 左/user 右、换行、时间戳），滚动自动分页（50 条/页，滚顶翻页视口不跳）
 - [x] `Persistence`：`ReadDialogue` beforeId 分页 + `DialogueAppended` 事件 + 日志 65535 字符硬上限（气泡截断不影响日志全文）

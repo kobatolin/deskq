@@ -113,6 +113,14 @@
 - [x] v2 增强：新增 `hermes_bind` 支持 LAN/`+` 监听；`/health` 返回 `version`/`protocol_version`/`max_text_length`；新增 `GET /manifest` 供 skill 版本协商与缓存更新；`max_bubble_chars` 配置 + 超长自动截断
 - **验收**：构建 0 警告；/health 含版本与 max_text_length；/manifest 清单完整；token 校验；超长文字截断；文档同步
 
+## M15 推送记录（push_log + 推送记录窗口）
+- [x] `Persistence`：新表 `push_log(id/ts/text/emotion/tts)`（CREATE IF NOT EXISTS 零迁移）；`AppendPushLog`（65535 硬上限 + `PushLogAppended` 事件）、`ReadPushLog(limit, beforeId)`（id 升序）、`ClearPushLog`
+- [x] `HermesListener`：`/notify` 在 token/限速/JSON 全部校验通过后入库（只记成功推送）
+- [x] `ChatLogWindow` 泛化为 `LogSource` 数据源注入（标题/取页/映射/订阅）：对话记录行为不变；推送记录全部左侧气泡、时间戳后附 `· emotion · TTS` 标记、空状态「还没有推送记录」
+- [x] 入口：托盘「对话」区 + avatar「对话」组加「推送记录」；「数据」菜单加「清空推送记录」；`PetWindow.OpenPushLogWindow` 单例
+- [x] 调试端点 `GET /api/pushlog?limit&before_id`、`POST /api/push-window`（open/close/scroll/older，与 chat-window 共用 HandleLogWindow）、`/api/state` 增 `push_window`
+- **验收**：构建 0 警告；真发 /notify（DPAPI 解密 token）入库字段正确；实时刷新 3→4；插 60 条测翻页 50→64 has_older 收尾 false；清空 → 空状态；对话窗回归（含 380 字长回复气泡完整渲染）；截图核对标记格式
+
 ## M14 对话记录查看（ChatLogWindow）
 - [x] `Persistence.ReadDialogue(limit, beforeId)` 分页（返回 id 升序）+ `DialogueAppended` 事件（追加/清空均触发）；`AppendDialogue` 加 65535 字符硬上限（气泡 max_bubble_chars 仅截显示文本，日志全文存储）
 - [x] `Ui/ChatLogWindow` 480×640 竖窗聊天气泡风：assistant 左/user 右、时间戳小字、气泡 ≤70% 宽自动换行（MeasureString 布局缓存、只画可见区）；首载 50 条贴底、滚顶自动翻页（pendingAdjust 保持视口不跳）、新消息贴底跟随、空状态「还没有对话记录」；样式走 theme.css `chatlog.*`

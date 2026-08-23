@@ -4,14 +4,49 @@ using desq.Core;
 namespace desq.Ui;
 
 /// <summary>
-/// 对话记录窗口：竖窗聊天气泡风（assistant 左/user 右），数据来自 dialogue_log 全文日志
-/// （不受气泡 max_bubble_chars 显示上限影响，存库硬上限 Persistence.DialogueMaxChars=65535）。
-/// 滚动自动分页：首载最新 50 条贴底，滚到顶部自动向前翻页；新消息到达且在底部时保持贴底。
+/// 日志查看窗口：竖窗聊天气泡风（user 右/其余左），滚动自动分页 + 实时刷新 + 空状态。
+/// 数据源由 LogSource 注入：对话记录（dialogue_log）与推送记录（push_log）共用本实现。
+/// 数据全文渲染（日志不受气泡 max_bubble_chars 显示上限影响，存库硬上限 Persistence.DialogueMaxChars=65535）。
 /// 样式走 theme.css 的 chatlog.* 选择器。
 /// </summary>
 public sealed class ChatLogWindow : Form
 {
     private const int PageSize = 50;
+
+    /// <summary>日志数据源配置</summary>
+    public sealed record LogSource(
+        string Title,
+        string EmptyHint,
+        Func<int, long?, List<Dictionary<string, object>>> Fetch,
+        Func<Dictionary<string, object>, (long id, string ts, string role, string content, string tag)> Map,
+        Action<Action> Subscribe,
+        Action<Action> Unsubscribe);
+
+    /// <summary>对话记录数据源（user 右气泡 / assistant 左气泡）</summary>
+    public static LogSource DialogueSource(Persistence p) => new(
+        "对话记录",
+        "还没有对话记录",
+        p.ReadDialogue,
+        row => ((long)row["id"], (string)row["ts"], (string)row["role"], (string)row["content"], ""),
+        h => p.DialogueAppended += h,
+        h => p.DialogueAppended -= h);
+
+    /// <summary>推送记录数据源（hermes 推送，全部左气泡，时间戳后附 emotion/TTS 标记）</summary>
+    public static LogSource PushLogSource(Persistence p) => new(
+        "推送记录",
+        "还没有推送记录",
+        p.ReadPushLog,
+        row =>
+        {
+            var tag = string.Join(" · ", new[]
+                {
+                    (string)row["emotion"],
+                    (bool)row["tts"] ? "TTS" : ""
+                }.Where(s => s.Length > 0));
+            return ((long)row["id"], (string)row["ts"], "assistant", (string)row["text"], tag);
+        },
+        h => p.PushLogAppended += h,
+        h => p.PushLogAppended -= h);
 
     private sealed class Msg
     {
@@ -19,11 +54,12 @@ public sealed class ChatLogWindow : Form
         public string Ts = "";
         public string Role = "";
         public string Content = "";
+        public string Tag = "";
         public int BubbleHeight = -1; // 布局缓存（-1 未测量）
         public int BlockHeight = -1;
     }
 
-    private readonly Persistence _persistence;
+    private readonly LogSource _source;
     private readonly Theme _theme;
     private readonly List<Msg> _msgs = new(); // id 升序
     private bool _hasOlder;
@@ -51,9 +87,9 @@ public sealed class ChatLogWindow : Form
     private readonly Color _scrollColor, _scrollThumb;
     private readonly Font _fontTitle, _fontMsg, _fontTs, _fontEmpty;
 
-    public ChatLogWindow(Persistence persistence, ThemeManager themes, string themeName)
+    public ChatLogWindow(LogSource source, ThemeManager themes, string themeName)
     {
-        _persistence = persistence;
+        _source = source;
         _theme = themes.Load(themeName);
         var t = _theme;
 
@@ -110,14 +146,14 @@ public sealed class ChatLogWindow : Form
         Size = new Size(winW, winH);
         DoubleBuffered = true;
         KeyPreview = true;
-        Text = "desq-chatlog"; // 无边框窗不渲染标题，供截图/自动化按标题定位
+        Text = "desq-" + source.Title; // 无边框窗不渲染标题，供截图/自动化按标题定位
 
         var area = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1920, 1080);
         Location = new Point(area.X + (area.Width - Width) / 2, area.Y + (area.Height - Height) / 2);
         ApplyRegion();
 
         ReloadInitial();
-        _persistence.DialogueAppended += OnDialogueAppended;
+        _source.Subscribe(OnLogAppended);
     }
 
     // ===== 公开状态（调试 API 用） =====
@@ -142,7 +178,7 @@ public sealed class ChatLogWindow : Form
     public bool LoadOlder()
     {
         if (!_hasOlder || _msgs.Count == 0) return false;
-        var rows = _persistence.ReadDialogue(PageSize, _msgs[0].Id);
+        var rows = _source.Fetch(PageSize, _msgs[0].Id);
         if (rows.Count == 0)
         {
             _hasOlder = false;
@@ -162,17 +198,15 @@ public sealed class ChatLogWindow : Form
 
     // ===== 数据 =====
 
-    private static Msg ToMsg(Dictionary<string, object> row) => new()
+    private Msg ToMsg(Dictionary<string, object> row)
     {
-        Id = (long)row["id"],
-        Ts = (string)row["ts"],
-        Role = (string)row["role"],
-        Content = (string)row["content"]
-    };
+        var (id, ts, role, content, tag) = _source.Map(row);
+        return new Msg { Id = id, Ts = ts, Role = role, Content = content, Tag = tag };
+    }
 
     private void ReloadInitial()
     {
-        var rows = _persistence.ReadDialogue(PageSize); // 已是 id 升序
+        var rows = _source.Fetch(PageSize, null); // 已是 id 升序
         _msgs.Clear();
         foreach (var row in rows)
             _msgs.Add(ToMsg(row));
@@ -182,12 +216,12 @@ public sealed class ChatLogWindow : Form
         Invalidate();
     }
 
-    private void OnDialogueAppended()
+    private void OnLogAppended()
     {
         if (IsDisposed) return;
         if (InvokeRequired)
         {
-            BeginInvoke(OnDialogueAppended);
+            BeginInvoke(OnLogAppended);
             return;
         }
         // 清空日志（条数变 0）或在底部贴底阅读时 → 重载；否则不动（用户在翻历史）
@@ -290,7 +324,7 @@ public sealed class ChatLogWindow : Form
 
         using (var titleBrush = new SolidBrush(_titleColor))
         using (var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
-            g.DrawString("对话记录", _fontTitle, titleBrush, _titleRect, fmt);
+            g.DrawString(_source.Title, _fontTitle, titleBrush, _titleRect, fmt);
 
         using (var pen = new Pen(_hoverClose ? _closeHover : _closeColor, 3)
             { StartCap = LineCap.Round, EndCap = LineCap.Round })
@@ -306,7 +340,7 @@ public sealed class ChatLogWindow : Form
             _scroll = 0;
             using var emptyBrush = new SolidBrush(_emptyColor);
             using var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-            g.DrawString("还没有对话记录", _fontEmpty, emptyBrush, _listRect, fmt);
+            g.DrawString(_source.EmptyHint, _fontEmpty, emptyBrush, _listRect, fmt);
             return;
         }
 
@@ -342,8 +376,9 @@ public sealed class ChatLogWindow : Form
             if (blockBottom >= _listRect.Y && y <= _listRect.Bottom)
             {
                 var isUser = msg.Role == "user";
+                var tsText = msg.Tag.Length > 0 ? $"{msg.Ts} · {msg.Tag}" : msg.Ts;
                 using (var tsBrush = new SolidBrush(_tsColor))
-                    g.DrawString(msg.Ts, _fontTs, tsBrush,
+                    g.DrawString(tsText, _fontTs, tsBrush,
                         new Rectangle(_listRect.X, y, _listRect.Width, _tsHeight), tsFmt);
 
                 var textW = _bubbleMaxW - _bubblePadX * 2;
@@ -394,7 +429,7 @@ public sealed class ChatLogWindow : Form
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
         base.OnFormClosed(e);
-        _persistence.DialogueAppended -= OnDialogueAppended;
+        _source.Unsubscribe(OnLogAppended);
         _fontTitle.Dispose(); _fontMsg.Dispose(); _fontTs.Dispose(); _fontEmpty.Dispose();
         _theme.Dispose();
     }

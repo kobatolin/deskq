@@ -40,6 +40,12 @@ public sealed class Persistence
             CREATE TABLE IF NOT EXISTS inventory(
                 item TEXT PRIMARY KEY,
                 count INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS push_log(
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ts TEXT NOT NULL,
+                text TEXT NOT NULL,
+                emotion TEXT,
+                tts INTEGER NOT NULL DEFAULT 0);
             """);
         using var check = new SqliteCommand("SELECT COUNT(*) FROM schema_version", conn);
         if ((long)(check.ExecuteScalar() ?? 0L) == 0)
@@ -119,6 +125,9 @@ public sealed class Persistence
     /// <summary>新增对话日志后触发（AppendDialogue 末尾）</summary>
     public event Action? DialogueAppended;
 
+    /// <summary>新增推送记录后触发（AppendPushLog/ClearPushLog 末尾）</summary>
+    public event Action? PushLogAppended;
+
     public void AppendDialogue(string role, string content)
     {
         if (content.Length > DialogueMaxChars)
@@ -163,6 +172,60 @@ public sealed class Persistence
                 ["ts"] = reader.GetString(1),
                 ["role"] = reader.GetString(2),
                 ["content"] = reader.GetString(3)
+            });
+        }
+        rows.Reverse();
+        return rows;
+    }
+
+    /// <summary>记录一条 hermes 推送（text 受 DialogueMaxChars 硬上限约束）</summary>
+    public void AppendPushLog(string text, string? emotion, bool tts)
+    {
+        if (text.Length > DialogueMaxChars)
+            text = text[..DialogueMaxChars];
+        using var conn = Open();
+        using var cmd = new SqliteCommand(
+            "INSERT INTO push_log(ts, text, emotion, tts) VALUES ($ts, $text, $emotion, $tts)", conn);
+        cmd.Parameters.AddWithValue("$ts", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+        cmd.Parameters.AddWithValue("$text", text);
+        cmd.Parameters.AddWithValue("$emotion",
+            string.IsNullOrEmpty(emotion) ? DBNull.Value : emotion);
+        cmd.Parameters.AddWithValue("$tts", tts ? 1 : 0);
+        cmd.ExecuteNonQuery();
+        PushLogAppended?.Invoke();
+    }
+
+    public void ClearPushLog()
+    {
+        using var conn = Open();
+        Exec(conn, "DELETE FROM push_log");
+        PushLogAppended?.Invoke();
+    }
+
+    /// <summary>读推送日志：取最新 limit 条（beforeId 非空时取比它更早的一页），返回按 id 升序</summary>
+    public List<Dictionary<string, object>> ReadPushLog(int limit = 50, long? beforeId = null)
+    {
+        using var conn = Open();
+        using var cmd = new SqliteCommand(
+            """
+            SELECT id, ts, text, emotion, tts FROM push_log
+            WHERE ($before IS NULL OR id < $before)
+            ORDER BY id DESC LIMIT $n
+            """, conn);
+        cmd.Parameters.AddWithValue("$n", Math.Clamp(limit, 1, 500));
+        cmd.Parameters.AddWithValue("$before",
+            beforeId.HasValue ? beforeId.Value : DBNull.Value);
+        using var reader = cmd.ExecuteReader();
+        var rows = new List<Dictionary<string, object>>();
+        while (reader.Read())
+        {
+            rows.Add(new Dictionary<string, object>
+            {
+                ["id"] = reader.GetInt64(0),
+                ["ts"] = reader.GetString(1),
+                ["text"] = reader.GetString(2),
+                ["emotion"] = reader.IsDBNull(3) ? "" : reader.GetString(3),
+                ["tts"] = reader.GetInt32(4) != 0
             });
         }
         rows.Reverse();

@@ -41,6 +41,7 @@ Windows 桌宠（C# WinForms, net10.0-windows）。工作流：改代码 → 构
 - 商店界面：`Ui/ShopWindow` 1280×640 自绘**交互**窗口（要焦点，区别于悬浮窗的 NOACTIVATE）；样式全走 theme.css `shop.*` 选择器（复用 Themes 体系，随 `ui_theme` 换肤），素材 shop_logo/shop_buy.png 在主题目录；Tab 分类 + 滚轮滚动 + 详情面板；单例由 `PetWindow.OpenShopWindow` 管理；调试 `POST /api/shop-window`（open/close/tab/select/scroll）
 - 物品网格窗口基类：`Ui/ItemGridWindow` 是商店窗/仓库窗（`Ui/InventoryWindow`）的共同基类——主题选择器按前缀读取（`.inventory.*` 缺失回落 `.shop.*`，**logo/buy 按钮图为窗口专属素材不回落**，无素材时分别画 TitleText/GDI 自绘 ActionText 按钮）；子类钩子 TabDefs/GetEntriesForTab/ActionVisible/ActionEnabled/DoAction/PanelLines；仓库窗「使用」仅 food 显示、tool 隐藏；两窗订阅 `Inventory.Changed` 自动刷新；选中条目消失（用完）时 SelectedId 自动落空
 - 对话记录窗口：`Ui/ChatLogWindow` 480×640 聊天气泡风（assistant 左/user 右）；数据 `Persistence.ReadDialogue`（**返回 id 升序**，原有 `rows.Reverse()`），分页 beforeId；**日志全文存储**（硬上限 `DialogueMaxChars`=65535），气泡 `max_bubble_chars` 只截显示文本不进日志；订阅 `DialogueAppended` 实时刷新（贴底跟随）；滚顶自动翻页；调试 `POST /api/chat-window`（open/close/scroll/older）
+- 推送记录：hermes `/notify` 校验全过后入库 `push_log(id/ts/text/emotion/tts)`；`ChatLogWindow` 数据源已泛化为 `LogSource`（对话/推送两窗共用，`POST /api/push-window` 同套 action），推送记录全左气泡、时间戳附 emotion/TTS 标记；`GET /api/pushlog` 读表；测试 notify 时 PowerShell 解密 config `hermes_token_enc` 后注意去掉输出尾部 `\r`（否则 HTTP.SYS 直接 400）
 - 回复长度三层约束（勿混淆）：`max_reply_chars`（默认 120）= **TTS 朗读上限** + system prompt 简短提示，**不做存储截断**（ISSUE.md：曾因此在解析层截断导致日志丢全文）；`max_bubble_chars`（默认 200）= 气泡显示截断；日志仅受 `DialogueMaxChars`=65535 硬上限
 
 ## 配置

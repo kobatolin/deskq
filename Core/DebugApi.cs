@@ -168,7 +168,8 @@ public sealed class DebugApi : IDisposable
                 },
                 shop_window = ShopWindowState(),
                 inventory_window = InventoryWindowState(),
-                chat_window = ChatLogWindowState()
+                chat_window = ChatLogWindowState(),
+                push_window = PushLogWindowState()
             });
 
         if (method == "GET" && path == "/api/expressions")
@@ -576,35 +577,25 @@ public sealed class DebugApi : IDisposable
         {
             var doc = RequireBody(body);
             var action = RequireString(doc, "action");
-            return Ui(() =>
-            {
-                switch (action)
-                {
-                    case "open":
-                        _host.OpenChatLogWindow();
-                        break;
-                    case "close":
-                        _host.CloseChatLogWindow();
-                        break;
-                    case "scroll":
-                    {
-                        var win = RequireChatLogWindow();
-                        var delta = doc.TryGetProperty("delta", out var dv) &&
-                            dv.ValueKind == JsonValueKind.Number ? dv.GetInt32() : 0;
-                        win.ScrollBy(delta);
-                        break;
-                    }
-                    case "older":
-                    {
-                        var win = RequireChatLogWindow();
-                        win.LoadOlder();
-                        break;
-                    }
-                    default:
-                        throw new ApiError(400, $"未知 action [{action}]（open/close/scroll/older）");
-                }
-                return ChatLogWindowState();
-            });
+            return Ui(() => HandleLogWindow(action, doc,
+                _host.OpenChatLogWindow, _host.CloseChatLogWindow,
+                () => _host.ChatLogWindowRef, "对话记录"));
+        }
+
+        if (method == "GET" && path == "/api/pushlog")
+        {
+            var limit = int.TryParse(query["limit"], out var n) ? n : 50;
+            long? beforeId = long.TryParse(query["before_id"], out var b) ? b : null;
+            return _host.PersistenceRef.ReadPushLog(limit, beforeId);
+        }
+
+        if (method == "POST" && path == "/api/push-window")
+        {
+            var doc = RequireBody(body);
+            var action = RequireString(doc, "action");
+            return Ui(() => HandleLogWindow(action, doc,
+                _host.OpenPushLogWindow, _host.ClosePushLogWindow,
+                () => _host.PushLogWindowRef, "推送记录"));
         }
 
         if (method == "GET" && path == "/api/menu")
@@ -794,20 +785,48 @@ public sealed class DebugApi : IDisposable
         _host.InventoryWindowRef ?? throw new ApiError(400, "仓库窗口未打开（先 action=open）");
 
     /// <summary>对话记录窗口状态快照（须在 UI 线程调用）</summary>
-    private object ChatLogWindowState()
-    {
-        var win = _host.ChatLogWindowRef;
-        return new
-        {
-            open = win != null,
-            loaded = win?.LoadedCount ?? 0,
-            has_older = win?.HasOlder ?? false,
-            scroll = win?.ScrollOffset ?? 0
-        };
-    }
+    private object ChatLogWindowState() => LogWindowState(_host.ChatLogWindowRef);
 
-    private Ui.ChatLogWindow RequireChatLogWindow() =>
-        _host.ChatLogWindowRef ?? throw new ApiError(400, "对话记录窗口未打开（先 action=open）");
+    /// <summary>推送记录窗口状态快照（须在 UI 线程调用）</summary>
+    private object PushLogWindowState() => LogWindowState(_host.PushLogWindowRef);
+
+    private static object LogWindowState(Ui.ChatLogWindow? win) => new
+    {
+        open = win != null,
+        loaded = win?.LoadedCount ?? 0,
+        has_older = win?.HasOlder ?? false,
+        scroll = win?.ScrollOffset ?? 0
+    };
+
+    /// <summary>日志查看窗口（对话记录/推送记录）共用的 action 处理（须在 UI 线程调用）</summary>
+    private static object HandleLogWindow(string action, JsonElement doc,
+        Action open, Action close, Func<Ui.ChatLogWindow?> get, string name)
+    {
+        Ui.ChatLogWindow Require() =>
+            get() ?? throw new ApiError(400, $"{name}窗口未打开（先 action=open）");
+        switch (action)
+        {
+            case "open":
+                open();
+                break;
+            case "close":
+                close();
+                break;
+            case "scroll":
+            {
+                var delta = doc.TryGetProperty("delta", out var dv) &&
+                    dv.ValueKind == JsonValueKind.Number ? dv.GetInt32() : 0;
+                Require().ScrollBy(delta);
+                break;
+            }
+            case "older":
+                Require().LoadOlder();
+                break;
+            default:
+                throw new ApiError(400, $"未知 action [{action}]（open/close/scroll/older）");
+        }
+        return LogWindowState(get());
+    }
 
     private static JsonElement RequireBody(string? body)
     {

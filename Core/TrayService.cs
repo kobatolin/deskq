@@ -112,22 +112,26 @@ public sealed class TrayService : IDisposable
             new ToolStripMenuItem(entry.Title, null, (_, _) => entry.Action()));
     }
 
-    public void AddChatMenu(Action onChat, Action onSetApiKey, Action onShowChatLog)
+    public void AddChatMenu(Action onChat, Action onSetApiKey, Action onShowChatLog, Action onShowPushLog)
     {
         var menu = _icon.ContextMenuStrip!;
         var index = menu.Items.IndexOf(_separator);
         menu.Items.Insert(index, new ToolStripMenuItem("设置 API Key", null, (_, _) => onSetApiKey()));
+        menu.Items.Insert(index, new ToolStripMenuItem("推送记录", null, (_, _) => onShowPushLog()));
         menu.Items.Insert(index, new ToolStripMenuItem("对话记录", null, (_, _) => onShowChatLog()));
         menu.Items.Insert(index, new ToolStripMenuItem("对话", null, (_, _) => onChat()));
     }
 
-    public void AddDataMenu(Action onExport, Action onImport, Action onResetStats, Action onClearLog)    {
+    public void AddDataMenu(Action onExport, Action onImport, Action onResetStats, Action onClearLog,
+        Action onClearPushLog)
+    {
         var dataMenu = new ToolStripMenuItem("数据");
         dataMenu.DropDownItems.Add("导出数据", null, (_, _) => onExport());
         dataMenu.DropDownItems.Add("导入数据", null, (_, _) => onImport());
         dataMenu.DropDownItems.Add(new ToolStripSeparator());
         dataMenu.DropDownItems.Add("重置数值", null, (_, _) => onResetStats());
         dataMenu.DropDownItems.Add("清空对话日志", null, (_, _) => onClearLog());
+        dataMenu.DropDownItems.Add("清空推送记录", null, (_, _) => onClearPushLog());
 
         var menu = _icon.ContextMenuStrip!;
         menu.Items.Insert(menu.Items.IndexOf(_separator), dataMenu);

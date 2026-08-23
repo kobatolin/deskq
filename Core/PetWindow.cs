@@ -40,6 +40,7 @@ public sealed class PetWindow : Form
     private Ui.ShopWindow? _shopWindow;
     private Ui.InventoryWindow? _inventoryWindow;
     private Ui.ChatLogWindow? _chatLogWindow;
+    private Ui.ChatLogWindow? _pushLogWindow;
 
     internal Stats StatsRef => _stats;
     internal Animator AnimatorRef => _animator;
@@ -63,6 +64,8 @@ public sealed class PetWindow : Form
         _inventoryWindow is { IsDisposed: false } ? _inventoryWindow : null;
     internal Ui.ChatLogWindow? ChatLogWindowRef =>
         _chatLogWindow is { IsDisposed: false } ? _chatLogWindow : null;
+    internal Ui.ChatLogWindow? PushLogWindowRef =>
+        _pushLogWindow is { IsDisposed: false } ? _pushLogWindow : null;
     internal IDictionary<string, bool> FlagsRef => _petCtx.Flags;
 
     internal bool ChatBusy => _chatBusy;
@@ -247,14 +250,15 @@ public sealed class PetWindow : Form
         _stats.Ticked += () => _lua.Emit("tick", 30);
         _inventory.Changed += RebuildInventoryMenu;
 
-        _tray.AddChatMenu(OpenChat, SetApiKey, OpenChatLogWindow);
+        _tray.AddChatMenu(OpenChat, SetApiKey, OpenChatLogWindow, OpenPushLogWindow);
         _tray.AddScriptMenuItem("打开商店", OpenShopWindow, "tray");
-        _tray.AddDataMenu(ExportData, ImportData, ResetStats, ClearDialogueLog);
+        _tray.AddDataMenu(ExportData, ImportData, ResetStats, ClearDialogueLog, ClearPushLog);
         _tray.AddVoiceMenu(_tts.GetVoices(), () => _llmConfig.TtsVoice, v => SetTtsVoice(v));
         RebuildDynamicMenus();
 
         _avatarMenu = new AvatarMenuService(this, _stats, _interactions, _shop, _tray,
-            OpenChat, () => _chatBusy, OpenShopWindow, _inventory, OpenInventoryWindow, OpenChatLogWindow);
+            OpenChat, () => _chatBusy, OpenShopWindow, _inventory, OpenInventoryWindow,
+            OpenChatLogWindow, OpenPushLogWindow);
 
         _themeManager = new ThemeManager(Path.Combine(AppContext.BaseDirectory, "themes"));
         _statusCard = new StatusCardService(this, _stats, _themeManager, _llmConfig.UiTheme);
@@ -554,7 +558,8 @@ public sealed class PetWindow : Form
             open.Activate();
             return;
         }
-        var win = new Ui.ChatLogWindow(_persistence, _themeManager, _llmConfig.UiTheme);
+        var win = new Ui.ChatLogWindow(
+            Ui.ChatLogWindow.DialogueSource(_persistence), _themeManager, _llmConfig.UiTheme);
         win.FormClosed += (_, _) => _chatLogWindow = null;
         _chatLogWindow = win;
         win.Show();
@@ -562,6 +567,24 @@ public sealed class PetWindow : Form
 
     /// <summary>关闭对话记录窗口（未打开则无操作）</summary>
     internal void CloseChatLogWindow() => ChatLogWindowRef?.Close();
+
+    /// <summary>打开推送记录窗口（已打开则激活置顶）；单例，由 _pushLogWindow 追踪</summary>
+    internal void OpenPushLogWindow()
+    {
+        if (PushLogWindowRef is { } open)
+        {
+            open.Activate();
+            return;
+        }
+        var win = new Ui.ChatLogWindow(
+            Ui.ChatLogWindow.PushLogSource(_persistence), _themeManager, _llmConfig.UiTheme);
+        win.FormClosed += (_, _) => _pushLogWindow = null;
+        _pushLogWindow = win;
+        win.Show();
+    }
+
+    /// <summary>关闭推送记录窗口（未打开则无操作）</summary>
+    internal void ClosePushLogWindow() => PushLogWindowRef?.Close();
 
     public void ResetPosition()
     {
@@ -721,6 +744,12 @@ public sealed class PetWindow : Form
     {
         _persistence.ClearDialogueLog();
         _tray.ShowBalloon("对话日志已清空");
+    }
+
+    private void ClearPushLog()
+    {
+        _persistence.ClearPushLog();
+        _tray.ShowBalloon("推送记录已清空");
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)

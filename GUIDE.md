@@ -59,6 +59,7 @@ Windows 平台桌面宠物，支持 TTS 语音、接入 OpenAI 兼容 LLM endpoi
 15. 商店界面主题化自绘：`Ui/ShopWindow`（1280×640）参照 ref/shop_icon_ui 预览图实现，是项目第一个**需要焦点**的交互窗口（悬浮窗均为 NOACTIVATE）；布局/颜色/素材全部走 theme.css `shop.*` 选择器（与状态卡共用 Themes 体系，随 `ui_theme` 换肤）；物品图标复用 `ShopItemDef.IconPath`；分类 Tab + 滚轮滚动 + 右侧详情面板 + 购买按钮（pressed/disabled 态）均为 GDI+ 自绘
 16. 物品网格窗口基类：商店窗与仓库窗（`Ui/InventoryWindow`）共享 `Ui/ItemGridWindow` 基类，主题选择器按前缀读取、缺失回落 `shop.*`（logo/buy 图等带文字的窗口专属素材不回落）；仓库窗徽标为数量 ×N、按钮为「使用」（仅 food 显示，tool 隐藏）、条目用完即从网格消失；两窗订阅 `Inventory.Changed` 自动刷新
 17. 对话记录查看：`Ui/ChatLogWindow` 竖窗聊天气泡风（assistant 左/user 右）；`dialogue_log` 全文存储（硬上限 65535 字符，气泡的 max_bubble_chars 仅截断显示文本），`ReadDialogue` 按 beforeId 分页、固定返回 id 升序；窗口首载 50 条贴底、滚顶自动翻页（保持视口不跳）、订阅 `DialogueAppended` 实时刷新
+18. 推送记录：hermes `/notify` 校验通过后入库 `push_log(id/ts/text/emotion/tts)`（只记成功推送）；日志查看窗口数据源泛化为 `LogSource`（标题/取页/映射/订阅注入），对话记录与推送记录共用 `ChatLogWindow` 实现；推送记录全部左侧气泡、时间戳后附 emotion/TTS 标记
 
 ## 目录结构
 ```
