@@ -17,7 +17,7 @@
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/health` | 探活，返回 version / uptime_sec |
-| GET | `/api/state` | 总览：stats、flags、当前动画 status、当前 expression、tts（enabled/voice/configured_voice/strip_pattern）、窗口位置/尺寸/可见/置顶、hermes（enabled/bind/port/listening/requests）、shop_window（open/tab/selected/selected_inventory/scroll/hint） |
+| GET | `/api/state` | 总览：stats、flags、当前动画 status、当前 expression、tts（enabled/voice/configured_voice/strip_pattern）、窗口位置/尺寸/可见/置顶、hermes（enabled/bind/port/listening/requests）、shop_window（open/tab/selected/selected_inventory/scroll/hint）、inventory_window（open/tab/selected/selected_count/scroll/hint） |
 | POST | `/api/state/eval` | 立即执行一次 Lua `get_status` 求值，返回 `{evaluated, current, mood, say}` |
 | GET | `/api/logs?limit=N` | 内存环形日志（Lua/LLM/API 错误均在此，容量 200） |
 | GET | `/api/config` | 脱敏配置（has_api_key 布尔，不返回 key 本体；含 api_mode / conversation / avatar_pack / window_x / window_y / tts_voice / tts_strip_pattern / user_prompt / ui_theme / hover_card_delay_ms / interaction_llm_ratio / state_sticky / state_jitter / state_say_chance / state_idle_say_chance / state_idle_say_cooldown_sec / autonomy_cooldown_sec / state_switch_cooldown_sec / bubble_duration_scale / bubble_duration_min / bubble_duration_max / expression_duration_sec / debug_api_enabled / debug_api_port / hermes_enabled / hermes_bind / hermes_port / hermes_token_configured / max_bubble_chars） |
@@ -73,6 +73,7 @@ dry 模式走完整后续管线：缓存 + dialogue_log 落库 + 好感/经验 +
 | POST | `/api/inventory/use` | `{"item":"onigiri"}` | 使用仓库食物（消耗 1 并应用 effects） |
 | GET | `/api/shop` | - | 已注册商品列表（id/title/kind/price/effects/emotion/has_icon） |
 | POST | `/api/shop-window` | `{"action":"open"}` | 商店窗口控制：open/close/tab/select/scroll；tab 需 `tab`，select 需 `id`，scroll 需 `delta`；返回窗口状态 |
+| POST | `/api/inventory-window` | `{"action":"open"}` | 仓库窗口控制：open/close/tab/select/scroll（参数同 shop-window）；返回窗口状态（含 selected_count） |
 | POST | `/api/shop/buy` | `{"id":"onigiri"}` | 购买；金钱不足/未知商品 400 |
 | GET | `/api/interactions` | - | 已注册交互（按分类）+ 当前进行中项（elapsed/duration/interruptible/progress_position 进度窗位置） |
 | POST | `/api/interaction` | `{"category":"打工","id":"flyer"}` | 开始交互（读条）；requires 不满足/占用中 400 含原因 |

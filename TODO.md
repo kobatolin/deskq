@@ -7,6 +7,12 @@
 - [ ] 对话历史查看
 - [ ] 气泡字体、大小 config.json
 
+## 已完成（M13 仓库界面）
+- [x] 抽取 `Ui/ItemGridWindow` 基类（选择器前缀回落 shop.*），ShopWindow 重构为子类
+- [x] `Ui/InventoryWindow`：×N 徽标、「使用」按钮仅 food 显示（tool 隐藏）、用完自动消失、空仓库提示
+- [x] avatar 菜单「仓库」组 + 托盘「打开仓库」；`POST /api/inventory-window` + `/api/state.inventory_window`
+- [x] 验证：use 递减/耗尽清空选中/商店窗回归 + 截图核对
+
 ## 已完成（M12 商店界面）
 - [x] `Ui/ShopWindow` 主题化自绘商店窗口（theme.css `shop.*` 选择器），Tab 分类 + 网格滚动 + 详情面板 + 购买按钮
 - [x] 9 件商品全部配 icon.png；新增 lollipop/bubbletea/keyboard/comic 4 件（tool 为收藏道具）

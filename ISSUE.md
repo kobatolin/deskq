@@ -2,6 +2,12 @@
 
 > 格式：`[日期] 标题` → 现象 / 原因 / 解决方案 / 状态
 
+[2026-08-23] 仓库窗错用商店素材（LOGO 显示「商店」、按钮显示「购买」）
+- 现象：M13 仓库窗打开后标题区显示商店雨棚 LOGO，food 面板按钮是写着「购买」的图片
+- 原因：`ItemGridWindow` 主题选择器前缀回落设计（`.inventory.*` 缺失回落 `.shop.*`）对 logo/buy 图也生效；这两张图带窗口专属文字，不能共享
+- 解决方案：logo/buy 图改为只读本窗口前缀选择器、不回落；无素材时分别回落 TitleText（「仓库」文字）与 GDI 自绘按钮（ActionText「使用」）
+- 状态：已修复（截图确认仓库窗显示「仓库」标题 + 橙色自绘「使用」按钮，商店窗图按钮回归正常）
+
 [2026-08-23] 等级（level）不进数据库，重启后掉回 1 级
 - 现象：通过 API 把 exp 升到 level 3 / exp 50，DB `kv.stats` 里已正确保存 `level:3`，但重启后 `/api/stats` 显示 level=1
 - 原因：`Persistence.LoadState` 只恢复 energy/mood/favorability/exp/money，**漏读 `level`**；且 `Stats.Level` 是 `private set`，Persistence 想恢复也无法赋值。另有顺序隐患：若先恢复 exp，`Exp` setter 的升级循环会以默认 level=1 的 `ExpToNext=100` 误触发再升级

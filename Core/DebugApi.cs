@@ -166,7 +166,8 @@ public sealed class DebugApi : IDisposable
                     listening = _host.HermesListenerRef != null,
                     requests = _host.HermesListenerRef?.RequestCount ?? 0
                 },
-                shop_window = ShopWindowState()
+                shop_window = ShopWindowState(),
+                inventory_window = InventoryWindowState()
             });
 
         if (method == "GET" && path == "/api/expressions")
@@ -399,7 +400,51 @@ public sealed class DebugApi : IDisposable
             {
                 var (ok, reason) = _host.ShopRef.UseItem(item);
                 if (!ok) throw new ApiError(400, reason!);
+                _host.InventoryWindowRef?.RefreshView();
                 return new { used = item, inventory = _host.InventoryRef.Items };
+            });
+        }
+
+        if (method == "POST" && path == "/api/inventory-window")
+        {
+            var doc = RequireBody(body);
+            var action = RequireString(doc, "action");
+            return Ui(() =>
+            {
+                switch (action)
+                {
+                    case "open":
+                        _host.OpenInventoryWindow();
+                        break;
+                    case "close":
+                        _host.CloseInventoryWindow();
+                        break;
+                    case "tab":
+                    {
+                        var win = RequireInventoryWindow();
+                        var tab = RequireString(doc, "tab");
+                        if (!win.SelectTab(tab)) throw new ApiError(400, $"未知分类 [{tab}]");
+                        break;
+                    }
+                    case "select":
+                    {
+                        var win = RequireInventoryWindow();
+                        var id = RequireString(doc, "id");
+                        if (!win.SelectItem(id)) throw new ApiError(400, $"仓库中没有 [{id}]");
+                        break;
+                    }
+                    case "scroll":
+                    {
+                        var win = RequireInventoryWindow();
+                        var delta = doc.TryGetProperty("delta", out var dv) &&
+                            dv.ValueKind == JsonValueKind.Number ? dv.GetInt32() : 0;
+                        win.ScrollBy(delta);
+                        break;
+                    }
+                    default:
+                        throw new ApiError(400, $"未知 action [{action}]（open/close/tab/select/scroll）");
+                }
+                return InventoryWindowState();
             });
         }
 
@@ -692,6 +737,24 @@ public sealed class DebugApi : IDisposable
 
     private Ui.ShopWindow RequireShopWindow() =>
         _host.ShopWindowRef ?? throw new ApiError(400, "商店窗口未打开（先 action=open）");
+
+    /// <summary>仓库窗口状态快照（须在 UI 线程调用）</summary>
+    private object InventoryWindowState()
+    {
+        var win = _host.InventoryWindowRef;
+        return new
+        {
+            open = win != null,
+            tab = win?.CurrentTab,
+            selected = win?.SelectedId,
+            selected_count = win?.SelectedCount,
+            scroll = win?.ScrollOffset ?? 0,
+            hint = win?.Hint
+        };
+    }
+
+    private Ui.InventoryWindow RequireInventoryWindow() =>
+        _host.InventoryWindowRef ?? throw new ApiError(400, "仓库窗口未打开（先 action=open）");
 
     private static JsonElement RequireBody(string? body)
     {

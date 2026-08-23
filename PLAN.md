@@ -113,6 +113,14 @@
 - [x] v2 增强：新增 `hermes_bind` 支持 LAN/`+` 监听；`/health` 返回 `version`/`protocol_version`/`max_text_length`；新增 `GET /manifest` 供 skill 版本协商与缓存更新；`max_bubble_chars` 配置 + 超长自动截断
 - **验收**：构建 0 警告；/health 含版本与 max_text_length；/manifest 清单完整；token 校验；超长文字截断；文档同步
 
+## M13 仓库界面（InventoryWindow）
+- [x] 抽取 `Ui/ItemGridWindow` 抽象基类：窗口骨架/Tab/网格/滚动/详情面板/命中体系全部上移；**主题选择器前缀参数化**（`.inventory.*` 缺失回落 `.shop.*`，但 logo/buy 图为窗口专属素材不回落）；ShopWindow 重构为子类（公开 API 与行为不变）
+- [x] `Ui/InventoryWindow`：Tab 食物/道具；数据源 Inventory join ShopItemDef；徽标 `×N`；面板按钮「使用」GDI 自绘（**仅 food 显示，tool 隐藏**）；用后数量-1，减到 0 条目从网格消失、选中自动落空；空仓库提示「仓库空空如也」；标题区画「仓库」文字
+- [x] 两窗订阅 `Inventory.Changed` 自动刷新（商店窗「仓库: ×N」同步收益）
+- [x] 入口：avatar 右键新增「仓库」组（打开仓库 + 各物品 ×N 快捷使用，tool 禁用附原因）；托盘「仓库」菜单顶部插「打开仓库」；`PetWindow.OpenInventoryWindow/CloseInventoryWindow` 单例
+- [x] 调试端点 `POST /api/inventory-window`（open/close/tab/select/scroll），`/api/state` 增 `inventory_window`（open/tab/selected/selected_count/scroll/hint），`/api/inventory/use` 后刷新窗口
+- **验收**：构建 0 警告；select(food)→selected_count 正确、use 后递减、耗尽后 selected 落空；select 不存在物品 400；截图确认 ×N 徽标、「仓库」标题、tool 无按钮、food GDI「使用」按钮；商店窗回归（购买图按钮/价格/仓库数量全正常）
+
 ## M12 商店界面（ShopWindow）
 - [x] `Ui/ShopWindow.cs`：1280×640 自绘交互窗口（参照 ref/shop_icon_ui 预览图），与悬浮窗不同**需要焦点**；布局/颜色/素材全部来自 theme.css `shop.*` 选择器（Themes 体系复用）
 - [x] 分类 Tab（食物/礼物/道具）切换 + 5 列网格 + MouseWheel 滚动（clip + clamp + 滚动条指示）+ 右侧详情面板（大图/名称/价格/effects 摘要/仓库数量/内联提示）+ 购买按钮图（pressed 高亮位移、金钱不足 disabled-alpha）

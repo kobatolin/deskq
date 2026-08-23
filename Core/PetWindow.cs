@@ -38,6 +38,7 @@ public sealed class PetWindow : Form
     private HermesListener? _hermesListener;
     private AvatarMenuService? _avatarMenu;
     private Ui.ShopWindow? _shopWindow;
+    private Ui.InventoryWindow? _inventoryWindow;
 
     internal Stats StatsRef => _stats;
     internal Animator AnimatorRef => _animator;
@@ -57,6 +58,8 @@ public sealed class PetWindow : Form
     internal HermesListener? HermesListenerRef => _hermesListener;
     internal AvatarMenuService? AvatarMenuRef => _avatarMenu;
     internal Ui.ShopWindow? ShopWindowRef => _shopWindow is { IsDisposed: false } ? _shopWindow : null;
+    internal Ui.InventoryWindow? InventoryWindowRef =>
+        _inventoryWindow is { IsDisposed: false } ? _inventoryWindow : null;
     internal IDictionary<string, bool> FlagsRef => _petCtx.Flags;
 
     internal bool ChatBusy => _chatBusy;
@@ -245,7 +248,7 @@ public sealed class PetWindow : Form
         RebuildDynamicMenus();
 
         _avatarMenu = new AvatarMenuService(this, _stats, _interactions, _shop, _tray,
-            OpenChat, () => _chatBusy, OpenShopWindow);
+            OpenChat, () => _chatBusy, OpenShopWindow, _inventory, OpenInventoryWindow);
 
         _themeManager = new ThemeManager(Path.Combine(AppContext.BaseDirectory, "themes"));
         _statusCard = new StatusCardService(this, _stats, _themeManager, _llmConfig.UiTheme);
@@ -482,6 +485,8 @@ public sealed class PetWindow : Form
     private void RebuildInventoryMenu()
     {
         var menu = new ToolStripMenuItem("仓库");
+        menu.DropDownItems.Add("打开仓库", null, (_, _) => OpenInventoryWindow());
+        if (_inventory.Items.Count > 0) menu.DropDownItems.Add(new ToolStripSeparator());
         foreach (var (id, count) in _inventory.Items)
         {
             var def = _shop.Find(id);
@@ -517,6 +522,23 @@ public sealed class PetWindow : Form
 
     /// <summary>关闭商店窗口（未打开则无操作）</summary>
     internal void CloseShopWindow() => ShopWindowRef?.Close();
+
+    /// <summary>打开仓库窗口（已打开则激活置顶）；单例，由 _inventoryWindow 追踪</summary>
+    internal void OpenInventoryWindow()
+    {
+        if (InventoryWindowRef is { } open)
+        {
+            open.Activate();
+            return;
+        }
+        var win = new Ui.InventoryWindow(_shop, _inventory, _stats, _themeManager, _llmConfig.UiTheme);
+        win.FormClosed += (_, _) => _inventoryWindow = null;
+        _inventoryWindow = win;
+        win.Show();
+    }
+
+    /// <summary>关闭仓库窗口（未打开则无操作）</summary>
+    internal void CloseInventoryWindow() => InventoryWindowRef?.Close();
 
     public void ResetPosition()
     {

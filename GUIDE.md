@@ -57,6 +57,7 @@ Windows 平台桌面宠物，支持 TTS 语音、接入 OpenAI 兼容 LLM endpoi
 13. 右键菜单与悬浮窗跟随：avatar 上右键弹出 `AvatarMenuService` 菜单，按「交互类 / 商店 / 对话 / 互动行为」分组，数据实时来自 `InteractionService` / `ShopService` / 托盘脚本菜单注册表；气泡、心情图标、悬停状态卡、交互读条窗都订阅 `PetWindow.Move` 实现拖动跟随；所有辅助悬浮窗都设置 `ShowWithoutActivation` + `WS_EX_NOACTIVATE`，防止在对话框输入时抢焦点
 14. 物品插件化：`assets/item/<kind>/<id>/plugin.lua`（kind ∈ food/gift/tool，与目录分组一致）+ 可选 `icon.png`；`pet.register_shop_item` 扩展 `emotion`（使用时心情图标）与 `on_buy`/`on_use` 回调；id/kind 与目录名不一致记 WARN；新增物品 = 新建目录，零 core 改动
 15. 商店界面主题化自绘：`Ui/ShopWindow`（1280×640）参照 ref/shop_icon_ui 预览图实现，是项目第一个**需要焦点**的交互窗口（悬浮窗均为 NOACTIVATE）；布局/颜色/素材全部走 theme.css `shop.*` 选择器（与状态卡共用 Themes 体系，随 `ui_theme` 换肤）；物品图标复用 `ShopItemDef.IconPath`；分类 Tab + 滚轮滚动 + 右侧详情面板 + 购买按钮（pressed/disabled 态）均为 GDI+ 自绘
+16. 物品网格窗口基类：商店窗与仓库窗（`Ui/InventoryWindow`）共享 `Ui/ItemGridWindow` 基类，主题选择器按前缀读取、缺失回落 `shop.*`（logo/buy 图等带文字的窗口专属素材不回落）；仓库窗徽标为数量 ×N、按钮为「使用」（仅 food 显示，tool 隐藏）、条目用完即从网格消失；两窗订阅 `Inventory.Changed` 自动刷新
 
 ## 目录结构
 ```

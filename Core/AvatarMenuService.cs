@@ -13,10 +13,13 @@ public sealed class AvatarMenuService
     private readonly Action _onChat;
     private readonly Func<bool> _chatBusy;
     private readonly Action _onOpenShop;
+    private readonly Inventory _inventory;
+    private readonly Action _onOpenInventory;
     private readonly ContextMenuStrip _menu;
 
     public AvatarMenuService(PetWindow anchor, Stats stats, InteractionService interactions,
-        ShopService shop, TrayService tray, Action onChat, Func<bool> chatBusy, Action onOpenShop)
+        ShopService shop, TrayService tray, Action onChat, Func<bool> chatBusy,
+        Action onOpenShop, Inventory inventory, Action onOpenInventory)
     {
         _anchor = anchor;
         _stats = stats;
@@ -26,6 +29,8 @@ public sealed class AvatarMenuService
         _onChat = onChat;
         _chatBusy = chatBusy;
         _onOpenShop = onOpenShop;
+        _inventory = inventory;
+        _onOpenInventory = onOpenInventory;
         _menu = new ContextMenuStrip();
     }
 
@@ -59,6 +64,7 @@ public sealed class AvatarMenuService
         var items = new List<AvatarMenuItemModel>();
         items.AddRange(BuildInteractionGroup());
         items.AddRange(BuildShopGroup());
+        items.AddRange(BuildInventoryGroup());
         items.AddRange(BuildChatGroup());
         items.AddRange(BuildScriptGroup());
         return items;
@@ -109,6 +115,23 @@ public sealed class AvatarMenuService
                         reason));
             }
             group.Children.Add(kindNode);
+        }
+        return new List<AvatarMenuItemModel> { group };
+    }
+
+    private List<AvatarMenuItemModel> BuildInventoryGroup()
+    {
+        var group = Group("仓库");
+        group.Children.Add(Item("打开仓库", _onOpenInventory));
+        foreach (var (id, count) in _inventory.Items.OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            var def = _shop.Find(id);
+            var title = def?.Title ?? id;
+            var itemId = id;
+            if (def?.Kind == "food")
+                group.Children.Add(Item($"{title} ×{count}", () => _shop.UseItem(itemId)));
+            else
+                group.Children.Add(Item($"{title} ×{count}", () => { }, "道具无法使用"));
         }
         return new List<AvatarMenuItemModel> { group };
     }
