@@ -26,6 +26,12 @@
 - 解决方案：把全局冷却（`autonomy_cooldown_sec`，默认 60s）在 startup 事件里立即写入 `_autonomy_last_any`，让启动后的一个冷却窗口内不执行任何决策；后续决策仍由 tick 驱动
 - 状态：已修复
 
+[2026-08-23] 输入对话框打字时焦点被表情图标抢走
+- 现象：在 `对话` 输入框中打字时，avatar 的 `ExpressionService.IconForm` 弹出后，当前焦点从 `InputDialog.TextBox` 切走，无法继续输入
+- 原因：`IconForm` 设置了 `TopMost` 与 `WS_EX_LAYERED|WS_EX_TOOLWINDOW`，但**没有重写 `ShowWithoutActivation`**；而 `BubbleForm` 已修复同类问题，`IconForm` 被遗漏
+- 解决方案：给 `IconForm` 加 `ShowWithoutActivation => true`，并在 `CreateParams` 中追加 `WS_EX_NOACTIVATE`；顺手把 `BubbleForm` / `StatusCardForm` / `ProgressForm` 也统一加上，防止任何悬浮窗在对话框输入时抢焦点
+- 状态：已修复
+
 [2026-08-22] 自主决策的 say 气泡抢走当前窗口焦点
 - 现象：自主决策触发后，气泡弹出时用户当前工作的窗口失去焦点
 - 原因：`BubbleService.BubbleForm` 虽然设置了 `TopMost` 和 `WS_EX_TOOLWINDOW`，但**没有重写 `ShowWithoutActivation`**，导致 `Show()` 会激活窗体并抢焦点

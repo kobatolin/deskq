@@ -1,4 +1,5 @@
 using System.Drawing.Imaging;
+using desq.Core;
 
 namespace desq.Ui;
 
@@ -18,6 +19,7 @@ public sealed class StatusCardService : IDisposable
         _themes = themes;
         _renderer = new StickyNoteRenderer();
         _theme = themes.Load(themeName);
+        anchor.Move += (_, _) => Reposition();
     }
 
     public string ThemeName => _theme.Name;
@@ -52,16 +54,11 @@ public sealed class StatusCardService : IDisposable
         if (_form != null)
         {
             _form.UpdateData(CurrentData());
+            Reposition();
             return;
         }
         _form = new StatusCardForm(this);
-        var anchorRect = _anchor.Bounds;
-        var screen = Screen.FromControl(_anchor).WorkingArea;
-        var x = Math.Clamp(anchorRect.X + anchorRect.Width / 2 - _form.Width / 2,
-            screen.Left, screen.Right - _form.Width);
-        var y = anchorRect.Y - _form.Height - 8;
-        if (y < screen.Top) y = anchorRect.Bottom + 8;
-        _form.Location = new Point(x, y);
+        Reposition();
         _stats.Changed += OnStatsChanged;
         _form.FormClosed += (_, _) =>
         {
@@ -69,6 +66,18 @@ public sealed class StatusCardService : IDisposable
             _form = null;
         };
         _form.Show(_anchor);
+    }
+
+    private void Reposition()
+    {
+        if (_form == null) return;
+        var anchorRect = _anchor.Bounds;
+        var screen = Screen.FromControl(_anchor).WorkingArea;
+        var x = Math.Clamp(anchorRect.X + anchorRect.Width / 2 - _form.Width / 2,
+            screen.Left, screen.Right - _form.Width);
+        var y = anchorRect.Y - _form.Height - 8;
+        if (y < screen.Top) y = anchorRect.Bottom + 8;
+        _form.Location = new Point(x, y);
     }
 
     public void Hide()
@@ -131,15 +140,15 @@ public sealed class StatusCardService : IDisposable
 
         protected override bool ShowWithoutActivation => true;
 
-        protected override CreateParams CreateParams
-        {
-            get
+            protected override CreateParams CreateParams
             {
-                var cp = base.CreateParams;
-                cp.ExStyle |= 0x80; // WS_EX_TOOLWINDOW
-                return cp;
+                get
+                {
+                    var cp = base.CreateParams;
+                    cp.ExStyle |= 0x80 | NativeMethods.WS_EX_NOACTIVATE; // WS_EX_TOOLWINDOW
+                    return cp;
+                }
             }
-        }
 
         protected override void OnPaint(PaintEventArgs e)
         {

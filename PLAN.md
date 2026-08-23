@@ -112,3 +112,10 @@
 - [x] Hermes 侧：提供 `integrations/hermes/deskq-notify/SKILL.md`
 - [x] v2 增强：新增 `hermes_bind` 支持 LAN/`+` 监听；`/health` 返回 `version`/`protocol_version`/`max_text_length`；新增 `GET /manifest` 供 skill 版本协商与缓存更新；`max_bubble_chars` 配置 + 超长自动截断
 - **验收**：构建 0 警告；/health 含版本与 max_text_length；/manifest 清单完整；token 校验；超长文字截断；文档同步
+
+## M9 体验修复（右键菜单 + 拖动跟随 + 焦点）
+- [x] 拖动 avatar 时所有悬浮窗跟随：气泡、心情图标、悬停状态卡、交互读条进度窗统一订阅 `PetWindow.Move`，位置实时重算并 clamp 到当前屏幕工作区
+- [x] 修复输入焦点被抢：统一给 `BubbleForm` / `IconForm` / `StatusCardForm` / `ProgressForm` 加 `ShowWithoutActivation` 与 `WS_EX_NOACTIVATE`，根杀表情/气泡/进度在对话框输入时抢前台焦点
+- [x] avatar 右键菜单：新增 `Core/AvatarMenuService`，按「交互类 / 商店 / 对话 / 互动行为」分组；不可用项禁用并附原因；`pet.register_menu` 扩展支持 `menu="tray"|"avatar"|"both"`；`复制 Hermes Token` 标为仅托盘
+- [x] DebugApi：新增 `GET /api/overlays`（悬浮窗 bounds）与 `GET /api/avatar-menu`、`POST /api/avatar-menu/click`
+- **验收**：构建 0 警告；拖动时 `/api/overlays` 各 bounds 跟随；对话框打开时触发表情/气泡前台不变；`/api/avatar-menu` 可见四类分组与禁用原因；点击 API 可触发交互/商店/互动行为

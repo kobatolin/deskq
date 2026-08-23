@@ -486,6 +486,49 @@ public sealed class DebugApi : IDisposable
             return Ui(() => new { clicked = _host.TrayRef.ClickMenuItem(title) });
         }
 
+        if (method == "GET" && path == "/api/avatar-menu")
+        {
+            var menu = _host.AvatarMenuRef;
+            if (menu == null) return Ui(() => Array.Empty<object>());
+            return Ui(() => menu.List());
+        }
+
+        if (method == "POST" && path == "/api/avatar-menu/click")
+        {
+            var doc = RequireBody(body);
+            var pathList = doc.TryGetProperty("path", out var p) && p.ValueKind == JsonValueKind.Array
+                ? p.EnumerateArray().Select(e => e.GetString()!).Where(s => s != null).ToList()
+                : new List<string>();
+            if (pathList.Count == 0 && doc.TryGetProperty("title", out var t) && t.ValueKind == JsonValueKind.String)
+                pathList.Add(t.GetString()!);
+
+            return Ui(() =>
+            {
+                var menu = _host.AvatarMenuRef;
+                if (menu == null) throw new ApiError(400, "avatar 菜单未初始化");
+                var ok = menu.Click(pathList, out var reason);
+                if (!ok) throw new ApiError(400, reason ?? "点击失败");
+                return new { clicked = true };
+            });
+        }
+
+        if (method == "GET" && path == "/api/overlays")
+        {
+            return Ui(() =>
+            {
+                static object? Bounds(Rectangle? r) => r == null
+                    ? null
+                    : new { x = r.Value.X, y = r.Value.Y, width = r.Value.Width, height = r.Value.Height };
+                return new
+                {
+                    bubble = Bounds(_host.BubbleRef.CurrentBounds),
+                    expression = Bounds(_host.ExpressionsRef.CurrentBounds),
+                    status_card = Bounds(_host.StatusCardRef.CardBounds),
+                    progress = Bounds(_host.InteractionsRef.ProgressBounds)
+                };
+            });
+        }
+
         if (method == "POST" && path == "/api/lua/event")
         {
             var doc = RequireBody(body);

@@ -36,6 +36,7 @@ public sealed class PetWindow : Form
     private bool _firstFrameSeen;
     private DebugApi? _debugApi;
     private HermesListener? _hermesListener;
+    private AvatarMenuService? _avatarMenu;
 
     internal Stats StatsRef => _stats;
     internal Animator AnimatorRef => _animator;
@@ -45,6 +46,7 @@ public sealed class PetWindow : Form
     internal Persistence PersistenceRef => _persistence;
     internal ChatCache ChatCacheRef => _chatCache;
     internal ITtsEngine TtsRef => _tts;
+    internal BubbleService BubbleRef => _bubble;
     internal StatusCardService StatusCardRef => _statusCard;
     internal Inventory InventoryRef => _inventory;
     internal ShopService ShopRef => _shop;
@@ -52,7 +54,10 @@ public sealed class PetWindow : Form
     internal LlmConfig LlmConfigRef => _llmConfig;
     internal ExpressionService ExpressionsRef => _expressions;
     internal HermesListener? HermesListenerRef => _hermesListener;
+    internal AvatarMenuService? AvatarMenuRef => _avatarMenu;
     internal IDictionary<string, bool> FlagsRef => _petCtx.Flags;
+
+    internal bool ChatBusy => _chatBusy;
 
     internal void SayViaBubble(string text, int? duration = null) => _bubble.Show(text, duration);
     internal void SpeakViaTts(string text) => SpeakFiltered(text);
@@ -234,6 +239,8 @@ public sealed class PetWindow : Form
         _tray.AddVoiceMenu(_tts.GetVoices(), () => _llmConfig.TtsVoice, v => SetTtsVoice(v));
         RebuildDynamicMenus();
 
+        _avatarMenu = new AvatarMenuService(this, _stats, _interactions, _shop, _tray, OpenChat, () => _chatBusy);
+
         _themeManager = new ThemeManager(Path.Combine(AppContext.BaseDirectory, "themes"));
         _statusCard = new StatusCardService(this, _stats, _themeManager, _llmConfig.UiTheme);
         _hoverTimer = new System.Windows.Forms.Timer { Interval = _llmConfig.HoverCardDelayMs };
@@ -248,6 +255,7 @@ public sealed class PetWindow : Form
         };
         MouseLeave += (_, _) =>
         {
+            if (_dragging) return;
             _hoverTimer.Stop();
             _statusCard.Hide();
         };
@@ -262,6 +270,8 @@ public sealed class PetWindow : Form
         {
             _dragging = false;
             _stats.Start();
+            if (!ClientRectangle.Contains(PointToClient(Cursor.Position)))
+                _statusCard.Hide();
         };
     }
 
@@ -363,9 +373,15 @@ public sealed class PetWindow : Form
 
     private void OnMouseDown(object? sender, MouseEventArgs e)
     {
+        if (e.Button == MouseButtons.Right)
+        {
+            _hoverTimer.Stop();
+            _statusCard.Hide();
+            _avatarMenu?.Show(this, e.Location);
+            return;
+        }
         if (e.Button != MouseButtons.Left) return;
         _hoverTimer.Stop();
-        _statusCard.Hide();
         _dragging = true;
         _dragOffset = e.Location;
         _stats.Stop();
@@ -663,6 +679,7 @@ internal static class NativeMethods
 {
     public const int WS_EX_LAYERED = 0x80000;
     public const int WS_EX_TOOLWINDOW = 0x80;
+    public const int WS_EX_NOACTIVATE = 0x08000000;
     private const int ULW_ALPHA = 0x2;
     private const byte AC_SRC_ALPHA = 0x1;
 

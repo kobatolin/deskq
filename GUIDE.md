@@ -54,6 +54,7 @@ Windows 平台桌面宠物，支持 TTS 语音、接入 OpenAI 兼容 LLM endpoi
 10. Lua 运行环境：本工程 MoonSharp 实例中 `ipairs`/`pairs` 在函数内会报 "attempt to call a nil value"（numeric for 正常），脚本内统一用 numeric for（见 ISSUE.md）
 11. 自主决策：`autonomy.lua` 提供引擎，监听 `tick` 事件；具体规则/选项由各个 `interaction/<name>/plugin.lua` / `action/<name>/plugin.lua` 通过 `Autonomy.register_rule` / `Autonomy.register_option`（flag=`comfort`/`bored`/`work`）注册；优先级按 `priority` 排序；交互完成后清空 StateMachine 抑制，让状态机立即切回 `action/*`，避免停在交互图片上
 12. Hermes 消息推送：deskq 作为被动接收端，`Core/HermesListener` 默认监听 `127.0.0.1:12640`，config `hermes_bind` 可改为 `+` 或具体 IP 以暴露到局域网（Windows 需 URL ACL）；`/health` 返回版本与 `max_text_length`，`/manifest` 返回表情/动作/交互清单，供 skill 版本协商与本地缓存更新；`/notify` 校验 token、限速、body 大小限制；UI 线程统一用 `Form.Invoke` 串行处理，避免与状态机/动画/气泡并发冲突
+13. 右键菜单与悬浮窗跟随：avatar 上右键弹出 `AvatarMenuService` 菜单，按「交互类 / 商店 / 对话 / 互动行为」分组，数据实时来自 `InteractionService` / `ShopService` / 托盘脚本菜单注册表；气泡、心情图标、悬停状态卡、交互读条窗都订阅 `PetWindow.Move` 实现拖动跟随；所有辅助悬浮窗都设置 `ShowWithoutActivation` + `WS_EX_NOACTIVATE`，防止在对话框输入时抢焦点
 
 ## 目录结构
 ```

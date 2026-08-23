@@ -43,6 +43,7 @@
 | GET | `/api/tts/voices` | - | 当前引擎音色列表 + 当前音色 + 配置音色（edge 引擎返回 zh/en 子集 FriendlyName） |
 | POST | `/api/tts/voice` | `{"voice":"Microsoft Zira Desktop"}` | 切换音色并写入 config.json `tts_voice`；`null`/省略恢复系统默认；未知名称 400 |
 | POST | `/api/window` | `{"x":100,"y":100,"visible":true,"topmost":true}` | 窗口控制（字段均可选） |
+| GET | `/api/overlays` | - | 悬浮窗位置：bubble / expression / status_card / progress，未显示为 `null` |
 | GET | `/api/hover-card` | - | 状态卡：visible/bounds/theme/渲染数据 |
 | POST | `/api/hover-card` | `{"visible":true}` | 强制显隐悬停状态卡 |
 | GET | `/api/hover-card/snapshot` | - | 状态卡离屏渲染 PNG（`image/png`，可存图人工核对样式） |
@@ -82,6 +83,8 @@ dry 模式走完整后续管线：缓存 + dialogue_log 落库 + 好感/经验 +
 |---|---|---|---|
 | GET | `/api/menu` | - | 托盘全部菜单项标题（含 Lua 注册项） |
 | POST | `/api/menu` | `{"title":"喂食"}` | 触发指定菜单项点击 |
+| GET | `/api/avatar-menu` | - | avatar 右键菜单模型：按「交互类 / 商店 / 对话 / 互动行为」分组，每项含 `text/enabled/reason/children`；不可用项禁用并在 `reason` 中说明 |
+| POST | `/api/avatar-menu/click` | `{"path":["互动行为","摸摸头"]}` 或 `{"title":"摸摸头"}` | 触发 avatar 菜单项；优先匹配 `path`，否则按 `title` 命中第一个；禁用项/未找到 400 |
 | POST | `/api/lua/event` | `{"name":"startup","args":[...]}` | 触发 Lua 事件（args 支持 string/number/bool） |
 
 ## 常用调试序列（curl）

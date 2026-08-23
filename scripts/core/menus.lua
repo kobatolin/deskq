@@ -61,7 +61,7 @@ pet.register_menu("打招呼", function()
     pet.show_expression("joy")
 end)
 
-pet.register_menu("复制 Hermes Token", function()
+pet.register_menu({ title = "复制 Hermes Token", menu = "tray" }, function()
     local info = pet.hermes_info()
     if not info.enabled then
         pet.say("Hermes 推送未启用")

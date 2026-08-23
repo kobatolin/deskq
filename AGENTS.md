@@ -30,7 +30,10 @@ Windows 桌宠（C# WinForms, net10.0-windows）。工作流：改代码 → 构
 - 状态机规则由 `assets/avatar/<pack>/action/<name>/plugin.lua` 通过 `register_action_candidate` 注册，`scripts/core/state.lua` 提供 `get_status(stats, flags)` 框架（MoonSharp 沙箱）；回落链 `variant → Nomal → Default/Nomal` 在 Animator 内
 - 历史 bug 勿回退：`UpdateLayeredWindow` 的 `pptDst` 必须传 NULL（否则窗口跳回左上角）；Microsoft.Data.Sqlite 连接串必须 `Pooling=False`，导出用 `VACUUM INTO`（否则文件锁 IOException）
 - UI 线程：DebugApi / HermesListener 收到的请求一律 `Form.Invoke` 封送后再碰 stats/animator/tray
+- 悬浮窗焦点：`BubbleForm` / `IconForm` / `StatusCardForm` / `ProgressForm` 统一设置 `ShowWithoutActivation` + `WS_EX_NOACTIVATE`，避免在输入对话框/其他应用前抢焦点
+- 悬浮窗跟随：`BubbleService` / `ExpressionService` / `StatusCardService` / `InteractionService` 均订阅 `PetWindow.Move` 事件，拖动 avatar 时实时重算位置并 clamp 到当前屏幕工作区
 - HermesListener 接收端：config `hermes_bind` 默认 `127.0.0.1`，可改为 `+` 或具体 IP 暴露到局域网；Windows 非 loopback 绑定需 `netsh http add urlacl`。`POST /notify` 经 token 校验、限速、body 大小限制后 `Form.Invoke` 串行执行气泡/表情/TTS/Lua 事件；`GET /manifest` 返回版本与表情/动作/交互清单，受 token 保护
+- avatar 右键菜单：`Core/AvatarMenuService` 在 `PetWindow.MouseDown` 右键分支弹出；菜单模型按「交互类 / 商店 / 对话 / 互动行为」分组，由 `InteractionService` / `ShopService` / `TrayService.ScriptMenuEntries` 实时构建；不可用项禁用并附原因
 
 ## 配置
 

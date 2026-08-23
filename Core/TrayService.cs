@@ -9,6 +9,10 @@ public sealed class TrayService : IDisposable
     private readonly ToolStripMenuItem _visibilityItem;
     private readonly ToolStripSeparator _separator;
     private readonly Dictionary<string, ToolStripMenuItem> _dynamicMenus = new();
+    private readonly List<ScriptMenuEntry> _scriptMenus = new();
+
+    public record ScriptMenuEntry(string Title, Action Action, string Menu = "both");
+    public IReadOnlyList<ScriptMenuEntry> ScriptMenuEntries => _scriptMenus;
 
     public TrayService(PetWindow window, Animator animator, string avatarRoot)
     {
@@ -83,16 +87,29 @@ public sealed class TrayService : IDisposable
     public void ShowBalloon(string text, int timeoutMs = 3000) =>
         _icon.ShowBalloonTip(timeoutMs, "desq", text, ToolTipIcon.None);
 
-    public void AddScriptMenuItem(string title, Action action)
+    public void AddScriptMenuItem(string title, Action action, string menu = "both")
     {
-        var menu = _icon.ContextMenuStrip!;
-        if (menu.InvokeRequired)
+        var entry = new ScriptMenuEntry(title, action, menu);
+        _scriptMenus.Add(entry);
+
+        var strip = _icon.ContextMenuStrip!;
+        if (strip.InvokeRequired)
         {
-            menu.Invoke(() => AddScriptMenuItem(title, action));
+            strip.Invoke(() => AddTrayItem(entry));
             return;
         }
-        menu.Items.Insert(menu.Items.IndexOf(_separator),
-            new ToolStripMenuItem(title, null, (_, _) => action()));
+        AddTrayItem(entry);
+    }
+
+    private void AddTrayItem(ScriptMenuEntry entry)
+    {
+        if (!entry.Menu.Equals("tray", StringComparison.OrdinalIgnoreCase) &&
+            !entry.Menu.Equals("both", StringComparison.OrdinalIgnoreCase))
+            return;
+
+        var strip = _icon.ContextMenuStrip!;
+        strip.Items.Insert(strip.Items.IndexOf(_separator),
+            new ToolStripMenuItem(entry.Title, null, (_, _) => entry.Action()));
     }
 
     public void AddChatMenu(Action onChat, Action onSetApiKey)

@@ -4,6 +4,26 @@
 
 ## 进行中
 
+- [ ] 确认数值，尤其经验/等级进入数据库是否正常
+- [ ] 对话历史查看
+- [ ] 气泡字体、大小 config.json
+- [ ] 商店购买`食物`时，不要触发对话
+
+## 已完成（M9 体验修复）
+- [x] 拖动 avatar 时所有元素跟随
+  - `BubbleService` / `StatusCardService` / `InteractionService` 订阅 `_anchor.Move`
+  - 拖动中悬停状态卡保持显示并跟随；状态卡 `Show()` 重打开分支也重新定位
+  - 调试端点 `GET /api/overlays` 暴露气泡/表情/状态卡/进度条 bounds
+- [x] 修复对话框焦点被抢
+  - 根因：`ExpressionService.IconForm` 未设置 `ShowWithoutActivation`
+  - 给 `IconForm` / `BubbleForm` / `StatusCardForm` / `ProgressForm` 统一加 `ShowWithoutActivation` + `WS_EX_NOACTIVATE`
+- [x] avatar 右键菜单
+  - 新增 `Core/AvatarMenuService.cs`，分组：交互类 / 商店 / 对话 / 互动行为
+  - 复用 `TrayService` 的脚本菜单注册表，`复制 Hermes Token` 标为仅托盘
+  - 不可用交互/商店项禁用并附原因（进行中、等级不足、金币不足等）
+  - 调试端点 `GET /api/avatar-menu` / `POST /api/avatar-menu/click`
+  - 构建 0 警告 0 错误
+
 ## 已完成（本阶段追加）
 - [x] Hermes 消息网关推送接收 v2（2026-08-22 完成）
   - `LlmConfig` 新增 `hermes_bind`（默认 `127.0.0.1`，可 `+` 或具体 IP）与 `max_bubble_chars`（默认 200）

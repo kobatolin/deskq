@@ -35,6 +35,8 @@ public sealed class ExpressionService : IDisposable
 
     public string? Current { get; private set; }
 
+    public Rectangle? CurrentBounds => _currentForm?.Bounds;
+
     private IconForm? _currentForm;
 
     public ExpressionService(Form anchor, string packRoot)
@@ -194,10 +196,12 @@ public sealed class ExpressionService : IDisposable
             get
             {
                 var cp = base.CreateParams;
-                cp.ExStyle |= NativeMethods.WS_EX_LAYERED | NativeMethods.WS_EX_TOOLWINDOW;
+                cp.ExStyle |= NativeMethods.WS_EX_LAYERED | NativeMethods.WS_EX_TOOLWINDOW | NativeMethods.WS_EX_NOACTIVATE;
                 return cp;
             }
         }
+
+        protected override bool ShowWithoutActivation => true;
 
         protected override void OnShown(EventArgs e)
         {

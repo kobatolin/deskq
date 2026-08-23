@@ -105,10 +105,21 @@ public sealed class LuaHost
         });
         t["get_num"] = (Func<string, double>)(name =>
             _ctx.Nums.TryGetValue(name, out var v) ? v : 0.0);
-        t["register_menu"] = (Action<string, DynValue>)((title, fn) =>
+        t["register_menu"] = (Action<DynValue, DynValue>)((spec, fn) =>
         {
             if (fn.Type != DataType.Function) return;
-            _ctx.Tray.AddScriptMenuItem(title, () => Call(fn));
+            string? title = null;
+            var menu = "both";
+            if (spec.Type == DataType.String)
+                title = spec.String;
+            else if (spec.Type == DataType.Table)
+            {
+                title = GetStr(spec.Table, "title");
+                var m = GetStr(spec.Table, "menu");
+                if (m != null) menu = m;
+            }
+            if (title == null) return;
+            _ctx.Tray.AddScriptMenuItem(title, () => Call(fn), menu);
         });
         t["on"] = (Action<string, DynValue>)((eventName, fn) =>
         {

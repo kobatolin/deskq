@@ -114,6 +114,7 @@ public sealed class InteractionService : IDisposable
         _themeProvider = themeProvider;
         _timer = new System.Windows.Forms.Timer { Interval = 200 };
         _timer.Tick += (_, _) => Tick();
+        _anchor.Move += (_, _) => PositionProgress();
     }
 
     public StateMachine? StateMachineRef
@@ -135,6 +136,7 @@ public sealed class InteractionService : IDisposable
 
     public IReadOnlyDictionary<string, List<InteractionDef>> All => _byCategory;
     public bool IsBusy => _active != null;
+    public Rectangle? ProgressBounds => _progressForm?.Bounds;
 
     public object? ActiveInfo => _active == null
         ? null
@@ -327,6 +329,19 @@ public sealed class InteractionService : IDisposable
         return null;
     }
 
+    public string? GetBlockReason(InteractionDef def)
+    {
+        if (_active != null)
+            return $"正在{_active.Title}中…";
+        return CheckRequires(def);
+    }
+
+    public InteractionDef? Find(string category, string id)
+    {
+        if (!_byCategory.TryGetValue(category, out var list)) return null;
+        return list.FirstOrDefault(d => d.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+    }
+
     public Func<string, bool>? FlagChecker { get; set; }
 
     private void FinishActive()
@@ -390,15 +405,15 @@ public sealed class InteractionService : IDisposable
 
         protected override bool ShowWithoutActivation => true;
 
-        protected override CreateParams CreateParams
-        {
-            get
+            protected override CreateParams CreateParams
             {
-                var cp = base.CreateParams;
-                cp.ExStyle |= 0x80; // WS_EX_TOOLWINDOW
-                return cp;
+                get
+                {
+                    var cp = base.CreateParams;
+                    cp.ExStyle |= 0x80 | NativeMethods.WS_EX_NOACTIVATE; // WS_EX_TOOLWINDOW
+                    return cp;
+                }
             }
-        }
 
         protected override void OnPaint(PaintEventArgs e)
         {

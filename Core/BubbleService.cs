@@ -15,7 +15,10 @@ public sealed class BubbleService
     public BubbleService(Form anchor)
     {
         _anchor = anchor;
+        _anchor.Move += (_, _) => Reposition();
     }
+
+    public Rectangle? CurrentBounds => _current?.Bounds;
 
     public void Show(string text, int? durationSec = null)
     {
@@ -36,6 +39,14 @@ public sealed class BubbleService
             : (int)Math.Clamp(displayText.Length / 5.0 * DurationScale,
                 DurationMinSec, DurationMaxSec);
         _current = new BubbleForm(displayText, seconds);
+        Reposition();
+        _current.FormClosed += (_, _) => _current = null;
+        _current.Show(_anchor);
+    }
+
+    private void Reposition()
+    {
+        if (_current == null) return;
         var anchorRect = _anchor.Bounds;
         var screen = Screen.FromControl(_anchor).WorkingArea;
         var x = Math.Clamp(anchorRect.X + anchorRect.Width / 2 - _current.Width / 2,
@@ -43,8 +54,6 @@ public sealed class BubbleService
         var y = anchorRect.Y - _current.Height - 8;
         if (y < screen.Top) y = anchorRect.Bottom + 8;
         _current.Location = new Point(x, y);
-        _current.FormClosed += (_, _) => _current = null;
-        _current.Show(_anchor);
     }
 
     private sealed class BubbleForm : Form
@@ -86,7 +95,7 @@ public sealed class BubbleService
             get
             {
                 var cp = base.CreateParams;
-                cp.ExStyle |= 0x80; // WS_EX_TOOLWINDOW
+                cp.ExStyle |= 0x80 | NativeMethods.WS_EX_NOACTIVATE; // WS_EX_TOOLWINDOW
                 return cp;
             }
         }
