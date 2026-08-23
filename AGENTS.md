@@ -38,6 +38,7 @@ Windows 桌宠（C# WinForms, net10.0-windows）。工作流：改代码 → 构
 - 单实例：`Program.cs` 命名 Mutex `desq-single-instance`，双开会抢 Debug API 端口且双写 SQLite，第二个实例弹提示后退出
 - 商店购买：`ShopService.Buy` 的 food/tool 不弹 `def.Say`（进食/使用台词留给 `UseItem`），购买统一提示「买到了…已放入仓库」
 - 物品插件化：`assets/item/<kind>/<id>/plugin.lua`（kind ∈ food/gift/tool，须与目录分组一致）+ 可选 `icon.png`；`register_shop_item` 支持 `emotion`（使用时心情图标）与 `on_buy`/`on_use` 回调；LuaHost 校验 id/kind 与目录名一致（WARN）并探测 icon.png 入 `ShopItemDef.IconPath`；新增物品 = 新建目录，零 core 改动
+- 商店界面：`Ui/ShopWindow` 1280×640 自绘**交互**窗口（要焦点，区别于悬浮窗的 NOACTIVATE）；样式全走 theme.css `shop.*` 选择器（复用 Themes 体系，随 `ui_theme` 换肤），素材 shop_logo/shop_buy.png 在主题目录；Tab 分类 + 滚轮滚动 + 详情面板；单例由 `PetWindow.OpenShopWindow` 管理；调试 `POST /api/shop-window`（open/close/tab/select/scroll）
 
 ## 配置
 

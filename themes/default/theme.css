@@ -36,3 +36,126 @@ card {
 .bar.favorability { bar-color: #EE6C8A; }
 .bar.exp { bar-color: #5B8DEF; }
 .bar.money { bar-color: #C9A227; }
+
+/* ===== 商店窗口 ShopWindow ===== */
+shop {
+  width: 1280;
+  height: 640;
+  background-color: #FBF3E4;
+  border-color: #8B6B3D;
+  border-width: 4;
+  corner-radius: 24;
+  color: #5A4A32;
+  font-family: Microsoft YaHei UI;
+}
+
+.shop.logo {
+  image: shop_logo.png;
+  x: 36;
+  y: 24;
+  width: 300;
+  height: 100;
+}
+
+.shop.money {
+  x: 1000;
+  y: 36;
+  width: 240;
+  height: 56;
+  font-size: 18;
+  background-color: #FFF8EC;
+  border-color: #C9A227;
+  corner-radius: 16;
+  color: #7A5C2E;
+}
+
+.shop.close {
+  x: 1232;
+  y: 20;
+  size: 32;
+  color: #B08968;
+  hover-color: #E76F51;
+}
+
+.shop.tab {
+  x: 60;
+  y: 150;
+  width: 150;
+  height: 52;
+  spacing: 16;
+  font-size: 16;
+  background-color: #F3E5C8;
+  color: #7A5C2E;
+  active-background: #F4A259;
+  active-color: #FFFFFF;
+  corner-radius: 14;
+}
+
+.shop.grid {
+  x: 60;
+  y: 222;
+  width: 890;
+  height: 380;
+  columns: 5;
+  cell-width: 160;
+  cell-height: 170;
+  spacing: 20;
+}
+
+.shop.cell {
+  background-color: #FFF8EC;
+  border-color: #E0CFA8;
+  corner-radius: 14;
+  hover-background: #FDEFD8;
+  selected-border: #F4A259;
+  icon-size: 96;
+  shadow-color: #333C2A14;
+  shadow-height: 10;
+}
+
+.shop.price {
+  width: 110;
+  height: 34;
+  font-size: 13;
+  background-color: #F3E5C8;
+  color: #7A5C2E;
+  corner-radius: 17;
+}
+
+.shop.panel {
+  x: 980;
+  y: 150;
+  width: 260;
+  height: 452;
+  background-color: #FFF8EC;
+  border-color: #E0CFA8;
+  corner-radius: 16;
+  padding: 20;
+  title-font-size: 16;
+  font-size: 12;
+  color: #5A4A32;
+  hint-color: #B08968;
+}
+
+.shop.preview {
+  height: 180;
+  icon-size: 150;
+  background-color: #FBF3E4;
+  corner-radius: 12;
+}
+
+.shop.buy {
+  image: shop_buy.png;
+  width: 220;
+  height: 81;
+  pressed-offset: 2;
+  pressed-brightness: 1.15;
+  disabled-alpha: 110;
+}
+
+.shop.scroll {
+  width: 6;
+  margin-right: 6;
+  color: #E8DCC0;
+  thumb-color: #B08968;
+}

@@ -113,6 +113,15 @@
 - [x] v2 增强：新增 `hermes_bind` 支持 LAN/`+` 监听；`/health` 返回 `version`/`protocol_version`/`max_text_length`；新增 `GET /manifest` 供 skill 版本协商与缓存更新；`max_bubble_chars` 配置 + 超长自动截断
 - **验收**：构建 0 警告；/health 含版本与 max_text_length；/manifest 清单完整；token 校验；超长文字截断；文档同步
 
+## M12 商店界面（ShopWindow）
+- [x] `Ui/ShopWindow.cs`：1280×640 自绘交互窗口（参照 ref/shop_icon_ui 预览图），与悬浮窗不同**需要焦点**；布局/颜色/素材全部来自 theme.css `shop.*` 选择器（Themes 体系复用）
+- [x] 分类 Tab（食物/礼物/道具）切换 + 5 列网格 + MouseWheel 滚动（clip + clamp + 滚动条指示）+ 右侧详情面板（大图/名称/价格/effects 摘要/内联提示）+ 购买按钮图（pressed 高亮位移、金钱不足 disabled-alpha）
+- [x] 物品图标落地 `assets/item/<kind>/<id>/icon.png`（9 件全配），UI 素材 shop_logo/shop_buy.png 入 `themes/default/`
+- [x] 补齐 9 件商品：新增 lollipop(food 5金)/bubbletea(food 15金)/keyboard(tool 150金)/comic(tool 50金)，tool 为收藏道具
+- [x] 入口：avatar 右键菜单「商店」组顶部「打开商店」+ 托盘菜单「打开商店」（menu="tray"）；窗口单例 `PetWindow.OpenShopWindow/CloseShopWindow`
+- [x] 调试端点 `POST /api/shop-window`（open/close/tab/select/scroll），`/api/state` 增 `shop_window`，`/api/shop/buy` 成功后刷新窗口显示
+- **验收**：构建 0 警告；9 件商品 has_icon 全 true；open/tab/select/scroll（clamp 0↔70 经临时 grid 高度验证）/close 链路全通；截图核对渲染与预览图一致（图标阴影、选中描边、详情面板、金钱面板）
+
 ## M11 物品插件化（assets/item）
 - [x] 新建 `assets/item/<kind>/<id>/` 目录结构（food/gift/tool 分组），`scripts/shop/` 5 件商品迁移为 `plugin.lua` 并删除原目录
 - [x] `pet.register_shop_item` 扩展：`emotion`（使用时心情图标，gift 购买即触发）、`on_buy`（购买成功回调，所有 kind）、`on_use`（使用回调，gift 购买时立即）

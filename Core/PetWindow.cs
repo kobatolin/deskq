@@ -37,6 +37,7 @@ public sealed class PetWindow : Form
     private DebugApi? _debugApi;
     private HermesListener? _hermesListener;
     private AvatarMenuService? _avatarMenu;
+    private Ui.ShopWindow? _shopWindow;
 
     internal Stats StatsRef => _stats;
     internal Animator AnimatorRef => _animator;
@@ -55,6 +56,7 @@ public sealed class PetWindow : Form
     internal ExpressionService ExpressionsRef => _expressions;
     internal HermesListener? HermesListenerRef => _hermesListener;
     internal AvatarMenuService? AvatarMenuRef => _avatarMenu;
+    internal Ui.ShopWindow? ShopWindowRef => _shopWindow is { IsDisposed: false } ? _shopWindow : null;
     internal IDictionary<string, bool> FlagsRef => _petCtx.Flags;
 
     internal bool ChatBusy => _chatBusy;
@@ -237,11 +239,13 @@ public sealed class PetWindow : Form
         _inventory.Changed += RebuildInventoryMenu;
 
         _tray.AddChatMenu(OpenChat, SetApiKey);
+        _tray.AddScriptMenuItem("打开商店", OpenShopWindow, "tray");
         _tray.AddDataMenu(ExportData, ImportData, ResetStats, ClearDialogueLog);
         _tray.AddVoiceMenu(_tts.GetVoices(), () => _llmConfig.TtsVoice, v => SetTtsVoice(v));
         RebuildDynamicMenus();
 
-        _avatarMenu = new AvatarMenuService(this, _stats, _interactions, _shop, _tray, OpenChat, () => _chatBusy);
+        _avatarMenu = new AvatarMenuService(this, _stats, _interactions, _shop, _tray,
+            OpenChat, () => _chatBusy, OpenShopWindow);
 
         _themeManager = new ThemeManager(Path.Combine(AppContext.BaseDirectory, "themes"));
         _statusCard = new StatusCardService(this, _stats, _themeManager, _llmConfig.UiTheme);
@@ -496,6 +500,23 @@ public sealed class PetWindow : Form
     }
 
     public void ToggleVisibility() => Visible = !Visible;
+
+    /// <summary>打开商店窗口（已打开则激活置顶）；单例，由 _shopWindow 追踪</summary>
+    internal void OpenShopWindow()
+    {
+        if (ShopWindowRef is { } open)
+        {
+            open.Activate();
+            return;
+        }
+        var win = new Ui.ShopWindow(_shop, _stats, _themeManager, _llmConfig.UiTheme);
+        win.FormClosed += (_, _) => _shopWindow = null;
+        _shopWindow = win;
+        win.Show();
+    }
+
+    /// <summary>关闭商店窗口（未打开则无操作）</summary>
+    internal void CloseShopWindow() => ShopWindowRef?.Close();
 
     public void ResetPosition()
     {

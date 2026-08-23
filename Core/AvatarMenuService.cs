@@ -12,10 +12,11 @@ public sealed class AvatarMenuService
     private readonly TrayService _tray;
     private readonly Action _onChat;
     private readonly Func<bool> _chatBusy;
+    private readonly Action _onOpenShop;
     private readonly ContextMenuStrip _menu;
 
     public AvatarMenuService(PetWindow anchor, Stats stats, InteractionService interactions,
-        ShopService shop, TrayService tray, Action onChat, Func<bool> chatBusy)
+        ShopService shop, TrayService tray, Action onChat, Func<bool> chatBusy, Action onOpenShop)
     {
         _anchor = anchor;
         _stats = stats;
@@ -24,6 +25,7 @@ public sealed class AvatarMenuService
         _tray = tray;
         _onChat = onChat;
         _chatBusy = chatBusy;
+        _onOpenShop = onOpenShop;
         _menu = new ContextMenuStrip();
     }
 
@@ -87,6 +89,7 @@ public sealed class AvatarMenuService
     private List<AvatarMenuItemModel> BuildShopGroup()
     {
         var group = Group("商店");
+        group.Children.Add(Item("打开商店", _onOpenShop));
         var kinds = new[] { ("food", "食物"), ("gift", "礼物"), ("tool", "道具") };
         foreach (var (kind, title) in kinds)
         {

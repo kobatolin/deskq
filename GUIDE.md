@@ -56,6 +56,7 @@ Windows 平台桌面宠物，支持 TTS 语音、接入 OpenAI 兼容 LLM endpoi
 12. Hermes 消息推送：deskq 作为被动接收端，`Core/HermesListener` 默认监听 `127.0.0.1:12640`，config `hermes_bind` 可改为 `+` 或具体 IP 以暴露到局域网（Windows 需 URL ACL）；`/health` 返回版本与 `max_text_length`，`/manifest` 返回表情/动作/交互清单，供 skill 版本协商与本地缓存更新；`/notify` 校验 token、限速、body 大小限制；UI 线程统一用 `Form.Invoke` 串行处理，避免与状态机/动画/气泡并发冲突
 13. 右键菜单与悬浮窗跟随：avatar 上右键弹出 `AvatarMenuService` 菜单，按「交互类 / 商店 / 对话 / 互动行为」分组，数据实时来自 `InteractionService` / `ShopService` / 托盘脚本菜单注册表；气泡、心情图标、悬停状态卡、交互读条窗都订阅 `PetWindow.Move` 实现拖动跟随；所有辅助悬浮窗都设置 `ShowWithoutActivation` + `WS_EX_NOACTIVATE`，防止在对话框输入时抢焦点
 14. 物品插件化：`assets/item/<kind>/<id>/plugin.lua`（kind ∈ food/gift/tool，与目录分组一致）+ 可选 `icon.png`；`pet.register_shop_item` 扩展 `emotion`（使用时心情图标）与 `on_buy`/`on_use` 回调；id/kind 与目录名不一致记 WARN；新增物品 = 新建目录，零 core 改动
+15. 商店界面主题化自绘：`Ui/ShopWindow`（1280×640）参照 ref/shop_icon_ui 预览图实现，是项目第一个**需要焦点**的交互窗口（悬浮窗均为 NOACTIVATE）；布局/颜色/素材全部走 theme.css `shop.*` 选择器（与状态卡共用 Themes 体系，随 `ui_theme` 换肤）；物品图标复用 `ShopItemDef.IconPath`；分类 Tab + 滚轮滚动 + 右侧详情面板 + 购买按钮（pressed/disabled 态）均为 GDI+ 自绘
 
 ## 目录结构
 ```

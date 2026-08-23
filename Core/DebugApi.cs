@@ -165,7 +165,8 @@ public sealed class DebugApi : IDisposable
                     port = _host.LlmConfigRef.HermesPort,
                     listening = _host.HermesListenerRef != null,
                     requests = _host.HermesListenerRef?.RequestCount ?? 0
-                }
+                },
+                shop_window = ShopWindowState()
             });
 
         if (method == "GET" && path == "/api/expressions")
@@ -421,7 +422,51 @@ public sealed class DebugApi : IDisposable
             {
                 var r = _host.ShopRef.Buy(id);
                 if (!r.Ok) throw new ApiError(400, r.Reason!);
+                _host.ShopWindowRef?.RefreshView();
                 return new { bought = id, r.Price, r.MoneyLeft };
+            });
+        }
+
+        if (method == "POST" && path == "/api/shop-window")
+        {
+            var doc = RequireBody(body);
+            var action = RequireString(doc, "action");
+            return Ui(() =>
+            {
+                switch (action)
+                {
+                    case "open":
+                        _host.OpenShopWindow();
+                        break;
+                    case "close":
+                        _host.CloseShopWindow();
+                        break;
+                    case "tab":
+                    {
+                        var win = RequireShopWindow();
+                        var tab = RequireString(doc, "tab");
+                        if (!win.SelectTab(tab)) throw new ApiError(400, $"未知分类 [{tab}]");
+                        break;
+                    }
+                    case "select":
+                    {
+                        var win = RequireShopWindow();
+                        var id = RequireString(doc, "id");
+                        if (!win.SelectItem(id)) throw new ApiError(400, $"商品不存在 [{id}]");
+                        break;
+                    }
+                    case "scroll":
+                    {
+                        var win = RequireShopWindow();
+                        var delta = doc.TryGetProperty("delta", out var dv) &&
+                            dv.ValueKind == JsonValueKind.Number ? dv.GetInt32() : 0;
+                        win.ScrollBy(delta);
+                        break;
+                    }
+                    default:
+                        throw new ApiError(400, $"未知 action [{action}]（open/close/tab/select/scroll）");
+                }
+                return ShopWindowState();
             });
         }
 
@@ -629,6 +674,23 @@ public sealed class DebugApi : IDisposable
     }
 
     private T Ui<T>(Func<T> action) => (T)_host.Invoke(action);
+
+    /// <summary>商店窗口状态快照（须在 UI 线程调用）</summary>
+    private object ShopWindowState()
+    {
+        var win = _host.ShopWindowRef;
+        return new
+        {
+            open = win != null,
+            tab = win?.CurrentTab,
+            selected = win?.SelectedId,
+            scroll = win?.ScrollOffset ?? 0,
+            hint = win?.Hint
+        };
+    }
+
+    private Ui.ShopWindow RequireShopWindow() =>
+        _host.ShopWindowRef ?? throw new ApiError(400, "商店窗口未打开（先 action=open）");
 
     private static JsonElement RequireBody(string? body)
     {

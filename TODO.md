@@ -7,6 +7,12 @@
 - [ ] 对话历史查看
 - [ ] 气泡字体、大小 config.json
 
+## 已完成（M12 商店界面）
+- [x] `Ui/ShopWindow` 主题化自绘商店窗口（theme.css `shop.*` 选择器），Tab 分类 + 网格滚动 + 详情面板 + 购买按钮
+- [x] 9 件商品全部配 icon.png；新增 lollipop/bubbletea/keyboard/comic 4 件（tool 为收藏道具）
+- [x] 入口：avatar 右键「商店」组顶部 + 托盘菜单「打开商店」；`POST /api/shop-window`（open/close/tab/select/scroll）+ `/api/state.shop_window`
+- [x] 验证：API 链路 + 滚动 clamp + 截图核对渲染（图标阴影/选中描边/详情面板与预览图一致）
+
 ## 已完成（M11 物品插件化）
 - [x] `assets/item/<kind>/<id>/plugin.lua`（+ 可选 icon.png）物品插件结构，迁移 scripts/shop 5 件商品并删除原目录
 - [x] `register_shop_item` 扩展 `emotion` / `on_buy` / `on_use`；id/kind 与目录名一致性校验（WARN）；icon.png 探测入 `IconPath`
