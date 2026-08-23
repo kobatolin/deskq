@@ -65,6 +65,8 @@ public sealed class Persistence
             if (s.TryGetValue("energy", out var e)) stats.Energy = e;
             if (s.TryGetValue("mood", out var m)) stats.Mood = m;
             if (s.TryGetValue("favorability", out var f)) stats.Favorability = f;
+            // level 必须先于 exp 恢复：Exp setter 带升级循环，level 还是默认 1 时会误触发
+            if (s.TryGetValue("level", out var lv)) stats.Level = (int)lv;
             if (s.TryGetValue("exp", out var exp)) stats.Exp = (int)exp;
             if (s.TryGetValue("money", out var money)) stats.Money = (int)money;
         }

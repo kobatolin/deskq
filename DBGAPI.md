@@ -27,7 +27,7 @@
 | 方法 | 路径 | 请求体 | 说明 |
 |---|---|---|---|
 | GET | `/api/stats` | - | 读取 energy/mood/favorability/level/exp |
-| POST | `/api/stats` | `{"energy":10, ...}` | 写入指定字段（0-100 截断；exp 触发升级） |
+| POST | `/api/stats` | `{"energy":10, ...}` | 写入指定字段（0-100 截断；exp 触发升级；level 可写，level 先于 exp 生效） |
 | GET | `/api/flags` | - | 全部 flags |
 | POST | `/api/flags` | `{"name":"x","value":true}` | 设置 flag |
 | DELETE | `/api/flags/{name}` | - | 删除 flag |

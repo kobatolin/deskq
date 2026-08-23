@@ -205,6 +205,7 @@ public sealed class DebugApi : IDisposable
                 if (doc.TryGetProperty("energy", out var e)) s.Energy = e.GetInt32();
                 if (doc.TryGetProperty("mood", out var m)) s.Mood = m.GetInt32();
                 if (doc.TryGetProperty("favorability", out var f)) s.Favorability = f.GetInt32();
+                if (doc.TryGetProperty("level", out var lv)) s.Level = lv.GetInt32();
                 if (doc.TryGetProperty("exp", out var exp)) s.Exp = exp.GetInt32();
                 if (doc.TryGetProperty("money", out var money)) s.Money = money.GetInt32();
                 return s.Snapshot();

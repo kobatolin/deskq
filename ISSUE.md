@@ -2,6 +2,12 @@
 
 > 格式：`[日期] 标题` → 现象 / 原因 / 解决方案 / 状态
 
+[2026-08-23] 等级（level）不进数据库，重启后掉回 1 级
+- 现象：通过 API 把 exp 升到 level 3 / exp 50，DB `kv.stats` 里已正确保存 `level:3`，但重启后 `/api/stats` 显示 level=1
+- 原因：`Persistence.LoadState` 只恢复 energy/mood/favorability/exp/money，**漏读 `level`**；且 `Stats.Level` 是 `private set`，Persistence 想恢复也无法赋值。另有顺序隐患：若先恢复 exp，`Exp` setter 的升级循环会以默认 level=1 的 `ExpToNext=100` 误触发再升级
+- 解决方案：`Stats.Level` setter 改 `internal`；`Persistence.LoadState` 先恢复 `level` 再恢复 `exp`；顺手给 `POST /api/stats` 加 `level` 写入（同样 level 先于 exp 赋值）便于调试
+- 状态：已修复（实测：exp=350 → level 3/exp 50 落库；重启后恢复 level 3/exp 50；level=5+exp=520 → level 6/exp 20 升级循环正确）
+
 [2026-08-22] 交互打断/完成后仍停在 interaction/* 图片
 - 现象：交互被用户取消或自然完成后，宠物仍保持 `interaction/bath`、`interaction/walk` 等图片，不恢复状态机动作
 - 原因：`InteractionService.Start` 期间调用 `_stateMachine.SuppressFor(duration)`，但 `FinishActive`（在 Cancel/Complete 时调用）只触发 `_stateMachine.Evaluate()`，没有取消抑制；`Evaluate()` 因 `DateTime.Now < _suppressUntil` 直接返回，状态机无法接管

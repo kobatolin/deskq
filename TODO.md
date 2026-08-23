@@ -4,9 +4,14 @@
 
 ## 进行中
 
-- [ ] 确认数值，尤其经验/等级进入数据库是否正常
 - [ ] 对话历史查看
 - [ ] 气泡字体、大小 config.json
+
+## 已完成（M10.1 数值持久化修复）
+- [x] 确认数值，尤其经验/等级进入数据库是否正常
+  - 发现 bug：`Persistence.LoadState` 漏恢复 `level`（保存有、恢复丢），且 `Stats.Level` 为 `private set` 无法赋值；详见 ISSUE.md
+  - 修复：Level setter 改 `internal`，LoadState 先 level 后 exp（避免 Exp setter 升级循环误触发）；`POST /api/stats` 支持写 level
+  - 验证：exp=350 → level 3/exp 50 落库并重启恢复；level=5 时 exp=520 → level 6/exp 20
 
 ## 已完成（M10 稳定性）
 - [x] 状态机切换全局冷却（默认 60s，config.json `state_switch_cooldown_sec` 可配，0=关闭）

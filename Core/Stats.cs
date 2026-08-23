@@ -43,7 +43,7 @@ public sealed class Stats : IDisposable
         }
     }
 
-    public int Level { get => _level; private set => SetField(ref _level, Math.Max(1, value)); }
+    public int Level { get => _level; internal set => SetField(ref _level, Math.Max(1, value)); }
 
     public int Exp
     {
