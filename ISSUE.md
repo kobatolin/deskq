@@ -2,6 +2,12 @@
 
 > 格式：`[日期] 标题` → 现象 / 原因 / 解决方案 / 状态
 
+[2026-08-23] 对话日志中 LLM 长回复被截断为省略号
+- 现象：对话记录窗口里，LLM 超长回复显示为 120 字符 + 「…」（与「日志全文存储」的设计预期不符）
+- 原因：`DialogueSchema.Parse(content, maxReplyChars)` 在 **LLM 响应解析层**就把 reply 硬截断（`max_reply_chars` 默认 120），下游气泡/日志/上下文拿到的全是截断后文本。`max_reply_chars` 的本意是约束气泡与 TTS 长度，但气泡另有 `max_bubble_chars` 显示截断，存储层不应被波及。**历史已截断的日志无法恢复**（截断发生在入库前）
+- 解决方案：`DialogueSchema.Parse` 移除截断（reply 全文返回）；TTS 朗读上限移到 `PrepareTtsText` 末尾按 `max_reply_chars` 截断；气泡显示仍由 `max_bubble_chars` 负责；日志仅受 `Persistence.DialogueMaxChars`=65535 硬上限约束。system prompt 的「回复不超过 N 字」提示保留（引导模型简短）
+- 状态：已修复（real 模式实测：380 字回复完整入库，结尾无省略号）
+
 [2026-08-23] 仓库窗错用商店素材（LOGO 显示「商店」、按钮显示「购买」）
 - 现象：M13 仓库窗打开后标题区显示商店雨棚 LOGO，food 面板按钮是写着「购买」的图片
 - 原因：`ItemGridWindow` 主题选择器前缀回落设计（`.inventory.*` 缺失回落 `.shop.*`）对 logo/buy 图也生效；这两张图带窗口专属文字，不能共享

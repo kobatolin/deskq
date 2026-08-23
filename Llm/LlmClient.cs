@@ -33,7 +33,7 @@ public sealed class LlmClient : IDisposable
         }
         if (reply != null) return reply;
         return content != null
-            ? DialogueSchema.Parse(content, _config.MaxReplyChars)
+            ? DialogueSchema.Parse(content)
             : null;
     }
 
@@ -44,7 +44,7 @@ public sealed class LlmClient : IDisposable
             var doc = JsonDocument.Parse(content);
             if (doc.RootElement.ValueKind == JsonValueKind.Object &&
                 doc.RootElement.TryGetProperty("reply", out _))
-                return DialogueSchema.Parse(content, _config.MaxReplyChars);
+                return DialogueSchema.Parse(content);
         }
         catch (JsonException)
         {

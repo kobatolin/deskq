@@ -136,6 +136,9 @@ public sealed class PetWindow : Form
         if (filtered != null) result = filtered;
 
         if (string.IsNullOrWhiteSpace(result)) return null;
+        // TTS 朗读上限：回复全文入库/进上下文，但朗读超长文本体验差，按 max_reply_chars 截断
+        if (result.Length > _llmConfig.MaxReplyChars)
+            result = result[.._llmConfig.MaxReplyChars] + "…";
         if (result != text) DebugLog.Info("tts", $"过滤: [{text}] -> [{result}]");
         return result;
     }

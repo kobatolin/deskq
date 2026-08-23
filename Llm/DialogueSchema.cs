@@ -7,7 +7,12 @@ public sealed record DialogueReply(
 
 public static class DialogueSchema
 {
-    public static DialogueReply Parse(string content, int maxReplyChars)
+    /// <summary>
+    /// 解析 LLM 回复。reply 全文保留（对话日志需全文存储）；
+    /// 长度约束由各自出口负责：气泡显示 max_bubble_chars、TTS 朗读 max_reply_chars、
+    /// 日志硬上限 Persistence.DialogueMaxChars。
+    /// </summary>
+    public static DialogueReply Parse(string content)
     {
         try
         {
@@ -17,7 +22,7 @@ public static class DialogueSchema
             if (!string.IsNullOrEmpty(reply))
             {
                 return new DialogueReply(
-                    Truncate(reply, maxReplyChars),
+                    reply,
                     root.TryGetProperty("emotion", out var e) ? e.GetString() : null,
                     root.TryGetProperty("status_hint", out var s) ? s.GetString() : null,
                     root.TryGetProperty("action", out var a) ? a.GetString() : null);
@@ -26,9 +31,6 @@ public static class DialogueSchema
         catch (JsonException)
         {
         }
-        return new DialogueReply(Truncate(content.Trim(), maxReplyChars), null, null, null);
+        return new DialogueReply(content.Trim(), null, null, null);
     }
-
-    private static string Truncate(string text, int max) =>
-        text.Length <= max ? text : text[..max] + "…";
 }
