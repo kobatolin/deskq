@@ -60,6 +60,7 @@ Windows 平台桌面宠物，支持 TTS 语音、接入 OpenAI 兼容 LLM endpoi
 16. 物品网格窗口基类：商店窗与仓库窗（`Ui/InventoryWindow`）共享 `Ui/ItemGridWindow` 基类，主题选择器按前缀读取、缺失回落 `shop.*`（logo/buy 图等带文字的窗口专属素材不回落）；仓库窗徽标为数量 ×N、按钮为「使用」（仅 food 显示，tool 隐藏）、条目用完即从网格消失；两窗订阅 `Inventory.Changed` 自动刷新
 17. 对话记录查看：`Ui/ChatLogWindow` 竖窗聊天气泡风（assistant 左/user 右）；`dialogue_log` 全文存储（硬上限 65535 字符，气泡的 max_bubble_chars 仅截断显示文本），`ReadDialogue` 按 beforeId 分页、固定返回 id 升序；窗口首载 50 条贴底、滚顶自动翻页（保持视口不跳）、订阅 `DialogueAppended` 实时刷新
 18. 推送记录：hermes `/notify` 校验通过后入库 `push_log(id/ts/text/emotion/tts)`（只记成功推送）；日志查看窗口数据源泛化为 `LogSource`（标题/取页/映射/订阅注入），对话记录与推送记录共用 `ChatLogWindow` 实现；推送记录全部左侧气泡、时间戳后附 emotion/TTS 标记
+19. MCP 服务：agent 双向接口走标准 MCP（Streamable HTTP），但以 **Python sidecar**（`integrations/mcp/desq-pet/server.py`，mcp SDK 2.0 MCPServer）而非 C# 进程内实现——官方 C# SDK 的 HTTP 托管须引入 ASP.NET Core 运行时（部署降级），sidecar 把 16 个工具翻译到现有 Debug API，C# 零新框架依赖；deskq 经 `McpSidecar` 拉起子进程并注入环境变量（bind/port/api_base/token，token 复用 hermes_token），Job Object 保证随主进程回收；推送统一管线 `PetWindow.HandleNotify` 供 hermes `/notify` 与 MCP 共用；原 12640 `/notify` 保留给 cron/哑客户端
 
 ## 目录结构
 ```

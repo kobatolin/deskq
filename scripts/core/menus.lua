@@ -71,3 +71,16 @@ pet.register_menu({ title = "复制 Hermes Token", menu = "tray" }, function()
     pet.copy_to_clipboard(text)
     pet.say("已复制到剪贴板~")
 end)
+
+pet.register_menu({ title = "复制 MCP 连接信息", menu = "tray" }, function()
+    local info = pet.hermes_info()
+    if not info.mcp_enabled then
+        pet.say("MCP 服务未启用")
+        return
+    end
+    -- bind 为 127.0.0.1 时仅本机可达；局域网客户端需把 mcp_bind 改为 0.0.0.0 或具体 IP
+    local host = info.mcp_bind == "0.0.0.0" and "<本机IP>" or info.mcp_bind
+    local text = "MCP Streamable HTTP: http://" .. host .. ":" .. info.mcp_port .. "/mcp\nAuthorization: Bearer " .. info.token
+    pet.copy_to_clipboard(text)
+    pet.say("已复制到剪贴板~")
+end)

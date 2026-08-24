@@ -1,5 +1,7 @@
 # deskq-notify
 
+> **注意**：若 Hermes 支持 MCP client（推荐），请改用标准 MCP 服务 `integrations/mcp/desq-pet/`（双向：可读桌宠状态、可操作动作/交互）。本 skill 仍适用于 cron/脚本等哑客户端的纯推送场景。
+
 让 Hermes Agent 把需要通知你的消息推送到桌宠（desq）。桌宠会弹出气泡、显示表情、朗读文字，并触发 Lua 事件 `hermes`。
 
 ## 版本协商

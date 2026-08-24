@@ -157,6 +157,9 @@ public sealed class LuaHost
             tbl.Set("port", DynValue.NewNumber(_ctx.Config.HermesPort));
             tbl.Set("token", DynValue.NewString(_ctx.Config.HermesToken ?? ""));
             tbl.Set("enabled", DynValue.NewBoolean(_ctx.Config.HermesEnabled ?? true));
+            tbl.Set("mcp_bind", DynValue.NewString(_ctx.Config.McpBind));
+            tbl.Set("mcp_port", DynValue.NewNumber(_ctx.Config.McpPort));
+            tbl.Set("mcp_enabled", DynValue.NewBoolean(_ctx.Config.McpEnabled ?? true));
             return DynValue.NewTable(tbl);
         });
         t["copy_to_clipboard"] = (Action<string>)(text =>

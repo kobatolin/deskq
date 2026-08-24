@@ -42,10 +42,12 @@ Windows 桌宠（C# WinForms, net10.0-windows）。工作流：改代码 → 构
 - 物品网格窗口基类：`Ui/ItemGridWindow` 是商店窗/仓库窗（`Ui/InventoryWindow`）的共同基类——主题选择器按前缀读取（`.inventory.*` 缺失回落 `.shop.*`，**logo/buy 按钮图为窗口专属素材不回落**，无素材时分别画 TitleText/GDI 自绘 ActionText 按钮）；子类钩子 TabDefs/GetEntriesForTab/ActionVisible/ActionEnabled/DoAction/PanelLines；仓库窗「使用」仅 food 显示、tool 隐藏；两窗订阅 `Inventory.Changed` 自动刷新；选中条目消失（用完）时 SelectedId 自动落空
 - 对话记录窗口：`Ui/ChatLogWindow` 480×640 聊天气泡风（assistant 左/user 右）；数据 `Persistence.ReadDialogue`（**返回 id 升序**，原有 `rows.Reverse()`），分页 beforeId；**日志全文存储**（硬上限 `DialogueMaxChars`=65535），气泡 `max_bubble_chars` 只截显示文本不进日志；订阅 `DialogueAppended` 实时刷新（贴底跟随）；滚顶自动翻页；调试 `POST /api/chat-window`（open/close/scroll/older）
 - 推送记录：hermes `/notify` 校验全过后入库 `push_log(id/ts/text/emotion/tts)`；`ChatLogWindow` 数据源已泛化为 `LogSource`（对话/推送两窗共用，`POST /api/push-window` 同套 action），推送记录全左气泡、时间戳附 emotion/TTS 标记；`GET /api/pushlog` 读表；测试 notify 时 PowerShell 解密 config `hermes_token_enc` 后注意去掉输出尾部 `\r`（否则 HTTP.SYS 直接 400）
+- MCP sidecar：`integrations/mcp/desq-pet/server.py`（Python，mcp SDK 2.0 的 `mcp.server.mcpserver.MCPServer`——1.x 的 fastmcp 模块已移除）提供 Streamable HTTP MCP 服务（默认 12641），16 个工具全部映射 Debug API；`Core/McpSidecar` spawn python 子进程（py → python 回退），环境变量注入 bind/port/api_base/token（复用 hermes_token），**KILL_ON_JOB_CLOSE Job Object 防 taskkill/崩溃孤儿**；推送统一管线是 `PetWindow.HandleNotify`（HermesListener 与 `POST /api/notify` 共用）；sidecar 依赖 Debug API 作上游（Release 需 `debug_api_enabled: true`）；Store Python 真实进程名是 `python3.13.exe`（`python` 是别名，Get-Process python 杀不到）
 - 回复长度三层约束（勿混淆）：`max_reply_chars`（默认 120）= **TTS 朗读上限** + system prompt 简短提示，**不做存储截断**（ISSUE.md：曾因此在解析层截断导致日志丢全文）；`max_bubble_chars`（默认 200）= 气泡显示截断；日志仅受 `DialogueMaxChars`=65535 硬上限
 
 ## 配置
 
 - `config.json`（输出目录）：api_key 用 DPAPI 加密，**不要**明文写入或提交；`debug_api_enabled` null 时 Debug 开/Release 关
 - `hermes_enabled` / `hermes_bind` / `hermes_port` / `hermes_token` / `max_bubble_chars`：Hermes 消息推送接收端配置；token 用 DPAPI 加密，`hermes_enabled` null 时默认开启，`hermes_bind` 默认 `127.0.0.1`；改为 `+` 或具体 IP 暴露到局域网时需要 URL ACL
+- `mcp_enabled` / `mcp_bind` / `mcp_port`：MCP sidecar 配置；`mcp_enabled` null 时默认开启，`mcp_bind` 默认 `127.0.0.1`（`+` 视为 `0.0.0.0`），`mcp_port` 默认 12641；认证复用 hermes_token；Python socket 不走 HTTP.SYS，LAN 暴露只需防火墙放行（无需 URL ACL）；需 Windows Python ≥3.10 + `pip install --user mcp httpx`
 - `state_switch_cooldown_sec`：状态机自动切换全局冷却秒数（默认 60，0=关闭），`/api/config` 可见

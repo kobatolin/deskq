@@ -53,6 +53,12 @@ public sealed class LlmConfig
     public string? HermesToken { get; private set; }
     public int MaxBubbleChars { get; set; } = 200;
 
+    /// <summary>MCP sidecar（Python FastMCP Streamable HTTP）：null 时默认开启；
+    /// 认证复用 HermesToken，由 deskq 经环境变量注入子进程</summary>
+    public bool? McpEnabled { get; set; }
+    public string McpBind { get; set; } = "127.0.0.1";
+    public int McpPort { get; set; } = 12641;
+
     private string? _apiKeyEnc;
     private string? _hermesTokenEnc;
     private string _path = "";
@@ -151,6 +157,12 @@ public sealed class LlmConfig
             }
             if (root.TryGetProperty("max_bubble_chars", out var mbc) && mbc.ValueKind == JsonValueKind.Number)
                 cfg.MaxBubbleChars = Math.Max(1, mbc.GetInt32());
+            if (root.TryGetProperty("mcp_enabled", out var me) &&
+                me.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                cfg.McpEnabled = me.GetBoolean();
+            if (root.TryGetProperty("mcp_bind", out var mb) && mb.ValueKind == JsonValueKind.String)
+                cfg.McpBind = mb.GetString()!;
+            if (root.TryGetProperty("mcp_port", out var mp)) cfg.McpPort = mp.GetInt32();
         }
         catch
         {
@@ -209,7 +221,10 @@ public sealed class LlmConfig
             hermes_bind = HermesBind,
             hermes_port = HermesPort,
             hermes_token_enc = _hermesTokenEnc,
-            max_bubble_chars = MaxBubbleChars
+            max_bubble_chars = MaxBubbleChars,
+            mcp_enabled = McpEnabled,
+            mcp_bind = McpBind,
+            mcp_port = McpPort
         }, new JsonSerializerOptions { WriteIndented = true });
         File.WriteAllText(_path, json);
     }

@@ -6,6 +6,11 @@
 
 - [ ] 气泡字体、大小 config.json
 
+## 已完成（M16 MCP Streamable HTTP 服务）
+- [x] Python sidecar `integrations/mcp/desq-pet/server.py`（mcp SDK 2.0 MCPServer，stateless+json_response，Bearer 中间件 + /health，16 工具映射 Debug API）；deskq `McpSidecar` 拉起管理（Job Object 防孤儿）
+- [x] `PetWindow.HandleNotify` 统一推送管线 + `POST /api/notify`；config `mcp_enabled/bind/port`（token 复用 hermes）；托盘「复制 MCP 连接信息」；`/api/state.mcp`、`/api/config` mcp 字段
+- [x] 验收：握手/16 工具/notify 入库/动画切换/读回/401/错误映射/强杀回收全过；文档 PLAN/TODO/AGENTS/GUIDE#19/DBGAPI/README 同步
+
 ## 已完成（M15 推送记录）
 - [x] hermes `/notify` 成功推送入库新表 `push_log`（text/emotion/tts，65535 上限）
 - [x] `ChatLogWindow` 泛化 LogSource，推送记录窗口（全左气泡 + emotion/TTS 标记）；托盘/avatar「推送记录」入口 + 「清空推送记录」

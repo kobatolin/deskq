@@ -220,21 +220,8 @@ public sealed class HermesListener : IDisposable
         Interlocked.Increment(ref _requestCount);
         DebugLog.Info("hermes", $"收到推送: {text![..Math.Min(text!.Length, 40)]}{(text!.Length > 40 ? "..." : "")}");
 
-        // 校验全部通过，入推送记录表
-        _host.PersistenceRef.AppendPushLog(text!, emotion, tts);
-
-        // 封送到 UI 线程执行反应
-        _host.Invoke(() =>
-        {
-            _host.SayViaBubble(text!, duration);
-            if (!string.IsNullOrWhiteSpace(emotion))
-                _host.ExpressionsRef.Show(emotion!, emotionDuration);
-            if (tts)
-                _host.SpeakViaTts(text!);
-
-            // 触发 Lua 事件，让 pack 脚本能自定义行为
-            _host.LuaRef.Emit("hermes", text!, emotion ?? "", tts);
-        });
+        // 校验全部通过，走统一推送管线（入库 push_log + UI 线程反应）
+        _host.HandleNotify(text!, emotion, emotionDuration, duration, tts);
 
         await Task.CompletedTask;
     }

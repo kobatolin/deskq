@@ -17,10 +17,10 @@
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/health` | 探活，返回 version / uptime_sec |
-| GET | `/api/state` | 总览：stats、flags、当前动画 status、当前 expression、tts（enabled/voice/configured_voice/strip_pattern）、窗口位置/尺寸/可见/置顶、hermes（enabled/bind/port/listening/requests）、shop_window（open/tab/selected/selected_inventory/scroll/hint）、inventory_window（open/tab/selected/selected_count/scroll/hint）、chat_window 与 push_window（open/loaded/has_older/scroll） |
+| GET | `/api/state` | 总览：stats、flags、当前动画 status、当前 expression、tts（enabled/voice/configured_voice/strip_pattern）、窗口位置/尺寸/可见/置顶、hermes（enabled/bind/port/listening/requests）、mcp（enabled/bind/port/running/pid）、shop_window（open/tab/selected/selected_inventory/scroll/hint）、inventory_window（open/tab/selected/selected_count/scroll/hint）、chat_window 与 push_window（open/loaded/has_older/scroll） |
 | POST | `/api/state/eval` | 立即执行一次 Lua `get_status` 求值，返回 `{evaluated, current, mood, say}` |
 | GET | `/api/logs?limit=N` | 内存环形日志（Lua/LLM/API 错误均在此，容量 200） |
-| GET | `/api/config` | 脱敏配置（has_api_key 布尔，不返回 key 本体；含 api_mode / conversation / avatar_pack / window_x / window_y / tts_voice / tts_strip_pattern / user_prompt / ui_theme / hover_card_delay_ms / interaction_llm_ratio / state_sticky / state_jitter / state_say_chance / state_idle_say_chance / state_idle_say_cooldown_sec / autonomy_cooldown_sec / state_switch_cooldown_sec / bubble_duration_scale / bubble_duration_min / bubble_duration_max / expression_duration_sec / debug_api_enabled / debug_api_port / hermes_enabled / hermes_bind / hermes_port / hermes_token_configured / max_bubble_chars） |
+| GET | `/api/config` | 脱敏配置（has_api_key 布尔，不返回 key 本体；含 api_mode / conversation / avatar_pack / window_x / window_y / tts_voice / tts_strip_pattern / user_prompt / ui_theme / hover_card_delay_ms / interaction_llm_ratio / state_sticky / state_jitter / state_say_chance / state_idle_say_chance / state_idle_say_cooldown_sec / autonomy_cooldown_sec / state_switch_cooldown_sec / bubble_duration_scale / bubble_duration_min / bubble_duration_max / expression_duration_sec / debug_api_enabled / debug_api_port / hermes_enabled / hermes_bind / hermes_port / hermes_token_configured / max_bubble_chars / mcp_enabled / mcp_bind / mcp_port） |
 
 ### 数值与标志
 
@@ -39,6 +39,7 @@
 | GET | `/api/animations` | - | 可用 status 列表（两段式 category/variant；包含 action/* 与 interaction/*） |
 | POST | `/api/animation` | `{"status":"IDEL/Boring"}` | 切换动画，返回 `{applied, current}`（验证回落链） |
 | POST | `/api/say` | `{"text":"..."}` | 气泡显示 |
+| POST | `/api/notify` | `{"text":"...","emotion":"joy","emotion_duration":5,"duration":8,"tts":true}` | 推送统一管线（入 push_log + 气泡/表情/TTS/Lua hermes 事件），与 hermes `/notify` 同语义；loopback 免 token，供 MCP sidecar 使用 |
 | POST | `/api/tts` | `{"text":"..."}` | TTS 朗读（先经过滤管线：`tts_strip_pattern` 正则 → Lua `filter_tts`） |
 | GET | `/api/tts/voices` | - | 当前引擎音色列表 + 当前音色 + 配置音色（edge 引擎返回 zh/en 子集 FriendlyName） |
 | POST | `/api/tts/voice` | `{"voice":"Microsoft Zira Desktop"}` | 切换音色并写入 config.json `tts_voice`；`null`/省略恢复系统默认；未知名称 400 |
@@ -157,3 +158,7 @@ curl -s -X POST http://127.0.0.1:12640/notify \
 - `413` 请求体超过 64KB
 - `429` 单 IP 超过 30 次/分钟
 - `500` 内部异常（写入 `/api/logs`）
+
+## MCP 服务（agent 双向接口）
+
+标准 MCP（Streamable HTTP）服务，由 deskq 拉起的 Python sidecar 提供（`integrations/mcp/desq-pet/server.py`），默认 `http://127.0.0.1:12641/mcp`，认证复用 hermes_token（`Authorization: Bearer`），16 个工具映射本调试 API。安装、配置与工具清单见 `integrations/mcp/desq-pet/README.md`；`GET /health` 免认证探活。

@@ -36,6 +36,7 @@ public sealed class PetWindow : Form
     private bool _firstFrameSeen;
     private DebugApi? _debugApi;
     private HermesListener? _hermesListener;
+    private McpSidecar? _mcpSidecar;
     private AvatarMenuService? _avatarMenu;
     private Ui.ShopWindow? _shopWindow;
     private Ui.InventoryWindow? _inventoryWindow;
@@ -58,6 +59,7 @@ public sealed class PetWindow : Form
     internal LlmConfig LlmConfigRef => _llmConfig;
     internal ExpressionService ExpressionsRef => _expressions;
     internal HermesListener? HermesListenerRef => _hermesListener;
+    internal McpSidecar? McpSidecarRef => _mcpSidecar;
     internal AvatarMenuService? AvatarMenuRef => _avatarMenu;
     internal Ui.ShopWindow? ShopWindowRef => _shopWindow is { IsDisposed: false } ? _shopWindow : null;
     internal Ui.InventoryWindow? InventoryWindowRef =>
@@ -72,6 +74,22 @@ public sealed class PetWindow : Form
 
     internal void SayViaBubble(string text, int? duration = null) => _bubble.Show(text, duration);
     internal void SpeakViaTts(string text) => SpeakFiltered(text);
+
+    /// <summary>推送统一管线：入库 push_log + 封送 UI 线程执行气泡/表情/TTS/Lua hermes 事件。
+    /// 调用方：HermesListener（token/限速校验后）与 DebugApi /api/notify（loopback 免 token）。</summary>
+    internal void HandleNotify(string text, string? emotion, int? emotionDuration, int? duration, bool tts)
+    {
+        _persistence.AppendPushLog(text, emotion, tts);
+        Invoke(() =>
+        {
+            SayViaBubble(text, duration);
+            if (!string.IsNullOrWhiteSpace(emotion))
+                _expressions.Show(emotion!, emotionDuration);
+            if (tts)
+                SpeakViaTts(text);
+            _lua.Emit("hermes", text, emotion ?? "", tts);
+        });
+    }
 
     internal bool SetTtsVoice(string? name)
     {
@@ -337,6 +355,25 @@ public sealed class PetWindow : Form
             {
                 DebugLog.Error("hermes", $"启动失败: {ex.Message}");
             }
+        }
+
+        // MCP sidecar 依赖 Debug API 作为上游，仅在 Debug API 已启动时拉起
+        if ((_llmConfig.McpEnabled ?? true) && _debugApi != null)
+        {
+            try
+            {
+                _mcpSidecar = new McpSidecar(_llmConfig.McpBind, _llmConfig.McpPort,
+                    _llmConfig.DebugApiPort, _llmConfig.HermesToken);
+                _mcpSidecar.Start();
+            }
+            catch (Exception ex)
+            {
+                DebugLog.Error("mcp", $"启动失败: {ex.Message}");
+            }
+        }
+        else if ((_llmConfig.McpEnabled ?? true) && _debugApi == null)
+        {
+            DebugLog.Error("mcp", "Debug API 未启用，MCP sidecar 无法启动（需要上游 /api）");
         }
     }
 
@@ -756,6 +793,7 @@ public sealed class PetWindow : Form
     {
         SaveState();
         _hermesListener?.Dispose();
+        _mcpSidecar?.Dispose();
         _debugApi?.Dispose();
         _saveTimer.Dispose();
         _hoverTimer.Dispose();

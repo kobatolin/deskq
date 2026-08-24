@@ -2,6 +2,12 @@
 
 > 格式：`[日期] 标题` → 现象 / 原因 / 解决方案 / 状态
 
+[2026-08-24] MCP sidecar 在 deskq 被强杀后变孤儿进程占用端口
+- 现象：`taskkill /F /IM desq.exe` 后 python sidecar 仍在运行、12641 端口被占；下次 deskq 启动 sidecar bind 失败（Errno 10048）退出
+- 原因：sidecar 回收依赖 `OnFormClosing` → `McpSidecar.Dispose()`，强杀/崩溃走不到该路径。排查时另一坑：Microsoft Store Python 真实进程名是 `python3.13.exe`（`python` 是应用执行别名），`Get-Process python | Stop-Process` 杀不到，孤儿长期隐形存活
+- 解决方案：`McpSidecar` 创建 KILL_ON_JOB_CLOSE Job Object 并把子进程 Assign 进去——父进程无论以何种方式退出，系统都会回收 Job 内进程；Dispose 仍保留优雅 Kill + 关闭 Job 句柄
+- 状态：已修复（taskkill /F 实测：sidecar 随 deskq 退出、端口释放）
+
 [2026-08-23] 对话日志中 LLM 长回复被截断为省略号
 - 现象：对话记录窗口里，LLM 超长回复显示为 120 字符 + 「…」（与「日志全文存储」的设计预期不符）
 - 原因：`DialogueSchema.Parse(content, maxReplyChars)` 在 **LLM 响应解析层**就把 reply 硬截断（`max_reply_chars` 默认 120），下游气泡/日志/上下文拿到的全是截断后文本。`max_reply_chars` 的本意是约束气泡与 TTS 长度，但气泡另有 `max_bubble_chars` 显示截断，存储层不应被波及。**历史已截断的日志无法恢复**（截断发生在入库前）

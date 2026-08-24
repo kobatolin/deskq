@@ -15,6 +15,7 @@
     <None Include="assets\**" CopyToOutputDirectory="PreserveNewest" />
     <None Include="scripts\**" CopyToOutputDirectory="PreserveNewest" />
     <None Include="themes\**" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="integrations\mcp\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

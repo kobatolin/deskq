@@ -166,6 +166,14 @@ public sealed class DebugApi : IDisposable
                     listening = _host.HermesListenerRef != null,
                     requests = _host.HermesListenerRef?.RequestCount ?? 0
                 },
+                mcp = new
+                {
+                    enabled = _host.LlmConfigRef.McpEnabled ?? true,
+                    bind = _host.LlmConfigRef.McpBind,
+                    port = _host.LlmConfigRef.McpPort,
+                    running = _host.McpSidecarRef?.Running ?? false,
+                    pid = _host.McpSidecarRef?.Pid
+                },
                 shop_window = ShopWindowState(),
                 inventory_window = InventoryWindowState(),
                 chat_window = ChatLogWindowState(),
@@ -259,6 +267,23 @@ public sealed class DebugApi : IDisposable
                 _host.SayViaBubble(text);
                 return new { shown = true, text };
             });
+        }
+
+        // MCP sidecar 的推送入口：与 hermes /notify 同管线（push_log + 气泡/表情/TTS/Lua），
+        // loopback 免 token（信任级与其他调试端点一致）
+        if (method == "POST" && path == "/api/notify")
+        {
+            var doc = RequireBody(body);
+            var text = RequireString(doc, "text");
+            var emotion = doc.TryGetProperty("emotion", out var e) &&
+                e.ValueKind == JsonValueKind.String ? e.GetString() : null;
+            int? emotionDuration = doc.TryGetProperty("emotion_duration", out var ed) &&
+                ed.ValueKind == JsonValueKind.Number ? ed.GetInt32() : null;
+            int? duration = doc.TryGetProperty("duration", out var d) &&
+                d.ValueKind == JsonValueKind.Number ? d.GetInt32() : null;
+            var tts = doc.TryGetProperty("tts", out var t) && t.ValueKind == JsonValueKind.True;
+            _host.HandleNotify(text, emotion, emotionDuration, duration, tts);
+            return new { accepted = true };
         }
 
         if (method == "POST" && path == "/api/tts")
@@ -739,7 +764,10 @@ public sealed class DebugApi : IDisposable
                 hermes_bind = cfg.HermesBind,
                 hermes_port = cfg.HermesPort,
                 hermes_token_configured = !string.IsNullOrEmpty(cfg.HermesToken),
-                max_bubble_chars = cfg.MaxBubbleChars
+                max_bubble_chars = cfg.MaxBubbleChars,
+                mcp_enabled = cfg.McpEnabled,
+                mcp_bind = cfg.McpBind,
+                mcp_port = cfg.McpPort
             };
         }
 

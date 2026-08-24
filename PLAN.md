@@ -113,6 +113,16 @@
 - [x] v2 增强：新增 `hermes_bind` 支持 LAN/`+` 监听；`/health` 返回 `version`/`protocol_version`/`max_text_length`；新增 `GET /manifest` 供 skill 版本协商与缓存更新；`max_bubble_chars` 配置 + 超长自动截断
 - **验收**：构建 0 警告；/health 含版本与 max_text_length；/manifest 清单完整；token 校验；超长文字截断；文档同步
 
+## M16 MCP Streamable HTTP 服务（Python sidecar，全套双向工具）
+- [x] 调研定论：Hermes 原生支持 MCP client 且跑在局域网服务器 → 做 HTTP 服务而非 stdio；官方 C# SDK 的 HTTP 托管须引入 ASP.NET Core（部署降级），故采用 Python sidecar 翻译层，C# 零新框架依赖
+- [x] `integrations/mcp/desq-pet/server.py`：mcp SDK 2.0 `MCPServer`（1.x 的 mcp.server.fastmcp 已移除）+ streamable_http_app(json_response, stateless_http)；纯 ASGI 中间件做 Bearer 校验 + 免认证 /health；16 个工具（notify/say/speak/show_expression/play_animation/start_interaction/cancel_interaction/use_item/buy_item/set_flag/get_state/get_stats/list_capabilities/read_dialogue/read_pushlog/get_logs）全部映射现有 Debug API
+- [x] deskq 侧：`PetWindow.HandleNotify` 抽出统一推送管线（HermesListener 与新增 `POST /api/notify` 共用，loopback 免 token）；`Core/McpSidecar.cs` spawn python 子进程（py → python 回退），环境变量注入 bind/port/api_base/token（复用 hermes_token），stdout/stderr 接 DebugLog；**KILL_ON_JOB_CLOSE Job Object 防 taskkill/崩溃孤儿**
+- [x] 配置 `mcp_enabled`（null 默认开）/`mcp_bind`（127.0.0.1，`+`→0.0.0.0）/`mcp_port`（12641）；sidecar 依赖 Debug API 作上游（Release 需 debug_api_enabled: true）
+- [x] Lua `pet.hermes_info()` 加 mcp_bind/mcp_port/mcp_enabled；托盘「复制 MCP 连接信息」
+- [x] DebugApi `/api/state.mcp`（enabled/bind/port/running/pid）+ `/api/config` mcp 字段
+- **验收**：构建 0 警告；initialize 握手 + 16 工具 list（docstring 描述/schema 正确）；notify→push_log 入库；play_animation→state 确认；get_stats/read_dialogue/list_capabilities 读回；错误 token 401、未知商品 isError 映射；taskkill /F 后 sidecar 经 Job Object 回收、端口释放
+- **坑**：Microsoft Store Python 真实进程名是 python3.13.exe（python 是别名），Get-Process python 杀不到；端口被孤儿占用时 sidecar bind 失败仅记日志（v1 不自动重启）
+
 ## M15 推送记录（push_log + 推送记录窗口）
 - [x] `Persistence`：新表 `push_log(id/ts/text/emotion/tts)`（CREATE IF NOT EXISTS 零迁移）；`AppendPushLog`（65535 硬上限 + `PushLogAppended` 事件）、`ReadPushLog(limit, beforeId)`（id 升序）、`ClearPushLog`
 - [x] `HermesListener`：`/notify` 在 token/限速/JSON 全部校验通过后入库（只记成功推送）
