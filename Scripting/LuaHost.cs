@@ -252,6 +252,7 @@ public sealed class LuaHost
                 Flag = GetStr(d, "flag"),
                 Status = GetStr(d, "status"),
                 Say = GetStr(d, "say"),
+                Description = GetStr(d, "desc"),
                 Emotion = GetStr(d, "emotion"),
                 IconPath = iconPath,
                 OnBuy = onBuy.Type == DataType.Function ? () => Call(onBuy) : null,

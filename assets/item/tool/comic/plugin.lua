@@ -4,6 +4,7 @@
 
 pet.register_shop_item({
     id = "comic", title = "漫画书", kind = "tool", price = 50,
+    desc = "最新一期的漫画，窝在被窝里看，快乐就是这么简单",
     say = "今晚可以窝在被窝里看漫画了",
     on_buy = function()
         pet.log("item/comic: on_buy")

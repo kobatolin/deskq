@@ -4,6 +4,7 @@
 
 pet.register_shop_item({
     id = "lollipop", title = "棒棒糖", kind = "food", price = 5,
+    desc = "草莓味的棒棒糖，含在嘴里，烦恼都变甜了",
     effects = { mood = 5 },
     status = "interaction/eating",
     say = "甜甜的……是草莓味！",

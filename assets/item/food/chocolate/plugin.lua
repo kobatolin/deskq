@@ -4,6 +4,7 @@
 
 pet.register_shop_item({
     id = "chocolate", title = "巧克力", kind = "food", price = 25,
+    desc = "丝滑浓郁的可可，微苦回甘，吃一块心情就放晴",
     effects = { energy = 10, mood = 20 },
     status = "interaction/eating",
     say = "巧克力是正义！……就是有点甜",

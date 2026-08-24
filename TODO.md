@@ -6,6 +6,11 @@
 
 - [ ] 气泡字体、大小 config.json
 
+## 已完成（M17 商店/仓库物品描述）
+- [x] 面板布局重排容纳描述（icon 缩小上移/按钮下移/描述固定 3 行槽位）+ 描述渲染（10 汉字空间×3 行、避头点、截断「…」、12px hint 色居中）
+- [x] `desc` 字段贯通（ShopItemDef/register_shop_item/GridEntry//api/shop）+ 18 个物品补描述；四类窗口调试 API 加 move action
+- [x] 副屏截图验收商店/仓库两窗布局，构建 0 警告，文档同步
+
 ## 已完成（M16 MCP Streamable HTTP 服务）
 - [x] Python sidecar `integrations/mcp/desq-pet/server.py`（mcp SDK 2.0 MCPServer，stateless+json_response，Bearer 中间件 + /health，16 工具映射 Debug API）；deskq `McpSidecar` 拉起管理（Job Object 防孤儿）
 - [x] `PetWindow.HandleNotify` 统一推送管线 + `POST /api/notify`；config `mcp_enabled/bind/port`（token 复用 hermes）；托盘「复制 MCP 连接信息」；`/api/state.mcp`、`/api/config` mcp 字段

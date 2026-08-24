@@ -113,6 +113,14 @@
 - [x] v2 增强：新增 `hermes_bind` 支持 LAN/`+` 监听；`/health` 返回 `version`/`protocol_version`/`max_text_length`；新增 `GET /manifest` 供 skill 版本协商与缓存更新；`max_bubble_chars` 配置 + 超长自动截断
 - **验收**：构建 0 警告；/health 含版本与 max_text_length；/manifest 清单完整；token 校验；超长文字截断；文档同步
 
+## M17 商店/仓库面板物品描述
+- [x] 布局重排（`ItemGridWindow` + theme.css）：preview 180→140、icon 150→110（缩小上移）、信息行步进 24→22、按钮下边距 20→12（新旋钮 `buy.margin-bottom`）；描述区为按钮上方固定 3 行槽位（不随信息行数漂移）
+- [x] 描述渲染约定：**每行最多 10 个汉字空间**（全角=1/半角=0.5 单位计），**最多 3 行**，超出第 3 行截断加「…」；避头点规则（行首标点挤压回上一行）；样式 12px hint 棕色居中（新选择器 `.shop.desc.color`，回落 hint-color）
+- [x] 数据流：`ShopItemDef.Description` + `register_shop_item` 读 `desc` 字段 + `GridEntry.Desc`；`/api/shop` 返回加 `desc`
+- [x] 18 个物品 plugin.lua 全部补 `desc`（food×9/gift×4/tool×5，每条 ≤30 汉字单位，贴合各物品 say 语气）
+- [x] 调试 API 四类窗口（shop/inventory/chat/push）加 `move` action（x/y 必填），验证时窗口挪副屏居中不挡主屏
+- **验收**：构建 0 警告；`/api/shop` 18 件 desc 齐全；商店窗（饭团 3 行描述/价格行/购买按钮下移）与仓库窗（使用按钮/×N 徽标）截图核对通过；副屏（2752,-285 竖屏）截图无遮挡
+
 ## M16 MCP Streamable HTTP 服务（Python sidecar，全套双向工具）
 - [x] 调研定论：Hermes 原生支持 MCP client 且跑在局域网服务器 → 做 HTTP 服务而非 stdio；官方 C# SDK 的 HTTP 托管须引入 ASP.NET Core（部署降级），故采用 Python sidecar 翻译层，C# 零新框架依赖
 - [x] `integrations/mcp/desq-pet/server.py`：mcp SDK 2.0 `MCPServer`（1.x 的 mcp.server.fastmcp 已移除）+ streamable_http_app(json_response, stateless_http)；纯 ASGI 中间件做 Bearer 校验 + 免认证 /health；16 个工具（notify/say/speak/show_expression/play_animation/start_interaction/cancel_interaction/use_item/buy_item/set_flag/get_state/get_stats/list_capabilities/read_dialogue/read_pushlog/get_logs）全部映射现有 Debug API

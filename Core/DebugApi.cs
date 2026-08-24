@@ -468,8 +468,11 @@ public sealed class DebugApi : IDisposable
                         win.ScrollBy(delta);
                         break;
                     }
+                    case "move":
+                        RequireInventoryWindow().Location = MoveTo(doc);
+                        break;
                     default:
-                        throw new ApiError(400, $"未知 action [{action}]（open/close/tab/select/scroll）");
+                        throw new ApiError(400, $"未知 action [{action}]（open/close/tab/select/scroll/move）");
                 }
                 return InventoryWindowState();
             });
@@ -484,6 +487,7 @@ public sealed class DebugApi : IDisposable
                 i.Price,
                 effects = i.Effects,
                 i.Emotion,
+                desc = i.Description,
                 has_icon = i.IconPath != null
             }).ToList());
 
@@ -535,8 +539,11 @@ public sealed class DebugApi : IDisposable
                         win.ScrollBy(delta);
                         break;
                     }
+                    case "move":
+                        RequireShopWindow().Location = MoveTo(doc);
+                        break;
                     default:
-                        throw new ApiError(400, $"未知 action [{action}]（open/close/tab/select/scroll）");
+                        throw new ApiError(400, $"未知 action [{action}]（open/close/tab/select/scroll/move）");
                 }
                 return ShopWindowState();
             });
@@ -850,10 +857,22 @@ public sealed class DebugApi : IDisposable
             case "older":
                 Require().LoadOlder();
                 break;
+            case "move":
+                Require().Location = MoveTo(doc);
+                break;
             default:
-                throw new ApiError(400, $"未知 action [{action}]（open/close/scroll/older）");
+                throw new ApiError(400, $"未知 action [{action}]（open/close/scroll/older/move）");
         }
         return LogWindowState(get());
+    }
+
+    /// <summary>窗口 move action 的目标坐标（x 与 y 均必填，避免缺省轴歧义）</summary>
+    private static Point MoveTo(JsonElement doc)
+    {
+        if (!(doc.TryGetProperty("x", out var xv) && xv.ValueKind == JsonValueKind.Number &&
+              doc.TryGetProperty("y", out var yv) && yv.ValueKind == JsonValueKind.Number))
+            throw new ApiError(400, "move 需要同时提供 x 与 y");
+        return new Point(xv.GetInt32(), yv.GetInt32());
     }
 
     private static JsonElement RequireBody(string? body)

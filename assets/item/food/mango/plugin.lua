@@ -4,6 +4,7 @@
 
 pet.register_shop_item({
     id = "mango", title = "芒果", kind = "food", price = 15,
+    desc = "金黄饱满的芒果，果肉软糯多汁，热带阳光的味道",
     effects = { energy = 12, mood = 8 },
     status = "interaction/eating",
     say = "芒果！甜甜的，咱最喜欢了~",

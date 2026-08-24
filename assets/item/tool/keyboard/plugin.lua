@@ -4,6 +4,7 @@
 
 pet.register_shop_item({
     id = "keyboard", title = "键盘", kind = "tool", price = 150,
+    desc = "哒哒作响的机械键盘，敲起来节奏感十足，码字都带风",
     say = "哒哒哒，新键盘敲起来真带劲",
     on_buy = function()
         pet.log("item/keyboard: on_buy")

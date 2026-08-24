@@ -34,7 +34,7 @@ public sealed class ShopWindow : ItemGridWindow
         _shop.Items
             .Where(i => i.Kind.Equals(kind, StringComparison.OrdinalIgnoreCase))
             .Select(i => new GridEntry(i.Id, i.Title, i.Kind, i.IconPath,
-                $"{i.Price} 金", i.Effects, i))
+                $"{i.Price} 金", i.Effects, i, i.Description))
             .ToList();
 
     protected override bool ActionVisible(GridEntry entry) => true;

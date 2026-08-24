@@ -4,6 +4,7 @@
 
 pet.register_shop_item({
     id = "hairpin", title = "星星发卡", kind = "gift", price = 45,
+    desc = "闪闪发亮的星星发卡，别在发间，走路都会发光",
     effects = { mood = 8, favorability = 12 },
     status = "action/feelinghigh",
     say = "帮我戴上？……好看吗？",

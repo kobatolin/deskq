@@ -17,10 +17,10 @@ public abstract class ItemGridWindow : Form
         ["exp"] = "经验", ["money"] = "金钱"
     };
 
-    /// <summary>网格条目：徽标（价格/数量）与效果摘要在面板显示</summary>
+    /// <summary>网格条目：徽标（价格/数量）与效果摘要在面板显示；Desc 为面板描述（可选）</summary>
     protected sealed record GridEntry(
         string Id, string Title, string Kind, string? IconPath,
-        string Badge, IReadOnlyDictionary<string, int> Effects, ShopItemDef? Def);
+        string Badge, IReadOnlyDictionary<string, int> Effects, ShopItemDef? Def, string? Desc);
 
     private readonly string _prefix;
     private readonly Theme _theme;
@@ -52,7 +52,12 @@ public abstract class ItemGridWindow : Form
     private readonly int _badgeW, _badgeH, _badgeRadius;
     private readonly Color _badgeBg, _badgeFg;
     private readonly int _panelPad, _panelRadius, _previewIconSize, _previewRadius;
-    private readonly Color _panelBg, _panelBorder, _previewBg, _hintColor;
+    private readonly Color _panelBg, _panelBorder, _previewBg, _hintColor, _descColor;
+
+    // 描述排版约定：每行最多 10 个汉字空间（全角=1，半角=0.5），最多 3 行，行高 20
+    private const int DescMaxUnitsPerLine = 10;
+    private const int DescMaxLines = 3;
+    private const int DescLineHeight = 20;
     private readonly int _actionPressedOffset, _actionDisabledAlpha;
     private readonly int _scrollWidth, _scrollMarginRight;
     private readonly Color _scrollColor, _scrollThumb;
@@ -132,17 +137,20 @@ public abstract class ItemGridWindow : Form
         _panelBorder = TGetColor("panel", "border-color", Color.FromArgb(0xE0, 0xCF, 0xA8));
         _hintColor = TGetColor("panel", "hint-color", Color.FromArgb(0xB0, 0x89, 0x68));
         _previewRect = new Rectangle(_panelRect.X + _panelPad, _panelRect.Y + _panelPad,
-            _panelRect.Width - _panelPad * 2, TGetInt("preview", "height", 180));
-        _previewIconSize = TGetInt("preview", "icon-size", 150);
+            _panelRect.Width - _panelPad * 2, TGetInt("preview", "height", 140));
+        _previewIconSize = TGetInt("preview", "icon-size", 110);
         _previewRadius = TGetInt("preview", "corner-radius", 12);
         _previewBg = TGetColor("preview", "background-color", Color.FromArgb(0xFB, 0xF3, 0xE4));
+
+        // 描述区：按钮上方的固定 3 行槽位（每行最多 10 个汉字空间）
+        _descColor = TGetColor("desc", "color", _hintColor);
 
         // buy 按钮图同为窗口专属素材（图上带文字），不回落；无素材时 GDI 自绘 ActionText
         _actionImage = _theme.GetImage(Sel("buy"), "image");
         var actionW = TGetInt("buy", "width", 220);
         var actionH = TGetInt("buy", "height", 81);
         _actionRect = new Rectangle(_panelRect.X + (_panelRect.Width - actionW) / 2,
-            _panelRect.Bottom - _panelPad - actionH, actionW, actionH);
+            _panelRect.Bottom - TGetInt("buy", "margin-bottom", 20) - actionH, actionW, actionH);
         _actionPressedOffset = TGetInt("buy", "pressed-offset", 2);
         _actionDisabledAlpha = Math.Clamp(TGetInt("buy", "disabled-alpha", 110), 0, 255);
 
@@ -667,8 +675,19 @@ public abstract class ItemGridWindow : Form
             foreach (var line in PanelLines(entry))
             {
                 g.DrawString(line, _fontPanel, textBrush,
-                    new Rectangle(textX, y, textWidth, 22), centerFmt);
-                y += 24;
+                    new Rectangle(textX, y, textWidth, 20), centerFmt);
+                y += 22;
+            }
+
+            // 描述：按钮上方的固定槽位（顶对齐），12px hint 色居中
+            if (entry.Desc is { Length: > 0 } desc)
+            {
+                var descLines = WrapDescription(desc);
+                var descTop = _actionRect.Y - 26 - 4 - DescMaxLines * DescLineHeight;
+                using var descBrush = new SolidBrush(_descColor);
+                for (var i = 0; i < descLines.Count; i++)
+                    g.DrawString(descLines[i], _fontPanel, descBrush,
+                        new Rectangle(textX, descTop + i * DescLineHeight, textWidth, 20), centerFmt);
             }
         }
 
@@ -681,6 +700,36 @@ public abstract class ItemGridWindow : Form
         }
 
         DrawActionButton(g, entry);
+    }
+
+    /// <summary>描述换行：按显示宽度单位（全角=1，半角=0.5）每行最多 10 单位、
+    /// 最多 3 行；超出在第 3 行末截断加「…」。避头点：行首标点挤压到上一行（允许上一行微超）</summary>
+    protected static List<string> WrapDescription(string text)
+    {
+        const string noLineStart = "，。、；：？！）】》」』…”’~";
+        var lines = new List<string>();
+        var sb = new System.Text.StringBuilder();
+        double units = 0;
+        foreach (var c in text.Where(c => c is not ('\n' or '\r')))
+        {
+            // 0x2E80 起为 CJK 部首/假名/表意文字/全角区，近似按全角计
+            var u = c < 0x2E80 ? 0.5 : 1.0;
+            if (units + u > DescMaxUnitsPerLine && sb.Length > 0 && !noLineStart.Contains(c))
+            {
+                lines.Add(sb.ToString());
+                sb.Clear();
+                units = 0;
+                if (lines.Count == DescMaxLines)
+                {
+                    lines[^1] = lines[^1].TrimEnd() + "…";
+                    return lines;
+                }
+            }
+            sb.Append(c);
+            units += u;
+        }
+        if (sb.Length > 0) lines.Add(sb.ToString());
+        return lines;
     }
 
     private void DrawActionButton(Graphics g, GridEntry? entry)

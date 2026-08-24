@@ -4,6 +4,7 @@
 
 pet.register_shop_item({
     id = "onigiri", title = "饭团", kind = "food", price = 10,
+    desc = "海苔裹着热腾腾的米饭，捏成三角的小幸福，咬一口元气满满",
     effects = { energy = 15 },
     status = "interaction/eating",
     say = "啊呜啊呜……饭团真好吃",

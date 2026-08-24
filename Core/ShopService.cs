@@ -10,6 +10,8 @@ public sealed class ShopItemDef
     public string? Flag { get; init; }
     public string? Status { get; init; }
     public string? Say { get; init; }
+    /// <summary>面板描述（商店/仓库选中物品时显示；排版约定每行最多 10 个汉字空间、最多 3 行）</summary>
+    public string? Description { get; init; }
     /// <summary>使用时弹出的心情图标 key（gift 购买即触发）</summary>
     public string? Emotion { get; init; }
     /// <summary>物品目录下的 icon.png 绝对路径（无则为 null），供今后商店 UI 使用</summary>

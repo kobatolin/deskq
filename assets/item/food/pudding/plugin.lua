@@ -4,6 +4,7 @@
 
 pet.register_shop_item({
     id = "pudding", title = "布丁", kind = "food", price = 18,
+    desc = "Duang Duang 的焦糖布丁，滑嫩 Q 弹，一口就融化",
     effects = { energy = 8, mood = 18 },
     status = "interaction/eating",
     say = "Duang~duang~的，是幸福的味道！",

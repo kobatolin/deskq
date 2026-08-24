@@ -40,7 +40,8 @@ public sealed class InventoryWindow : ItemGridWindow
             {
                 var def = _shop.Find(kv.Key);
                 return new GridEntry(kv.Key, def?.Title ?? kv.Key, def?.Kind ?? "food",
-                    def?.IconPath, $"×{kv.Value}", def?.Effects ?? new Dictionary<string, int>(), def);
+                    def?.IconPath, $"×{kv.Value}", def?.Effects ?? new Dictionary<string, int>(), def,
+                    def?.Description);
             })
             .Where(e => e.Kind.Equals(kind, StringComparison.OrdinalIgnoreCase))
             .ToList();

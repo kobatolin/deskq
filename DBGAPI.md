@@ -72,10 +72,10 @@ dry 模式走完整后续管线：缓存 + dialogue_log 落库 + 好感/经验 +
 | GET | `/api/inventory` | - | 仓库物品 `{id: count}` |
 | POST | `/api/inventory` | `{"item":"onigiri","count":3}` | 直接设置库存数量（测试用，0=移除） |
 | POST | `/api/inventory/use` | `{"item":"onigiri"}` | 使用仓库食物（消耗 1 并应用 effects） |
-| GET | `/api/shop` | - | 已注册商品列表（id/title/kind/price/effects/emotion/has_icon） |
-| POST | `/api/shop-window` | `{"action":"open"}` | 商店窗口控制：open/close/tab/select/scroll；tab 需 `tab`，select 需 `id`，scroll 需 `delta`；返回窗口状态 |
-| POST | `/api/inventory-window` | `{"action":"open"}` | 仓库窗口控制：open/close/tab/select/scroll（参数同 shop-window）；返回窗口状态（含 selected_count） |
-| POST | `/api/chat-window` | `{"action":"open"}` | 对话记录窗口控制：open/close/scroll/older；scroll 需 `delta`，older 向前翻页；返回窗口状态（loaded/has_older/scroll） |
+| GET | `/api/shop` | - | 已注册商品列表（id/title/kind/price/effects/emotion/desc/has_icon） |
+| POST | `/api/shop-window` | `{"action":"open"}` | 商店窗口控制：open/close/tab/select/scroll/move；tab 需 `tab`，select 需 `id`，scroll 需 `delta`，move 需 `x`+`y`；返回窗口状态 |
+| POST | `/api/inventory-window` | `{"action":"open"}` | 仓库窗口控制：open/close/tab/select/scroll/move（参数同 shop-window）；返回窗口状态（含 selected_count） |
+| POST | `/api/chat-window` | `{"action":"open"}` | 对话记录窗口控制：open/close/scroll/older/move；scroll 需 `delta`，older 向前翻页，move 需 `x`+`y`；返回窗口状态（loaded/has_older/scroll） |
 | GET | `/api/pushlog?limit=N&before_id=ID` | - | SQLite push_log（hermes 推送记录，字段 id/ts/text/emotion/tts，返回 id 升序） |
 | POST | `/api/push-window` | `{"action":"open"}` | 推送记录窗口控制（action 同 chat-window） |
 | POST | `/api/shop/buy` | `{"id":"onigiri"}` | 购买；金钱不足/未知商品 400 |

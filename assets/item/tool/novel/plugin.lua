@@ -4,6 +4,7 @@
 
 pet.register_shop_item({
     id = "novel", title = "小说", kind = "tool", price = 60,
+    desc = "追了很久的长篇小说，新的一卷，今晚熬夜也要看完",
     say = "这本书咱追了好久了",
     on_buy = function()
         pet.log("item/novel: on_buy")

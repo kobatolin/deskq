@@ -138,16 +138,22 @@ shop {
 }
 
 .shop.preview {
-  height: 180;
-  icon-size: 150;
+  height: 140;
+  icon-size: 110;
   background-color: #FBF3E4;
   corner-radius: 12;
+}
+
+/* 描述：按钮上方固定 3 行槽位（每行最多 10 个汉字空间），缺失回落 panel.hint-color */
+.shop.desc {
+  color: #B08968;
 }
 
 .shop.buy {
   image: shop_buy.png;
   width: 220;
   height: 81;
+  margin-bottom: 12;
   pressed-offset: 2;
   pressed-brightness: 1.15;
   disabled-alpha: 110;

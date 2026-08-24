@@ -4,6 +4,7 @@
 
 pet.register_shop_item({
     id = "ramen", title = "拉面", kind = "food", price = 25,
+    desc = "热气腾腾的豚骨拉面，汤头浓郁，吸溜一口超满足",
     effects = { energy = 25, mood = 5 },
     status = "interaction/eating",
     say = "吸溜吸溜……汤都喝完了！",

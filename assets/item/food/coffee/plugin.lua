@@ -4,6 +4,7 @@
 
 pet.register_shop_item({
     id = "coffee", title = "咖啡", kind = "food", price = 12,
+    desc = "现磨的醇香咖啡，苦尽甘来，一杯下肚精神抖擞",
     effects = { energy = 8, mood = 3 },
     status = "interaction/eating",
     say = "唔，有点苦……但是精神了！",

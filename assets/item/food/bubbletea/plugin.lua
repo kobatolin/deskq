@@ -4,6 +4,7 @@
 
 pet.register_shop_item({
     id = "bubbletea", title = "奶茶", kind = "food", price = 15,
+    desc = "咕嘟咕嘟的珍珠奶茶，Q 弹有嚼劲，甜到心尖尖上",
     effects = { energy = 10, mood = 10 },
     status = "interaction/eating",
     say = "咕嘟咕嘟……珍珠好 Q 弹",
