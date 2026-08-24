@@ -42,6 +42,8 @@ public sealed class LlmConfig
     public int BubbleDurationMaxSec { get; set; } = 12;
     /// <summary>心情图标默认显示秒数（调用点显式传参优先）</summary>
     public int ExpressionDurationSec { get; set; } = 3;
+    /// <summary>对话窗口发送键位：enter（Enter 发送/Ctrl+Enter 换行）或 ctrl_enter（反向）</summary>
+    public string ChatSendShortcut { get; set; } = "enter";
     public string? ApiKey { get; private set; }
 
     public bool? DebugApiEnabled { get; set; }
@@ -163,6 +165,11 @@ public sealed class LlmConfig
             if (root.TryGetProperty("mcp_bind", out var mb) && mb.ValueKind == JsonValueKind.String)
                 cfg.McpBind = mb.GetString()!;
             if (root.TryGetProperty("mcp_port", out var mp)) cfg.McpPort = mp.GetInt32();
+            if (root.TryGetProperty("chat_send_shortcut", out var css) && css.ValueKind == JsonValueKind.String)
+            {
+                var v = css.GetString();
+                if (v is "enter" or "ctrl_enter") cfg.ChatSendShortcut = v;
+            }
         }
         catch
         {
@@ -224,7 +231,8 @@ public sealed class LlmConfig
             max_bubble_chars = MaxBubbleChars,
             mcp_enabled = McpEnabled,
             mcp_bind = McpBind,
-            mcp_port = McpPort
+            mcp_port = McpPort,
+            chat_send_shortcut = ChatSendShortcut
         }, new JsonSerializerOptions { WriteIndented = true });
         File.WriteAllText(_path, json);
     }

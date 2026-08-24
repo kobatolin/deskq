@@ -113,6 +113,15 @@
 - [x] v2 增强：新增 `hermes_bind` 支持 LAN/`+` 监听；`/health` 返回 `version`/`protocol_version`/`max_text_length`；新增 `GET /manifest` 供 skill 版本协商与缓存更新；`max_bubble_chars` 配置 + 超长自动截断
 - **验收**：构建 0 警告；/health 含版本与 max_text_length；/manifest 清单完整；token 校验；超长文字截断；文档同步
 
+## M18 对话窗口（输入区 + 多行 + 思考中占位 + 可缩放）
+- [x] `ChatLogWindow` 重构：去 sealed、主题选择器走 `prefix`（chatlog/chat）、布局按当前 Size 动态计算（theme 绝对值解释为参考尺寸下的边距）、钩子 `ExtraTailMsgs`/`TryHandleMouseDown`/`OnAfterLogAppended`、`Relayout`/`StickToBottom` 保护方法、无时间戳消息跳过 ts 行、OnResize 重算 Region
+- [x] 新 `Ui/ChatWindow`（继承 ChatLogWindow，prefix=chat，标题「对话」）：底部输入区 = 无边框多行 TextBox（自绘圆角底框）+ 自绘「发送」按钮（busy 置灰）+ 快捷键提示行；**八向拖动缩放**（WM_NCHITTEST 交 Windows 原生处理，WM_GETMINMAXINFO 最小 360×480）
+- [x] 发送键位 config `chat_send_shortcut`：`enter`（默认，Enter 发送/Ctrl+Enter 换行）/ `ctrl_enter`（反向）；多行输入经 AcceptsReturn
+- [x] 发送管线重构：`ApplyChatResult` 拆 `AppendUserMessage` + `ApplyAssistantReply`；`SubmitChatAsync`（用户消息立即入库即时显示 → `ChatThinkingChanged(true)` → LLM → 回复落地）；**思考中占位**仅窗口内左气泡（400ms 点点动画，不入库），失败显示临时错误气泡（不入库）；avatar 气泡不再显示「思考中」
+- [x] 菜单合并：托盘/avatar 的「对话」+「对话记录」合并为一个「对话」入口开新窗；InputDialog 仅剩设置 API Key 用途
+- [x] 调试 API：`/api/chat-window` action 扩为 open/close/scroll/older/move/resize/input/send（send 支持 `mode:"dry"` 免 token 全管线，600ms 时延让占位可见）；`state.chat_window` 加 thinking/input_chars/width/height；`/api/config` 加 chat_send_shortcut
+- **验收**：构建 0 警告；open（默认 480×720）/move/resize（560×760）/input/send dry 全过；busy 期间 send 被拒（sent=false）；思考中占位与回复气泡截图核对（副屏）；用户/助手多行气泡正常入库；托盘菜单合并确认；推送记录窗回归无异常
+
 ## M17 商店/仓库面板物品描述
 - [x] 布局重排（`ItemGridWindow` + theme.css）：preview 180→140、icon 150→110（缩小上移）、信息行步进 24→22、按钮下边距 20→12（新旋钮 `buy.margin-bottom`）；描述区为按钮上方固定 3 行槽位（不随信息行数漂移）
 - [x] 描述渲染约定：**每行最多 10 个汉字空间**（全角=1/半角=0.5 单位计），**最多 3 行**，超出第 3 行截断加「…」；避头点规则（行首标点挤压回上一行）；样式 12px hint 棕色居中（新选择器 `.shop.desc.color`，回落 hint-color）

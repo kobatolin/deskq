@@ -61,6 +61,7 @@ Windows 平台桌面宠物，支持 TTS 语音、接入 OpenAI 兼容 LLM endpoi
 17. 对话记录查看：`Ui/ChatLogWindow` 竖窗聊天气泡风（assistant 左/user 右）；`dialogue_log` 全文存储（硬上限 65535 字符，气泡的 max_bubble_chars 仅截断显示文本），`ReadDialogue` 按 beforeId 分页、固定返回 id 升序；窗口首载 50 条贴底、滚顶自动翻页（保持视口不跳）、订阅 `DialogueAppended` 实时刷新
 18. 推送记录：hermes `/notify` 校验通过后入库 `push_log(id/ts/text/emotion/tts)`（只记成功推送）；日志查看窗口数据源泛化为 `LogSource`（标题/取页/映射/订阅注入），对话记录与推送记录共用 `ChatLogWindow` 实现；推送记录全部左侧气泡、时间戳后附 emotion/TTS 标记
 19. MCP 服务：agent 双向接口走标准 MCP（Streamable HTTP），但以 **Python sidecar**（`integrations/mcp/desq-pet/server.py`，mcp SDK 2.0 MCPServer）而非 C# 进程内实现——官方 C# SDK 的 HTTP 托管须引入 ASP.NET Core 运行时（部署降级），sidecar 把 16 个工具翻译到现有 Debug API，C# 零新框架依赖；deskq 经 `McpSidecar` 拉起子进程并注入环境变量（bind/port/api_base/token，token 复用 hermes_token），Job Object 保证随主进程回收；推送统一管线 `PetWindow.HandleNotify` 供 hermes `/notify` 与 MCP 共用；原 12640 `/notify` 保留给 cron/哑客户端
+20. 对话窗口：`Ui/ChatWindow` 继承 `ChatLogWindow` 复用日志渲染/分页/主题，主题选择器按 `prefix` 区分（chatlog=推送记录/chat=对话），theme 中布局绝对值解释为「参考尺寸边距」使窗口可八向拖缩放（WM_NCHITTEST 原生处理）；输入区用真实多行 TextBox（无边框盖在自绘底框上）而非全自绘，换取 IME/选中/剪贴板正确性；发送管线用户消息**先入库即时显示**再请求 LLM（`ApplyChatResult` 拆为 AppendUserMessage/ApplyAssistantReply），「思考中」占位为窗口内伪消息（不入库、400ms 点点动画），发送键位 `chat_send_shortcut` 可配（enter/ctrl_enter）
 
 ## 目录结构
 ```

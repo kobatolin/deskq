@@ -7,9 +7,11 @@ namespace desq.Ui;
 /// 日志查看窗口：竖窗聊天气泡风（user 右/其余左），滚动自动分页 + 实时刷新 + 空状态。
 /// 数据源由 LogSource 注入：对话记录（dialogue_log）与推送记录（push_log）共用本实现。
 /// 数据全文渲染（日志不受气泡 max_bubble_chars 显示上限影响，存库硬上限 Persistence.DialogueMaxChars=65535）。
-/// 样式走 theme.css 的 chatlog.* 选择器。
+/// 样式走 theme.css 的 &lt;prefix&gt;.* 选择器（默认 chatlog；ChatWindow 传 chat）。
+/// 布局按当前 Size 动态计算：theme 中 title/close/list 的绝对值解释为「参考尺寸下的边距」，
+/// 派生类（ChatWindow）据此支持拖动缩放，本类默认固定尺寸下行为不变。
 /// </summary>
-public sealed class ChatLogWindow : Form
+public class ChatLogWindow : Form
 {
     private const int PageSize = 50;
 
@@ -48,7 +50,7 @@ public sealed class ChatLogWindow : Form
         h => p.PushLogAppended += h,
         h => p.PushLogAppended -= h);
 
-    private sealed class Msg
+    protected sealed class Msg
     {
         public long Id;
         public string Ts = "";
@@ -72,10 +74,12 @@ public sealed class ChatLogWindow : Form
     private Point _dragOffset;
     private bool _hoverClose;
 
-    // 布局（构造时从 theme 解析）
+    // 布局（构造时从 theme 解析度量；矩形按当前 Size 动态计算）
     private readonly int _corner, _borderWidth;
     private readonly Color _bg, _borderColor, _textColor;
-    private readonly Rectangle _titleRect, _closeRect, _listRect;
+    private readonly int _titleHeight;
+    private readonly int _closeSize, _closeY, _closeMarginRight;
+    private readonly int _listX, _listY, _listMarginRight, _listMarginBottom;
     private readonly Color _titleColor, _closeColor, _closeHover;
     private readonly int _listSpacing;
     private readonly int _bubbleMaxW, _bubblePadX, _bubblePadY, _bubbleRadius;
@@ -87,57 +91,62 @@ public sealed class ChatLogWindow : Form
     private readonly Color _scrollColor, _scrollThumb;
     private readonly Font _fontTitle, _fontMsg, _fontTs, _fontEmpty;
 
-    public ChatLogWindow(LogSource source, ThemeManager themes, string themeName)
+    public ChatLogWindow(LogSource source, ThemeManager themes, string themeName, string prefix = "chatlog")
     {
         _source = source;
         _theme = themes.Load(themeName);
         var t = _theme;
 
-        var winW = t.GetInt("chatlog", "width", 480);
-        var winH = t.GetInt("chatlog", "height", 640);
-        _corner = t.GetInt("chatlog", "corner-radius", 24);
-        _borderWidth = t.GetInt("chatlog", "border-width", 4);
-        _bg = t.GetColor("chatlog", "background-color", Color.FromArgb(0xFB, 0xF3, 0xE4));
-        _borderColor = t.GetColor("chatlog", "border-color", Color.FromArgb(0x8B, 0x6B, 0x3D));
-        _textColor = t.GetColor("chatlog", "color", Color.FromArgb(0x5A, 0x4A, 0x32));
+        var winW = t.GetInt(prefix, "width", 480);
+        var winH = t.GetInt(prefix, "height", 640);
+        _corner = t.GetInt(prefix, "corner-radius", 24);
+        _borderWidth = t.GetInt(prefix, "border-width", 4);
+        _bg = t.GetColor(prefix, "background-color", Color.FromArgb(0xFB, 0xF3, 0xE4));
+        _borderColor = t.GetColor(prefix, "border-color", Color.FromArgb(0x8B, 0x6B, 0x3D));
+        _textColor = t.GetColor(prefix, "color", Color.FromArgb(0x5A, 0x4A, 0x32));
 
-        _titleRect = new Rectangle(0, 0, winW, t.GetInt(".chatlog.title", "height", 56));
-        _titleColor = t.GetColor(".chatlog.title", "color", Color.FromArgb(0x7A, 0x5C, 0x2E));
+        _titleHeight = t.GetInt($".{prefix}.title", "height", 56);
+        _titleColor = t.GetColor($".{prefix}.title", "color", Color.FromArgb(0x7A, 0x5C, 0x2E));
 
-        var closeSize = t.GetInt(".chatlog.close", "size", 28);
-        _closeRect = new Rectangle(t.GetInt(".chatlog.close", "x", 432),
-            t.GetInt(".chatlog.close", "y", 14), closeSize, closeSize);
-        _closeColor = t.GetColor(".chatlog.close", "color", Color.FromArgb(0xB0, 0x89, 0x68));
-        _closeHover = t.GetColor(".chatlog.close", "hover-color", Color.FromArgb(0xE7, 0x6F, 0x51));
+        _closeSize = t.GetInt($".{prefix}.close", "size", 28);
+        var closeX = t.GetInt($".{prefix}.close", "x", 432);
+        _closeY = t.GetInt($".{prefix}.close", "y", 14);
+        _closeMarginRight = winW - closeX - _closeSize;
+        _closeColor = t.GetColor($".{prefix}.close", "color", Color.FromArgb(0xB0, 0x89, 0x68));
+        _closeHover = t.GetColor($".{prefix}.close", "hover-color", Color.FromArgb(0xE7, 0x6F, 0x51));
 
-        _listRect = new Rectangle(t.GetInt(".chatlog.list", "x", 16), t.GetInt(".chatlog.list", "y", 64),
-            t.GetInt(".chatlog.list", "width", 448), t.GetInt(".chatlog.list", "height", 560));
-        _listSpacing = t.GetInt(".chatlog.list", "spacing", 10);
+        _listX = t.GetInt($".{prefix}.list", "x", 16);
+        _listY = t.GetInt($".{prefix}.list", "y", 64);
+        var listW = t.GetInt($".{prefix}.list", "width", 448);
+        var listH = t.GetInt($".{prefix}.list", "height", 560);
+        _listMarginRight = winW - _listX - listW;
+        _listMarginBottom = winH - _listY - listH;
+        _listSpacing = t.GetInt($".{prefix}.list", "spacing", 10);
 
-        _bubbleMaxW = t.GetInt(".chatlog.bubble", "max-width", 320);
-        _bubblePadX = t.GetInt(".chatlog.bubble", "pad-x", 12);
-        _bubblePadY = t.GetInt(".chatlog.bubble", "pad-y", 10);
-        _bubbleRadius = t.GetInt(".chatlog.bubble", "corner-radius", 14);
-        _assistBg = t.GetColor(".chatlog.bubble.assistant", "background-color", Color.FromArgb(0xFF, 0xF8, 0xEC));
-        _assistBorder = t.GetColor(".chatlog.bubble.assistant", "border-color", Color.FromArgb(0xE0, 0xCF, 0xA8));
-        _assistFg = t.GetColor(".chatlog.bubble.assistant", "color", Color.FromArgb(0x5A, 0x4A, 0x32));
-        _userBg = t.GetColor(".chatlog.bubble.user", "background-color", Color.FromArgb(0xF4, 0xA2, 0x59));
-        _userBorder = t.GetColor(".chatlog.bubble.user", "border-color", Color.FromArgb(0xE0, 0x8B, 0x3C));
-        _userFg = t.GetColor(".chatlog.bubble.user", "color", Color.White);
+        _bubbleMaxW = t.GetInt($".{prefix}.bubble", "max-width", 320);
+        _bubblePadX = t.GetInt($".{prefix}.bubble", "pad-x", 12);
+        _bubblePadY = t.GetInt($".{prefix}.bubble", "pad-y", 10);
+        _bubbleRadius = t.GetInt($".{prefix}.bubble", "corner-radius", 14);
+        _assistBg = t.GetColor($".{prefix}.bubble.assistant", "background-color", Color.FromArgb(0xFF, 0xF8, 0xEC));
+        _assistBorder = t.GetColor($".{prefix}.bubble.assistant", "border-color", Color.FromArgb(0xE0, 0xCF, 0xA8));
+        _assistFg = t.GetColor($".{prefix}.bubble.assistant", "color", Color.FromArgb(0x5A, 0x4A, 0x32));
+        _userBg = t.GetColor($".{prefix}.bubble.user", "background-color", Color.FromArgb(0xF4, 0xA2, 0x59));
+        _userBorder = t.GetColor($".{prefix}.bubble.user", "border-color", Color.FromArgb(0xE0, 0x8B, 0x3C));
+        _userFg = t.GetColor($".{prefix}.bubble.user", "color", Color.White);
 
-        _tsHeight = t.GetInt(".chatlog.ts", "height", 16);
-        _tsColor = t.GetColor(".chatlog.ts", "color", Color.FromArgb(0xB0, 0x89, 0x68));
-        _emptyColor = t.GetColor(".chatlog.empty", "color", Color.FromArgb(0xB0, 0x89, 0x68));
+        _tsHeight = t.GetInt($".{prefix}.ts", "height", 16);
+        _tsColor = t.GetColor($".{prefix}.ts", "color", Color.FromArgb(0xB0, 0x89, 0x68));
+        _emptyColor = t.GetColor($".{prefix}.empty", "color", Color.FromArgb(0xB0, 0x89, 0x68));
 
-        _scrollWidth = t.GetInt(".chatlog.scroll", "width", 6);
-        _scrollMarginRight = t.GetInt(".chatlog.scroll", "margin-right", 4);
-        _scrollColor = t.GetColor(".chatlog.scroll", "color", Color.FromArgb(0xE8, 0xDC, 0xC0));
-        _scrollThumb = t.GetColor(".chatlog.scroll", "thumb-color", Color.FromArgb(0xB0, 0x89, 0x68));
+        _scrollWidth = t.GetInt($".{prefix}.scroll", "width", 6);
+        _scrollMarginRight = t.GetInt($".{prefix}.scroll", "margin-right", 4);
+        _scrollColor = t.GetColor($".{prefix}.scroll", "color", Color.FromArgb(0xE8, 0xDC, 0xC0));
+        _scrollThumb = t.GetColor($".{prefix}.scroll", "thumb-color", Color.FromArgb(0xB0, 0x89, 0x68));
 
-        _fontTitle = t.CreateFont(".chatlog.title", 18f);
-        _fontMsg = t.CreateFont(".chatlog.bubble", 12f);
-        _fontTs = t.CreateFont(".chatlog.ts", 9f);
-        _fontEmpty = t.CreateFont(".chatlog.empty", 14f);
+        _fontTitle = t.CreateFont($".{prefix}.title", 18f);
+        _fontMsg = t.CreateFont($".{prefix}.bubble", 12f);
+        _fontTs = t.CreateFont($".{prefix}.ts", 9f);
+        _fontEmpty = t.CreateFont($".{prefix}.empty", 14f);
 
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
@@ -155,6 +164,49 @@ public sealed class ChatLogWindow : Form
         ReloadInitial();
         _source.Subscribe(OnLogAppended);
     }
+
+    /// <summary>主题（派生类读取输入区等附加选择器）</summary>
+    protected Theme ThemeRef => _theme;
+
+    // ===== 动态布局（theme 绝对值解释为参考尺寸下的边距） =====
+
+    private Rectangle TitleRect => new(0, 0, Width, _titleHeight);
+    private Rectangle CloseRect => new(Width - _closeMarginRight - _closeSize, _closeY, _closeSize, _closeSize);
+
+    /// <summary>消息列表区（随窗口尺寸伸缩；派生类经 theme 边距预留输入区）</summary>
+    protected Rectangle ListRect => new(_listX, _listY,
+        Width - _listX - _listMarginRight, Height - _listY - _listMarginBottom);
+
+    // ===== 派生类钩子 =====
+
+    /// <summary>追加在消息列表末尾的伪消息（如「思考中」占位，不入库）</summary>
+    protected virtual IEnumerable<Msg> ExtraTailMsgs => Enumerable.Empty<Msg>();
+
+    /// <summary>左键按下时优先处理（如发送按钮）；返回 true 则不走窗口拖动</summary>
+    protected virtual bool TryHandleMouseDown(Point p) => false;
+
+    /// <summary>日志追加事件处理完后的通知（派生类清理临时提示）</summary>
+    protected virtual void OnAfterLogAppended()
+    {
+    }
+
+    /// <summary>标记布局失效（派生类在伪消息增删/内容变化后调用）</summary>
+    protected void Relayout()
+    {
+        foreach (var m in _msgs) m.BlockHeight = -1;
+        _contentHeight = -1; // 下次绘制时重算
+    }
+
+    /// <summary>下次绘制时滚动贴底</summary>
+    protected void StickToBottom()
+    {
+        _pendingStickBottom = true;
+        Relayout();
+        Invalidate();
+    }
+
+    /// <summary>回到最新一页并贴底（清空已加载的更早分页）</summary>
+    public void StickToLatest() => ReloadInitial();
 
     // ===== 公开状态（调试 API 用） =====
 
@@ -227,15 +279,10 @@ public sealed class ChatLogWindow : Form
         // 清空日志（条数变 0）或在底部贴底阅读时 → 重载；否则不动（用户在翻历史）
         var stickBottom = _msgs.Count == 0 || _scroll >= MaxScroll() - 4;
         if (stickBottom) ReloadInitial();
+        OnAfterLogAppended();
     }
 
-    private void Relayout()
-    {
-        foreach (var m in _msgs) m.BlockHeight = -1;
-        _contentHeight = -1; // 下次绘制时重算
-    }
-
-    private int MaxScroll() => Math.Max(0, _contentHeight - _listRect.Height);
+    private int MaxScroll() => Math.Max(0, _contentHeight - ListRect.Height);
 
     // ===== 交互 =====
 
@@ -253,7 +300,7 @@ public sealed class ChatLogWindow : Form
             Location = new Point(MousePosition.X - _dragOffset.X, MousePosition.Y - _dragOffset.Y);
             return;
         }
-        var hover = _closeRect.Contains(e.Location);
+        var hover = CloseRect.Contains(e.Location);
         if (hover != _hoverClose)
         {
             _hoverClose = hover;
@@ -265,7 +312,8 @@ public sealed class ChatLogWindow : Form
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
-        if (e.Button == MouseButtons.Left && !_closeRect.Contains(e.Location))
+        if (e.Button == MouseButtons.Left && !CloseRect.Contains(e.Location) &&
+            !TryHandleMouseDown(e.Location))
         {
             _dragging = true;
             _dragOffset = new Point(MousePosition.X - Location.X, MousePosition.Y - Location.Y);
@@ -277,13 +325,21 @@ public sealed class ChatLogWindow : Form
         base.OnMouseUp(e);
         if (e.Button != MouseButtons.Left) return;
         _dragging = false;
-        if (_closeRect.Contains(e.Location)) Close();
+        if (CloseRect.Contains(e.Location)) Close();
     }
 
     protected override void OnMouseWheel(MouseEventArgs e)
     {
         base.OnMouseWheel(e);
         ScrollBy(-Math.Sign(e.Delta) * 60);
+    }
+
+    protected override void OnResize(EventArgs e)
+    {
+        base.OnResize(e);
+        if (Width > 0 && Height > 0) ApplyRegion();
+        _scroll = Math.Clamp(_scroll, 0, MaxScroll());
+        Invalidate();
     }
 
     private void ApplyRegion()
@@ -301,7 +357,7 @@ public sealed class ChatLogWindow : Form
         var textW = _bubbleMaxW - _bubblePadX * 2;
         var size = g.MeasureString(m.Content, _fontMsg, textW);
         m.BubbleHeight = (int)Math.Ceiling(size.Height) + _bubblePadY * 2;
-        m.BlockHeight = _tsHeight + 4 + m.BubbleHeight + _listSpacing;
+        m.BlockHeight = (m.Ts.Length > 0 ? _tsHeight + 4 : 0) + m.BubbleHeight + _listSpacing;
         return m.BlockHeight;
     }
 
@@ -324,14 +380,14 @@ public sealed class ChatLogWindow : Form
 
         using (var titleBrush = new SolidBrush(_titleColor))
         using (var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
-            g.DrawString(_source.Title, _fontTitle, titleBrush, _titleRect, fmt);
+            g.DrawString(_source.Title, _fontTitle, titleBrush, TitleRect, fmt);
 
         using (var pen = new Pen(_hoverClose ? _closeHover : _closeColor, 3)
             { StartCap = LineCap.Round, EndCap = LineCap.Round })
         {
             var m = 9;
-            g.DrawLine(pen, _closeRect.X + m, _closeRect.Y + m, _closeRect.Right - m, _closeRect.Bottom - m);
-            g.DrawLine(pen, _closeRect.Right - m, _closeRect.Y + m, _closeRect.X + m, _closeRect.Bottom - m);
+            g.DrawLine(pen, CloseRect.X + m, CloseRect.Y + m, CloseRect.Right - m, CloseRect.Bottom - m);
+            g.DrawLine(pen, CloseRect.Right - m, CloseRect.Y + m, CloseRect.X + m, CloseRect.Bottom - m);
         }
 
         if (_msgs.Count == 0)
@@ -340,15 +396,15 @@ public sealed class ChatLogWindow : Form
             _scroll = 0;
             using var emptyBrush = new SolidBrush(_emptyColor);
             using var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-            g.DrawString(_source.EmptyHint, _fontEmpty, emptyBrush, _listRect, fmt);
+            g.DrawString(_source.EmptyHint, _fontEmpty, emptyBrush, ListRect, fmt);
             return;
         }
 
-        // 先重算总高度（含布局缓存）
+        // 先重算总高度（含布局缓存与派生类伪消息）
         if (_contentHeight < 0)
         {
             var total = 0;
-            foreach (var msg in _msgs) total += MeasureBlock(g, msg);
+            foreach (var msg in _msgs.Concat(ExtraTailMsgs)) total += MeasureBlock(g, msg);
             _contentHeight = total;
             _scroll = Math.Clamp(_scroll, 0, MaxScroll());
             if (_pendingStickBottom)
@@ -363,30 +419,35 @@ public sealed class ChatLogWindow : Form
             }
         }
 
+        var listRect = ListRect;
         var oldClip = g.Clip;
-        g.SetClip(_listRect);
+        g.SetClip(listRect);
         using var tsFmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
         using var msgFmt = new StringFormat { Alignment = StringAlignment.Near, LineAlignment = StringAlignment.Near };
 
-        var y = _listRect.Y - _scroll;
-        foreach (var msg in _msgs)
+        var y = listRect.Y - _scroll;
+        foreach (var msg in _msgs.Concat(ExtraTailMsgs))
         {
             var blockH = MeasureBlock(g, msg);
             var blockBottom = y + blockH - _listSpacing;
-            if (blockBottom >= _listRect.Y && y <= _listRect.Bottom)
+            if (blockBottom >= listRect.Y && y <= listRect.Bottom)
             {
                 var isUser = msg.Role == "user";
-                var tsText = msg.Tag.Length > 0 ? $"{msg.Ts} · {msg.Tag}" : msg.Ts;
-                using (var tsBrush = new SolidBrush(_tsColor))
-                    g.DrawString(tsText, _fontTs, tsBrush,
-                        new Rectangle(_listRect.X, y, _listRect.Width, _tsHeight), tsFmt);
+                var tsH = msg.Ts.Length > 0 ? _tsHeight + 4 : 0;
+                if (tsH > 0)
+                {
+                    var tsText = msg.Tag.Length > 0 ? $"{msg.Ts} · {msg.Tag}" : msg.Ts;
+                    using (var tsBrush = new SolidBrush(_tsColor))
+                        g.DrawString(tsText, _fontTs, tsBrush,
+                            new Rectangle(listRect.X, y, listRect.Width, _tsHeight), tsFmt);
+                }
 
                 var textW = _bubbleMaxW - _bubblePadX * 2;
                 var textSize = g.MeasureString(msg.Content, _fontMsg, textW);
                 var bubbleW = Math.Min(_bubbleMaxW, (int)Math.Ceiling(textSize.Width) + _bubblePadX * 2 + 2);
-                var bubbleY = y + _tsHeight + 4;
+                var bubbleY = y + tsH;
                 var bubbleRect = new Rectangle(
-                    isUser ? _listRect.Right - bubbleW : _listRect.X,
+                    isUser ? listRect.Right - bubbleW : listRect.X,
                     bubbleY, bubbleW, msg.BubbleHeight);
 
                 using (var path = Gdi.Rounded(bubbleRect, _bubbleRadius))
@@ -412,13 +473,14 @@ public sealed class ChatLogWindow : Form
     {
         var max = MaxScroll();
         if (max <= 0) return;
-        var track = new Rectangle(_listRect.Right + _scrollMarginRight, _listRect.Y,
-            _scrollWidth, _listRect.Height);
+        var listRect = ListRect;
+        var track = new Rectangle(listRect.Right + _scrollMarginRight, listRect.Y,
+            _scrollWidth, listRect.Height);
         using (var trackPath = Gdi.Rounded(track, _scrollWidth / 2))
         using (var trackBrush = new SolidBrush(_scrollColor))
             g.FillPath(trackBrush, trackPath);
 
-        var thumbH = Math.Max(24, track.Height * _listRect.Height / _contentHeight);
+        var thumbH = Math.Max(24, track.Height * listRect.Height / _contentHeight);
         var thumbY = track.Y + (track.Height - thumbH) * _scroll / max;
         var thumb = new Rectangle(track.X, thumbY, track.Width, thumbH);
         using var thumbPath = Gdi.Rounded(thumb, _scrollWidth / 2);

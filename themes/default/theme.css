@@ -237,3 +237,108 @@ chatlog {
   color: #E8DCC0;
   thumb-color: #B08968;
 }
+
+/* ===== 对话窗口 ChatWindow（含输入区，参考尺寸 480×720，可拖动缩放） ===== */
+/* title/close/list 的绝对值解释为参考尺寸下的边距，窗口缩放时按边距伸缩 */
+chat {
+  width: 480;
+  height: 720;
+  background-color: #FBF3E4;
+  border-color: #8B6B3D;
+  border-width: 4;
+  corner-radius: 24;
+  color: #5A4A32;
+  font-family: Microsoft YaHei UI;
+}
+
+.chat.title {
+  height: 56;
+  font-size: 18;
+  color: #7A5C2E;
+}
+
+.chat.close {
+  x: 432;
+  y: 14;
+  size: 28;
+  color: #B08968;
+  hover-color: #E76F51;
+}
+
+.chat.list {
+  x: 16;
+  y: 64;
+  width: 448;
+  height: 556;
+  spacing: 10;
+}
+
+.chat.bubble {
+  max-width: 320;
+  pad-x: 12;
+  pad-y: 10;
+  corner-radius: 14;
+  font-size: 12;
+}
+
+.chat.bubble.assistant {
+  background-color: #FFF8EC;
+  border-color: #E0CFA8;
+  color: #5A4A32;
+}
+
+.chat.bubble.user {
+  background-color: #F4A259;
+  border-color: #E08B3C;
+  color: #FFFFFF;
+}
+
+.chat.ts {
+  height: 16;
+  font-size: 9;
+  color: #B08968;
+}
+
+.chat.empty {
+  font-size: 14;
+  color: #B08968;
+}
+
+.chat.scroll {
+  width: 6;
+  margin-right: 4;
+  color: #E8DCC0;
+  thumb-color: #B08968;
+}
+
+.chat.input {
+  x: 16;
+  height: 56;
+  margin-bottom: 12;
+  pad-x: 12;
+  pad-y: 8;
+  corner-radius: 12;
+  background-color: #FFF8EC;
+  border-color: #E0CFA8;
+  color: #5A4A32;
+  font-size: 12;
+  send-gap: 12;
+  hint-height: 16;
+  hint-gap: 4;
+}
+
+.chat.send {
+  width: 76;
+  height: 40;
+  corner-radius: 12;
+  background-color: #F4A259;
+  hover-color: #E08B3C;
+  disabled-color: #D8C8A8;
+  color: #FFFFFF;
+  font-size: 13;
+}
+
+.chat.hint {
+  font-size: 9;
+  color: #B08968;
+}

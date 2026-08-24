@@ -6,6 +6,11 @@
 
 - [ ] 气泡字体、大小 config.json
 
+## 已完成（M18 对话窗口）
+- [x] 「对话记录」窗拓展为完整「对话」窗：多行输入区 + 发送按钮 + 快捷键提示；`chat_send_shortcut` 切换 Enter/Ctrl+Enter 发送换行；LLM 思考中占位气泡（动画、不入库）+ 失败临时提示
+- [x] 窗口八向可拖缩放（最小 360×480）；ChatLogWindow 布局动态化重构（推送记录窗零变化）；菜单「对话/对话记录」合并；调试 API 加 resize/input/send（dry 可测）
+- [x] 副屏截图 + API 全链路验收（dry 发送/busy 拒绝/滚动/菜单/推送窗回归），构建 0 警告，文档同步
+
 ## 已完成（M17 商店/仓库物品描述）
 - [x] 面板布局重排容纳描述（icon 缩小上移/按钮下移/描述固定 3 行槽位）+ 描述渲染（10 汉字空间×3 行、避头点、截断「…」、12px hint 色居中）
 - [x] `desc` 字段贯通（ShopItemDef/register_shop_item/GridEntry//api/shop）+ 18 个物品补描述；四类窗口调试 API 加 move action

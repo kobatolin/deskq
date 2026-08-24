@@ -176,7 +176,7 @@ public sealed class DebugApi : IDisposable
                 },
                 shop_window = ShopWindowState(),
                 inventory_window = InventoryWindowState(),
-                chat_window = ChatLogWindowState(),
+                chat_window = ChatWindowState(),
                 push_window = PushLogWindowState()
             });
 
@@ -609,9 +609,54 @@ public sealed class DebugApi : IDisposable
         {
             var doc = RequireBody(body);
             var action = RequireString(doc, "action");
-            return Ui(() => HandleLogWindow(action, doc,
-                _host.OpenChatLogWindow, _host.CloseChatLogWindow,
-                () => _host.ChatLogWindowRef, "对话记录"));
+            Ui.ChatWindow RequireChat() =>
+                _host.ChatWindowRef ?? throw new ApiError(400, "对话窗口未打开（先 action=open）");
+            switch (action)
+            {
+                case "open":
+                    return Ui(() => { _host.OpenChatWindow(); return ChatWindowState(); });
+                case "close":
+                    return Ui(() => { _host.CloseChatWindow(); return ChatWindowState(); });
+                case "scroll":
+                {
+                    var delta = doc.TryGetProperty("delta", out var dv) &&
+                        dv.ValueKind == JsonValueKind.Number ? dv.GetInt32() : 0;
+                    return Ui(() => { RequireChat().ScrollBy(delta); return ChatWindowState(); });
+                }
+                case "older":
+                    return Ui(() => { RequireChat().LoadOlder(); return ChatWindowState(); });
+                case "move":
+                    return Ui(() => { RequireChat().Location = MoveTo(doc); return ChatWindowState(); });
+                case "resize":
+                {
+                    if (!(doc.TryGetProperty("width", out var wv) && wv.ValueKind == JsonValueKind.Number &&
+                          doc.TryGetProperty("height", out var hv) && hv.ValueKind == JsonValueKind.Number))
+                        throw new ApiError(400, "resize 需要同时提供 width 与 height");
+                    return Ui(() =>
+                    {
+                        RequireChat().Size = new Size(wv.GetInt32(), hv.GetInt32());
+                        return ChatWindowState();
+                    });
+                }
+                case "input":
+                {
+                    var text = RequireString(doc, "text");
+                    return Ui(() => { RequireChat().SetInput(text); return ChatWindowState(); });
+                }
+                case "send":
+                {
+                    var text = doc.TryGetProperty("text", out var t) &&
+                        t.ValueKind == JsonValueKind.String ? t.GetString() : null;
+                    var mode = doc.TryGetProperty("mode", out var m) &&
+                        m.ValueKind == JsonValueKind.String ? m.GetString() ?? "real" : "real";
+                    if (mode is not ("dry" or "real"))
+                        throw new ApiError(400, "mode 仅支持 dry / real");
+                    Ui(() => RequireChat());
+                    return await _host.ApiChatWindowSendAsync(text, mode);
+                }
+                default:
+                    throw new ApiError(400, $"未知 action [{action}]（open/close/scroll/older/move/resize/input/send）");
+            }
         }
 
         if (method == "GET" && path == "/api/pushlog")
@@ -774,7 +819,8 @@ public sealed class DebugApi : IDisposable
                 max_bubble_chars = cfg.MaxBubbleChars,
                 mcp_enabled = cfg.McpEnabled,
                 mcp_bind = cfg.McpBind,
-                mcp_port = cfg.McpPort
+                mcp_port = cfg.McpPort,
+                chat_send_shortcut = cfg.ChatSendShortcut
             };
         }
 
@@ -819,8 +865,22 @@ public sealed class DebugApi : IDisposable
     private Ui.InventoryWindow RequireInventoryWindow() =>
         _host.InventoryWindowRef ?? throw new ApiError(400, "仓库窗口未打开（先 action=open）");
 
-    /// <summary>对话记录窗口状态快照（须在 UI 线程调用）</summary>
-    private object ChatLogWindowState() => LogWindowState(_host.ChatLogWindowRef);
+    /// <summary>对话窗口状态快照（须在 UI 线程调用）</summary>
+    private object ChatWindowState()
+    {
+        var w = _host.ChatWindowRef;
+        return new
+        {
+            open = w != null,
+            loaded = w?.LoadedCount ?? 0,
+            has_older = w?.HasOlder ?? false,
+            scroll = w?.ScrollOffset ?? 0,
+            thinking = w?.IsThinking ?? false,
+            input_chars = w?.InputText.Length ?? 0,
+            width = w?.Width ?? 0,
+            height = w?.Height ?? 0
+        };
+    }
 
     /// <summary>推送记录窗口状态快照（须在 UI 线程调用）</summary>
     private object PushLogWindowState() => LogWindowState(_host.PushLogWindowRef);

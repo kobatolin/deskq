@@ -40,7 +40,7 @@ public sealed class PetWindow : Form
     private AvatarMenuService? _avatarMenu;
     private Ui.ShopWindow? _shopWindow;
     private Ui.InventoryWindow? _inventoryWindow;
-    private Ui.ChatLogWindow? _chatLogWindow;
+    private Ui.ChatWindow? _chatWindow;
     private Ui.ChatLogWindow? _pushLogWindow;
 
     internal Stats StatsRef => _stats;
@@ -64,13 +64,19 @@ public sealed class PetWindow : Form
     internal Ui.ShopWindow? ShopWindowRef => _shopWindow is { IsDisposed: false } ? _shopWindow : null;
     internal Ui.InventoryWindow? InventoryWindowRef =>
         _inventoryWindow is { IsDisposed: false } ? _inventoryWindow : null;
-    internal Ui.ChatLogWindow? ChatLogWindowRef =>
-        _chatLogWindow is { IsDisposed: false } ? _chatLogWindow : null;
+    internal Ui.ChatWindow? ChatWindowRef =>
+        _chatWindow is { IsDisposed: false } ? _chatWindow : null;
     internal Ui.ChatLogWindow? PushLogWindowRef =>
         _pushLogWindow is { IsDisposed: false } ? _pushLogWindow : null;
     internal IDictionary<string, bool> FlagsRef => _petCtx.Flags;
 
     internal bool ChatBusy => _chatBusy;
+
+    /// <summary>对话请求开始/结束（UI 线程触发；对话窗口显示「思考中」占位）</summary>
+    internal event Action<bool>? ChatThinkingChanged;
+
+    /// <summary>对话请求失败（UI 线程触发；对话窗口显示临时错误提示）</summary>
+    internal event Action? ChatFailed;
 
     internal void SayViaBubble(string text, int? duration = null) => _bubble.Show(text, duration);
     internal void SpeakViaTts(string text) => SpeakFiltered(text);
@@ -268,15 +274,15 @@ public sealed class PetWindow : Form
         _stats.Ticked += () => _lua.Emit("tick", 30);
         _inventory.Changed += RebuildInventoryMenu;
 
-        _tray.AddChatMenu(OpenChat, SetApiKey, OpenChatLogWindow, OpenPushLogWindow);
+        _tray.AddChatMenu(OpenChatWindow, SetApiKey, OpenPushLogWindow);
         _tray.AddScriptMenuItem("打开商店", OpenShopWindow, "tray");
         _tray.AddDataMenu(ExportData, ImportData, ResetStats, ClearDialogueLog, ClearPushLog);
         _tray.AddVoiceMenu(_tts.GetVoices(), () => _llmConfig.TtsVoice, v => SetTtsVoice(v));
         RebuildDynamicMenus();
 
         _avatarMenu = new AvatarMenuService(this, _stats, _interactions, _shop, _tray,
-            OpenChat, () => _chatBusy, OpenShopWindow, _inventory, OpenInventoryWindow,
-            OpenChatLogWindow, OpenPushLogWindow);
+            OpenChatWindow, () => _chatBusy, OpenShopWindow, _inventory, OpenInventoryWindow,
+            OpenPushLogWindow);
 
         _themeManager = new ThemeManager(Path.Combine(AppContext.BaseDirectory, "themes"));
         _statusCard = new StatusCardService(this, _stats, _themeManager, _llmConfig.UiTheme);
@@ -587,23 +593,22 @@ public sealed class PetWindow : Form
     /// <summary>关闭仓库窗口（未打开则无操作）</summary>
     internal void CloseInventoryWindow() => InventoryWindowRef?.Close();
 
-    /// <summary>打开对话记录窗口（已打开则激活置顶）；单例，由 _chatLogWindow 追踪</summary>
-    internal void OpenChatLogWindow()
+    /// <summary>打开对话窗口（已打开则激活置顶）；单例，由 _chatWindow 追踪</summary>
+    internal void OpenChatWindow()
     {
-        if (ChatLogWindowRef is { } open)
+        if (ChatWindowRef is { } open)
         {
             open.Activate();
             return;
         }
-        var win = new Ui.ChatLogWindow(
-            Ui.ChatLogWindow.DialogueSource(_persistence), _themeManager, _llmConfig.UiTheme);
-        win.FormClosed += (_, _) => _chatLogWindow = null;
-        _chatLogWindow = win;
+        var win = new Ui.ChatWindow(this, _persistence, _themeManager, _llmConfig);
+        win.FormClosed += (_, _) => _chatWindow = null;
+        _chatWindow = win;
         win.Show();
     }
 
-    /// <summary>关闭对话记录窗口（未打开则无操作）</summary>
-    internal void CloseChatLogWindow() => ChatLogWindowRef?.Close();
+    /// <summary>关闭对话窗口（未打开则无操作）</summary>
+    internal void CloseChatWindow() => ChatWindowRef?.Close();
 
     /// <summary>打开推送记录窗口（已打开则激活置顶）；单例，由 _pushLogWindow 追踪</summary>
     internal void OpenPushLogWindow()
@@ -649,41 +654,90 @@ public sealed class PetWindow : Form
         }
     }
 
-    private async void OpenChat()
+    /// <summary>对话窗口发送管线：用户消息立即入库（窗口即时显示）→ 思考中事件 → LLM → 回复落地。
+    /// mode=dry 不烧 token（伪回复 + 600ms 时延让占位可见，供调试验证）。</summary>
+    internal async Task<bool> SubmitChatAsync(string text, string mode)
     {
-        if (_chatBusy) return;
-        if (!_llmConfig.HasApiKey)
+        if (_chatBusy) return false;
+        if (mode == "real" && !_llmConfig.HasApiKey)
         {
             SetApiKey();
-            if (!_llmConfig.HasApiKey) return;
+            if (!_llmConfig.HasApiKey) return false;
         }
-        var input = InputDialog.Show("对话", "和桌宠说点什么：", this);
-        if (input == null) return;
-
+        var history = _chatCache.Messages.ToList(); // 先快照：请求体不含本次输入（由 ChatAsync 的 input 参数传）
+        AppendUserMessage(text);
         _chatBusy = true;
+        ChatThinkingChanged?.Invoke(true);
         try
         {
-            _bubble.Show("思考中…");
-            var statuses = GetActionStatuses();
-            var reply = await _llmClient.ChatAsync(_chatCache.Messages, input, statuses, BuildStatusContext());
+            DialogueReply? reply;
+            if (mode == "dry")
+            {
+                await Task.Delay(600);
+                reply = new DialogueReply($"[dry] 收到：{text}", "neutral", null, null);
+            }
+            else
+            {
+                reply = await _llmClient.ChatAsync(history, text, GetActionStatuses(), BuildStatusContext());
+            }
             if (reply == null)
             {
-                _bubble.Show("（网络错误，稍后再试）");
-                return;
+                ChatFailed?.Invoke();
+                return false;
             }
-            ApplyChatResult(input, reply);
+            ApplyAssistantReply(text, reply);
+            return true;
         }
         finally
         {
             _chatBusy = false;
+            ChatThinkingChanged?.Invoke(false);
         }
+    }
+
+    /// <summary>调试 API：对话窗口 send action（先 UI 线程校验窗口存在再调用）</summary>
+    internal Task<object> ApiChatWindowSendAsync(string? text, string mode)
+    {
+        var tcs = new TaskCompletionSource<object>();
+        BeginInvoke((Action)(async () =>
+        {
+            try
+            {
+                var win = ChatWindowRef ?? throw new InvalidOperationException("对话窗口未打开（先 action=open）");
+                if (text != null) win.SetInput(text);
+                var sent = await win.SendAsync(mode);
+                tcs.SetResult(new
+                {
+                    sent,
+                    thinking = win.IsThinking,
+                    input_chars = win.InputText.Length
+                });
+            }
+            catch (Exception ex)
+            {
+                tcs.SetException(ex);
+            }
+        }));
+        return tcs.Task;
     }
 
     private void ApplyChatResult(string input, DialogueReply reply)
     {
+        AppendUserMessage(input);
+        ApplyAssistantReply(input, reply);
+    }
+
+    /// <summary>用户消息进上下文 + 入库（触发 DialogueAppended，对话窗口即时显示）</summary>
+    private void AppendUserMessage(string input)
+    {
         _chatCache.Add("user", input);
-        _chatCache.Add("assistant", reply.Reply);
         _persistence.AppendDialogue("user", input);
+    }
+
+    /// <summary>助手回复落地：上下文/入库 + 好感经验 + 气泡/TTS/表情/status_hint/Lua</summary>
+    private void ApplyAssistantReply(string input, DialogueReply reply)
+    {
+        _chatCache.Add("assistant", reply.Reply);
         _persistence.AppendDialogue("assistant", reply.Reply);
 
         _stats.Favorability += 1;
