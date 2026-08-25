@@ -5,8 +5,17 @@
 ## 进行中
 
 - [ ] 气泡字体、大小 config.json
-- [ ] `对话窗口` 的焦点仍然会动作或是交互或是心情气泡切走，托盘右键的焦点也会被切走。
-- [ ] `对话窗口` 拖动缩放时，重绘会导致窗口白色闪烁。
+
+## 已完成（M22 对话窗焦点 + 缩放防闪）
+- [x] `对话窗口` 焦点被动作/交互/心情气泡/托盘右键切走
+  - 根因（两层）：PetWindow 缺 `WS_EX_NOACTIVATE` + **所有窗体 `TopMost = true` 属性 setter 的 `SetWindowPos(HWND_TOPMOST)` 不带 `SWP_NOACTIVATE`**，CreateHandle 时同步激活窗口（FocusWatch 前台监视 + WM_ACTIVATE 调用栈定位，详见 ISSUE.md）
+  - 修复：PetWindow 加 NOACTIVATE + 菜单焦点捕获/恢复；全项目禁用 `Form.TopMost` 属性——置顶走 `CreateParams` 的 `WS_EX_TOPMOST`，运行时切换走 `SetTopMostNoActivate`（PetWindow `TopMostCurrent`/`SetTopMost`，Tray/`/api/window` 同步）
+  - 新增常驻诊断 `Core/FocusWatch`（随 debug API 启停，焦点切换写 DebugLog module=focus）
+  - 验证：打字期间连发 气泡×2/表情×2/动画切换/读条，FocusWatch 零切换、用户确认输入不中断；topmost 切换/对话 dry/菜单/叠加窗回归全过
+- [x] `对话窗口` 拖动缩放白色闪烁
+  - 修复：ChatWindow 加 `WS_EX_COMPOSITED`（原生 TextBox 与父窗统一合成）+ `ChatLogWindow.OnPaint` 先 `g.Clear(_bg)` 填满客户区
+  - 注：Region/LayoutInput 延迟到 ResizeEnd 的方案已回退（自绘元素实时跟随与原生控件滞后错位，导致拖动中元素越界/叠加）
+  - 验证：构建 0 警告；API 连续 resize×5/input/send(dry)/avatar-menu/chat(dry)/state 全过，日志无异常；焦点与防闪效果待人工确认
 
 ## 已完成（M21 Lua 事件循环 + 自定义状态机）
 - [x] `pet.after/every/cancel_timer`（LuaHost 内置 250ms 泵）+ `scripts/core/events.lua`（priority/once/filter）+ `scripts/core/fsm.lua`（timeout/on_tick/on_event/persist）；`_fsm_active` 让位协议，stop 刷新主状态机冷却；全链路 API 验证通过，文档同步

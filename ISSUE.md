@@ -2,6 +2,18 @@
 
 > 格式：`[日期] 标题` → 现象 / 原因 / 解决方案 / 状态
 
+[2026-08-25] 对话窗口焦点被动作/交互/心情气泡/托盘右键切走
+- 现象：在对话窗输入时，状态机气泡、心情图标、交互读条弹出，或托盘右键菜单关闭后，输入焦点丢失
+- 原因：**两层**。①`PetWindow` 缺 `WS_EX_NOACTIVATE`——全项目唯一常驻可激活窗口，点击 avatar 与 ContextMenuStrip 关闭的焦点回落都把焦点钉在它上面。②（更深的主因）所有悬浮窗构造函数里的 **`TopMost = true` 属性**：WinForms 在 `CreateHandle()` 时经 `Form.set_TopMost` → `SetWindowPos(HWND_TOPMOST)` 且**不带 `SWP_NOACTIVATE`**，同步激活窗口——`ShowWithoutActivation + WS_EX_NOACTIVATE` 都挡不住这个内部调用。定位过程：`Core/FocusWatch`（前台窗口切换监视，DebugLog module=focus）抓到现场 `ChatWindow -> BubbleForm`，再给 BubbleForm 挂 `WM_ACTIVATE` 打印托管调用栈，栈顶直指 `Form.set_TopMost`
+- 解决方案：①PetWindow 加 `WS_EX_NOACTIVATE`；avatar/托盘菜单 `Opening` 记录前台是否对话窗（`CaptureMenuFocus`）、`Closed` 按记录 `Activate()` 还给它（`RestoreMenuFocus`）。②**全项目禁用 `Form.TopMost` 属性**：四个悬浮窗（BubbleForm/IconForm/ProgressForm/StatusCardForm）与 PetWindow 的置顶改走 `CreateParams` 加 `WS_EX_TOPMOST` 样式；运行时切换用 `NativeMethods.SetTopMostNoActivate`（手动 SetWindowPos 带 SWP_NOACTIVATE），PetWindow 置顶状态由 `_topMost`/`TopMostCurrent`/`SetTopMost` 自维护（TrayService 与 `/api/window` 同步改道）
+- 状态：已修复（用户确认打字不再被打断；触发期间 FocusWatch 零焦点切换记录）
+
+[2026-08-25] 对话窗口拖动缩放时白色闪烁
+- 现象：拖动边缘缩放对话窗时，输入区与窗口边缘可见白色闪烁
+- 原因：三重叠加——①ChatWindow 内的原生多行 TextBox 在 sizing loop 中直接上屏绘制，不经过父窗双缓冲，与父窗缓冲帧存在时序差（父窗无 `WS_EX_COMPOSITED`）；②`ChatLogWindow.OnPaint` 只填 `Width-1×Height-1` 圆角路径，`AllPaintingInWmPaint` 下后备缓冲不被预清，右/底 1px 露出未初始化白像素；③`OnResize` 每 tick `ApplyRegion()` 重建 Region 强制整窗立即重绘
+- 解决方案：ChatWindow `CreateParams` 加 `WS_EX_COMPOSITED`（父子统一合成双缓冲）；OnPaint 开头 `g.Clear(_bg)`。**注意**：曾尝试把 Region/LayoutInput 延迟到 `ResizeEnd`，已回退——OnPaint 的自绘输入区/发送按钮按当前尺寸实时跟随，而原生 TextBox 与 Region 滞后会导致拖动中元素错位、越出绘制区、相互叠加，视觉问题比闪烁更严重；合成模式下每 tick 重建 Region 的代价可接受
+- 状态：已修复（构建 0 警告，API 连续 resize 通过；视觉效果人工确认）
+
 [2026-08-25] MoonSharp 回调返回 Void 导致 Lua 侧拿不到 nil
 - 现象：`pet.store_get("不存在")`（未传 default）后 `tostring(...)` 报 "bad argument #1 to 'tostring' (value expected)"，且回调内后续语句中断
 - 原因：CLR 委托声明了 `DynValue def` 参数，Lua 少传参时 MoonSharp 填 `DynValue.Void`；直接把它 return 给 Lua 等于返回**零个值**而非 nil，赋值/拼接行为异常
