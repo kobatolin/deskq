@@ -15,6 +15,7 @@ public sealed class ChatWindow : ChatLogWindow
 {
     private const int WmNcHitTest = 0x84;
     private const int WmGetMinMaxInfo = 0x24;
+    private const int WsExComposited = 0x02000000;
     private const int EdgeSize = 8;
     private const int HtClient = 1;
     private const int HtLeft = 10, HtRight = 11, HtTop = 12, HtTopLeft = 13, HtTopRight = 14,
@@ -255,7 +256,19 @@ public sealed class ChatWindow : ChatLogWindow
     protected override void OnResize(EventArgs e)
     {
         base.OnResize(e);
-        LayoutInput();
+        LayoutInput(); // TextBox 必须每 tick 跟随：OnPaint 的自绘输入区按当前尺寸实时计算
+    }
+
+    // 父子控件统一合成双缓冲：原生 TextBox 在缩放 sizing loop 中直接上屏绘制，
+    // 与父窗双缓冲帧存在时序差导致输入区白色闪烁
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            var cp = base.CreateParams;
+            cp.ExStyle |= WsExComposited;
+            return cp;
+        }
     }
 
     // ===== 八向缩放（无边框窗经 WM_NCHITTEST 交给 Windows 原生处理） =====

@@ -337,6 +337,7 @@ public class ChatLogWindow : Form
     protected override void OnResize(EventArgs e)
     {
         base.OnResize(e);
+        // Region 每 tick 重建：延迟到 ResizeEnd 会导致放大时新区域被旧 Region 裁掉
         if (Width > 0 && Height > 0) ApplyRegion();
         _scroll = Math.Clamp(_scroll, 0, MaxScroll());
         Invalidate();
@@ -366,6 +367,10 @@ public class ChatLogWindow : Form
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+
+        // AllPaintingInWmPaint 下后备缓冲不会被 BackColor 预清，
+        // 先填满整个客户区，避免右/底 1px 露出未初始化像素（缩放时闪白）
+        g.Clear(_bg);
 
         using (var bgPath = Gdi.Rounded(new Rectangle(0, 0, Width - 1, Height - 1), _corner))
         {
