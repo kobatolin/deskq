@@ -39,12 +39,15 @@
 | `pet.get_stats() → table` | 数值快照（energy/mood/favorability/exp/level/money…） |
 | `pet.add_stat(name, delta)` | 加减数值。合法键：**`energy` / `mood` / `favorability` / `exp` / `money`**；未知键只记错误日志、不抛异常 |
 
-### 3.3 Flag / Num 存储
+### 3.3 Flag / Num / Store 存储
 
 | API | 说明 |
 |---|---|
 | `pet.set_flag(name, bool)` / `pet.get_flag(name) → bool` | 布尔标志，**持久化**（SQLite），触发 `flag_changed` 事件 |
 | `pet.set_num(name, number)` / `pet.get_num(name) → number` | 数值存储，**内存态不持久**（重启归零），主要用于冷却时间戳。读不到返回 `0.0` |
+| `pet.store_set(name, value)` | 持久 KV 写入（SQLite，随 30s 定时/退出保存落盘）。value 限 **number / string**（bool 用 flag）；key ≤64 字符、string ≤4096 字符，超限或不支持的类型记错误日志不写入 |
+| `pet.store_get(name, default?) → number/string/nil` | 按存入时的类型原样取回；不存在时返回 default（未传则 nil） |
+| `pet.store_delete(name) → bool` | 删除，返回是否确实存在 |
 
 ### 3.4 时间
 
@@ -241,7 +244,19 @@ if pet.time_now() - last >= 300 then
 end
 ```
 
-**跨重启持久状态**：用 flag（bool）。日期类编码进 flag 名：`pet.set_flag("sign_" .. os_date, true)`——注意 os 被禁，日期要自己从 `pet.time_now()` 算或只用小时级逻辑。
+**跨重启持久状态**：bool 用 flag；**number/string 用 `pet.store_*`**（§3.3）：
+```lua
+-- 签到连击天数（store 持久，重启不丢）
+local today = math.floor(pet.time_now() / 86400)
+local last = pet.store_get("sign_last_day", -1)
+local streak = pet.store_get("sign_streak", 0)
+if today ~= last then
+    streak = (today - last == 1) and streak + 1 or 1
+    pet.store_set("sign_last_day", today)
+    pet.store_set("sign_streak", streak)
+    pet.say("连续签到 " .. streak .. " 天！")
+end
+```
 
 **台词按好感分层**：复用 state.lua 的池结构 `{default=, know=, friend=, love=}`；阈值 15/40/70，高档位回落低档位补全候选。
 
@@ -268,7 +283,6 @@ end
 | 想要的能力 | 缺的 core API | 现状绕行 |
 |---|---|---|
 | 主动 TTS 朗读 | `pet.speak(text)` | 只有 `pet.say` 气泡；TTS 只跟随 LLM 回复 / hermes 推送（tts=true）/ 交互 LLM 结束台词自动触发 |
-| Lua 侧持久 KV | `pet.store_set/get`（SQLite） | 用 bool flag 编码；数值型持久数据做不了 |
 | 秒级定时器 | `pet.after(sec, fn)` | 只有 30s 的 `tick` 轮询 |
 | 主动调 LLM | `pet.ask_llm(...)` | 无；LLM 只能由用户对话/交互 end_say 触发 |
 | 开/关 UI 窗口 | `pet.open_window(...)` | 无 Lua 入口 |
@@ -321,7 +335,7 @@ end)
 1. `taskkill.exe /F /IM desq.exe` → 重新构建（0 警告）→ 启动
 2. `GET /api/state` 确认 `lua` 无加载错误；`GET /api/shop` / `/api/interactions` 确认注册成功
 3. 注入触发：`POST /api/lua/event` 自定义事件；`POST /api/stats` 造数值；`POST /api/interaction` 发起交互；`POST /api/chat {"mode":"dry"}` 走对话管线
-4. 验证副作用：`GET /api/state`（stats/flags/status）、`GET /api/inventory`、`GET /api/dialogue`
+4. 验证副作用：`GET /api/state`（stats/flags/status）、`GET /api/inventory`、`GET /api/store`（持久 KV）、`GET /api/dialogue`
 5. 视觉类变化用截图核对（副屏 DISPLAY1，详见 AGENTS.md）
 
 端点详情见 DBGAPI.md。

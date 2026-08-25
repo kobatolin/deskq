@@ -52,14 +52,17 @@ public sealed class Persistence
             Exec(conn, $"INSERT INTO schema_version(version) VALUES ({SchemaVersion})");
     }
 
-    public void SaveState(Stats stats, IReadOnlyDictionary<string, bool> flags)
+    public void SaveState(Stats stats, IReadOnlyDictionary<string, bool> flags,
+        IReadOnlyDictionary<string, string> store)
     {
         using var conn = Open();
         SetKv(conn, "stats", JsonSerializer.Serialize(stats.SnapshotRaw()));
         SetKv(conn, "flags", JsonSerializer.Serialize(flags));
+        SetKv(conn, "lua_store", JsonSerializer.Serialize(store));
     }
 
-    public bool LoadState(Stats stats, IDictionary<string, bool> flags)
+    public bool LoadState(Stats stats, IDictionary<string, bool> flags,
+        IDictionary<string, string> store)
     {
         using var conn = Open();
         var statsJson = GetKv(conn, "stats");
@@ -85,6 +88,17 @@ public sealed class Persistence
             {
                 flags.Clear();
                 foreach (var (k, v) in loaded) flags[k] = v;
+            }
+        }
+
+        var storeJson = GetKv(conn, "lua_store");
+        if (storeJson != null)
+        {
+            var loaded = JsonSerializer.Deserialize<Dictionary<string, string>>(storeJson);
+            if (loaded != null)
+            {
+                store.Clear();
+                foreach (var (k, v) in loaded) store[k] = v;
             }
         }
         return true;

@@ -2,6 +2,12 @@
 
 > 格式：`[日期] 标题` → 现象 / 原因 / 解决方案 / 状态
 
+[2026-08-25] MoonSharp 回调返回 Void 导致 Lua 侧拿不到 nil
+- 现象：`pet.store_get("不存在")`（未传 default）后 `tostring(...)` 报 "bad argument #1 to 'tostring' (value expected)"，且回调内后续语句中断
+- 原因：CLR 委托声明了 `DynValue def` 参数，Lua 少传参时 MoonSharp 填 `DynValue.Void`；直接把它 return 给 Lua 等于返回**零个值**而非 nil，赋值/拼接行为异常
+- 解决方案：返回前判断 `def.Type == DataType.Void ? DynValue.Nil : def`。**以后新增带可选参数的 pet.* API 都要做这层 Void→Nil 转换**
+- 状态：已修复（store_get 无 default 时正确返回 nil，removed=true after=nil 日志验证）
+
 [2026-08-24] MCP sidecar 在 deskq 被强杀后变孤儿进程占用端口
 - 现象：`taskkill /F /IM desq.exe` 后 python sidecar 仍在运行、12641 端口被占；下次 deskq 启动 sidecar bind 失败（Errno 10048）退出
 - 原因：sidecar 回收依赖 `OnFormClosing` → `McpSidecar.Dispose()`，强杀/崩溃走不到该路径。排查时另一坑：Microsoft Store Python 真实进程名是 `python3.13.exe`（`python` 是应用执行别名），`Get-Process python | Stop-Process` 杀不到，孤儿长期隐形存活

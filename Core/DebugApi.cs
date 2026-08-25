@@ -245,6 +245,37 @@ public sealed class DebugApi : IDisposable
             return Ui(() => new { removed = _host.FlagsRef.Remove(name) });
         }
 
+        if (method == "GET" && path == "/api/store")
+            return Ui(() => _host.StoreRef.ToDictionary(
+                kv => kv.Key, kv => Scripting.LuaHost.DecodeStoreRaw(kv.Value)));
+
+        if (method == "POST" && path == "/api/store")
+        {
+            var doc = RequireBody(body);
+            var name = RequireString(doc, "name");
+            if (name.Length > 64)
+                throw new ApiError(400, "name 超过 64 字符");
+            if (!doc.TryGetProperty("value", out var v) ||
+                (v.ValueKind != JsonValueKind.Number && v.ValueKind != JsonValueKind.String))
+                throw new ApiError(400, "缺少字段 value（number 或 string）");
+            var raw = v.ValueKind == JsonValueKind.Number
+                ? Scripting.LuaHost.EncodeStoreNumber(v.GetDouble())
+                : "s:" + (v.GetString() ?? "");
+            if (raw.Length > 4098)
+                throw new ApiError(400, "value 超过 4096 字符");
+            return Ui(() =>
+            {
+                _host.StoreRef[name] = raw;
+                return new { name, value = Scripting.LuaHost.DecodeStoreRaw(raw) };
+            });
+        }
+
+        if (method == "DELETE" && path.StartsWith("/api/store/"))
+        {
+            var name = path["/api/store/".Length..];
+            return Ui(() => new { removed = _host.StoreRef.Remove(name) });
+        }
+
         if (method == "GET" && path == "/api/animations")
             return _host.AnimatorRef.AvailableStatuses;
 

@@ -8,6 +8,9 @@
 - [ ] `对话窗口` 的焦点仍然会动作或是交互或是心情气泡切走，托盘右键的焦点也会被切走。
 - [ ] `对话窗口` 拖动缩放时，重绘会导致窗口白色闪烁。
 
+## 已完成（M20 Lua 持久 KV）
+- [x] `pet.store_set/get/delete`（number/string 持久化到 SQLite `lua_store`，与 flags 同保存周期）；`/api/store` 三端点；验证含重启后存活/类型还原/default/拒绝非法类型；文档同步
+
 ## 已完成（M19 LUA-API.md 插件手册）
 - [x] 梳理 Lua 能力面（pet.* 29 API / 8 事件 / 全部注册点）并写成 LUA-API.md：加载机制、沙箱限制、API/事件/注册点参考、插件骨架、配方、能力边界、测试闭环；AGENTS.md 登记
 

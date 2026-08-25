@@ -113,6 +113,12 @@
 - [x] v2 增强：新增 `hermes_bind` 支持 LAN/`+` 监听；`/health` 返回 `version`/`protocol_version`/`max_text_length`；新增 `GET /manifest` 供 skill 版本协商与缓存更新；`max_bubble_chars` 配置 + 超长自动截断
 - **验收**：构建 0 警告；/health 含版本与 max_text_length；/manifest 清单完整；token 校验；超长文字截断；文档同步
 
+## M20 Lua 持久 KV（pet.store_*）
+- [x] `PetContext.Store`（string→带类型前缀 string）+ `Persistence.SaveState/LoadState` 加 `lua_store` kv 行（与 flags 同生命周期）
+- [x] LuaHost：`pet.store_set`（number/string，key ≤64、string ≤4096）/ `store_get`（类型还原，default 回落，未传 default 返回 nil 而非 Void）/ `store_delete`
+- [x] 调试端点 `/api/store` GET/POST/DELETE（镜像 `/api/flags`，GET 解码类型）
+- **验收**：构建 0 警告；Lua 侧 number/string/default/delete/类型拒绝全过（临时脚本+`/api/logs`）；覆盖写；POST bool 400；**重启后值仍在**；DELETE 清理
+
 ## M19 LUA-API.md 插件手册
 - [x] 梳理 Lua 能力面：pet.* API 29 个（LuaHost.cs）、C#→Lua 事件 8 类、注册点（action 候选/交互/商品/菜单/Autonomy/描述/钩子）
 - [x] 写 LUA-API.md：加载机制/沙箱限制（numeric for、禁 os/io）/API 参考/事件表/注册点字段全表/插件骨架×4/常用配方/能力边界（缺 core API 清单）/测试闭环

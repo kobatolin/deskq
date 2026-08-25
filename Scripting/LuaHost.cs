@@ -1,5 +1,6 @@
 using desq.Llm;
 using MoonSharp.Interpreter;
+using System.Globalization;
 
 namespace desq.Scripting;
 
@@ -17,6 +18,8 @@ public sealed class PetContext
     public Dictionary<string, bool> Flags { get; } = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>数值型临时存储（冷却时间戳等），内存态，不持久化</summary>
     public Dictionary<string, double> Nums { get; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Lua 持久 KV（pet.store_*），值带类型前缀（n:/s:），持久化于 SQLite kv.lua_store</summary>
+    public Dictionary<string, string> Store { get; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
 public sealed class LuaHost
@@ -107,6 +110,37 @@ public sealed class LuaHost
         });
         t["get_num"] = (Func<string, double>)(name =>
             _ctx.Nums.TryGetValue(name, out var v) ? v : 0.0);
+        t["store_set"] = (Action<string, DynValue>)((name, value) =>
+        {
+            if (string.IsNullOrEmpty(name) || name.Length > 64)
+            {
+                Core.DebugLog.Error("lua", "store_set: key 为空或超过 64 字符");
+                return;
+            }
+            switch (value.Type)
+            {
+                case DataType.Number:
+                    _ctx.Store[name] = EncodeStoreNumber(value.Number);
+                    break;
+                case DataType.String when value.String.Length <= 4096:
+                    _ctx.Store[name] = "s:" + value.String;
+                    break;
+                case DataType.String:
+                    Core.DebugLog.Error("lua", "store_set: value 超过 4096 字符");
+                    break;
+                default:
+                    Core.DebugLog.Error("lua", $"store_set: 不支持的类型 {value.Type}（仅 number/string）");
+                    break;
+            }
+        });
+        t["store_get"] = (Func<string, DynValue, DynValue>)((name, def) =>
+        {
+            if (_ctx.Store.TryGetValue(name, out var raw))
+                return DecodeStoreDynValue(raw);
+            // 未传 default 时 MoonSharp 填 Void，返回 Void 会让 Lua 侧拿不到 nil（tostring 报错）
+            return def.Type == DataType.Void ? DynValue.Nil : def;
+        });
+        t["store_delete"] = (Func<string, bool>)(name => _ctx.Store.Remove(name));
         t["register_menu"] = (Action<DynValue, DynValue>)((spec, fn) =>
         {
             if (fn.Type != DataType.Function) return;
@@ -261,6 +295,28 @@ public sealed class LuaHost
         });
 
         _script.Globals["pet"] = pet;
+    }
+
+    /// <summary>store 数值编码（R 往返格式 + 不变区域，供 LuaHost 与 DebugApi 共用）</summary>
+    public static string EncodeStoreNumber(double n) =>
+        "n:" + n.ToString("R", CultureInfo.InvariantCulture);
+
+    /// <summary>store 原始值解码为 CLR 对象（double 或 string，供 DebugApi JSON 输出）</summary>
+    public static object DecodeStoreRaw(string raw)
+    {
+        if (raw.StartsWith("n:", StringComparison.Ordinal) &&
+            double.TryParse(raw.AsSpan(2), NumberStyles.Float, CultureInfo.InvariantCulture, out var n))
+            return n;
+        return raw.StartsWith("s:", StringComparison.Ordinal) ? raw[2..] : raw;
+    }
+
+    private DynValue DecodeStoreDynValue(string raw)
+    {
+        if (raw.StartsWith("n:", StringComparison.Ordinal) &&
+            double.TryParse(raw.AsSpan(2), NumberStyles.Float, CultureInfo.InvariantCulture, out var n))
+            return DynValue.NewNumber(n);
+        return DynValue.NewString(
+            raw.StartsWith("s:", StringComparison.Ordinal) ? raw[2..] : raw);
     }
 
     public void LoadDirectory(string dir)

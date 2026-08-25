@@ -69,7 +69,7 @@ public sealed class PetWindow : Form
     internal Ui.ChatLogWindow? PushLogWindowRef =>
         _pushLogWindow is { IsDisposed: false } ? _pushLogWindow : null;
     internal IDictionary<string, bool> FlagsRef => _petCtx.Flags;
-
+    internal IDictionary<string, string> StoreRef => _petCtx.Store;
     internal bool ChatBusy => _chatBusy;
 
     /// <summary>对话请求开始/结束（UI 线程触发；对话窗口显示「思考中」占位）</summary>
@@ -217,7 +217,7 @@ public sealed class PetWindow : Form
         var ctx = new PetContext { Stats = _stats, Animator = _animator, Tray = _tray, Config = _llmConfig, Bubble = _bubble, Expression = _expressions };
         _petCtx = ctx;
         _persistence = new Persistence(Path.Combine(AppContext.BaseDirectory, "data"));
-        _persistence.LoadState(_stats, ctx.Flags);
+        _persistence.LoadState(_stats, ctx.Flags, ctx.Store);
         _inventory = new Inventory(_persistence);
         _shop = new ShopService(_stats, _inventory, _animator, _bubble, ctx.Flags);
         _interactions = new InteractionService(_stats, _inventory, _animator, _bubble,
@@ -787,7 +787,7 @@ public sealed class PetWindow : Form
         return await tcs.Task;
     }
 
-    private void SaveState() => _persistence.SaveState(_stats, _petCtx.Flags);
+    private void SaveState() => _persistence.SaveState(_stats, _petCtx.Flags, _petCtx.Store);
 
     private void ExportData()
     {
@@ -811,7 +811,7 @@ public sealed class PetWindow : Form
         {
             if (_persistence.ImportZip(dlg.FileName))
             {
-                _persistence.LoadState(_stats, _petCtx.Flags);
+                _persistence.LoadState(_stats, _petCtx.Flags, _petCtx.Store);
                 _tray.ShowBalloon("数据已导入");
             }
             else

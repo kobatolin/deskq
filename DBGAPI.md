@@ -31,6 +31,9 @@
 | GET | `/api/flags` | - | 全部 flags |
 | POST | `/api/flags` | `{"name":"x","value":true}` | 设置 flag |
 | DELETE | `/api/flags/{name}` | - | 删除 flag |
+| GET | `/api/store` | - | Lua 持久 KV 全部条目（number/string 已解码） |
+| POST | `/api/store` | `{"name":"x","value":42}` | 设置持久 KV（value 限 number/string；name ≤64 字符、string ≤4096 字符） |
+| DELETE | `/api/store/{name}` | - | 删除持久 KV |
 
 ### 动画与表现
 
