@@ -35,6 +35,9 @@ public sealed class AvatarMenuService
         _onOpenInventory = onOpenInventory;
         _onShowPushLog = onShowPushLog;
         _menu = new ContextMenuStrip();
+        // 菜单弹出前记住焦点是否在对话窗，关闭后还给它（见 PetWindow.RestoreMenuFocus）
+        _menu.Opening += (_, _) => _anchor.CaptureMenuFocus();
+        _menu.Closed += (_, _) => _anchor.RestoreMenuFocus();
     }
 
     public void Show(Control control, Point location)

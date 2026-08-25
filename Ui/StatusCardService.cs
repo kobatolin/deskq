@@ -124,7 +124,7 @@ public sealed class StatusCardService : IDisposable
             _data = owner.CurrentData();
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
-            TopMost = true;
+            // 置顶走 CreateParams 的 WS_EX_TOPMOST：TopMost 属性 setter 会抢焦点（见 ISSUE.md）
             StartPosition = FormStartPosition.Manual;
             DoubleBuffered = true;
             Size = owner.MeasureCard();
@@ -145,7 +145,8 @@ public sealed class StatusCardService : IDisposable
                 get
                 {
                     var cp = base.CreateParams;
-                    cp.ExStyle |= 0x80 | NativeMethods.WS_EX_NOACTIVATE; // WS_EX_TOOLWINDOW
+                    cp.ExStyle |= 0x80 | NativeMethods.WS_EX_NOACTIVATE // WS_EX_TOOLWINDOW
+                                  | NativeMethods.WS_EX_TOPMOST;
                     return cp;
                 }
             }

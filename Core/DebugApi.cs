@@ -155,7 +155,7 @@ public sealed class DebugApi : IDisposable
                     width = _host.Width,
                     height = _host.Height,
                     visible = _host.Visible,
-                    topmost = _host.TopMost
+                    topmost = _host.TopMostCurrent
                 },
                 expression = _host.ExpressionsRef.Current,
                 hermes = new
@@ -783,13 +783,13 @@ public sealed class DebugApi : IDisposable
                         doc.TryGetProperty("x", out var xv) ? xv.GetInt32() : _host.Location.X,
                         doc.TryGetProperty("y", out var yv) ? yv.GetInt32() : _host.Location.Y);
                 if (doc.TryGetProperty("visible", out var vis)) _host.Visible = vis.GetBoolean();
-                if (doc.TryGetProperty("topmost", out var top)) _host.TopMost = top.GetBoolean();
+                if (doc.TryGetProperty("topmost", out var top)) _host.SetTopMost(top.GetBoolean());
                 return new
                 {
                     x = _host.Location.X,
                     y = _host.Location.Y,
                     visible = _host.Visible,
-                    topmost = _host.TopMost
+                    topmost = _host.TopMostCurrent
                 };
             });
         }

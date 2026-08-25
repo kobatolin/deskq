@@ -41,7 +41,7 @@ public sealed class BubbleService
         _current = new BubbleForm(displayText, seconds);
         Reposition();
         _current.FormClosed += (_, _) => _current = null;
-        _current.Show(_anchor);
+        _current.Show();
     }
 
     private void Reposition()
@@ -71,7 +71,7 @@ public sealed class BubbleService
             _font = new Font("Microsoft YaHei UI", 9f);
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
-            TopMost = true;
+            // 置顶走 CreateParams 的 WS_EX_TOPMOST：TopMost 属性 setter 会抢焦点（见 ISSUE.md）
             BackColor = Color.White;
             Opacity = 0.95;
             StartPosition = FormStartPosition.Manual;
@@ -95,7 +95,8 @@ public sealed class BubbleService
             get
             {
                 var cp = base.CreateParams;
-                cp.ExStyle |= 0x80 | NativeMethods.WS_EX_NOACTIVATE; // WS_EX_TOOLWINDOW
+                cp.ExStyle |= 0x80 | NativeMethods.WS_EX_NOACTIVATE // WS_EX_TOOLWINDOW
+                              | NativeMethods.WS_EX_TOPMOST;
                 return cp;
             }
         }

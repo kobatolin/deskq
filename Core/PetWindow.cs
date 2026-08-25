@@ -35,6 +35,7 @@ public sealed class PetWindow : Form
     private bool _dragging;
     private bool _firstFrameSeen;
     private DebugApi? _debugApi;
+    private FocusWatch? _focusWatch;
     private HermesListener? _hermesListener;
     private McpSidecar? _mcpSidecar;
     private AvatarMenuService? _avatarMenu;
@@ -175,7 +176,8 @@ public sealed class PetWindow : Form
     {
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
-        TopMost = true;
+        // 置顶走 CreateParams 的 WS_EX_TOPMOST：TopMost 属性 setter 的 SetWindowPos
+        // 不带 SWP_NOACTIVATE 会抢焦点（见 ISSUE.md）；运行时切换用 SetTopMost()
         StartPosition = FormStartPosition.Manual;
         var screen = Screen.PrimaryScreen!.WorkingArea;
         Location = new Point(screen.Right - 200, screen.Bottom - 200);
@@ -323,7 +325,11 @@ public sealed class PetWindow : Form
         get
         {
             var cp = base.CreateParams;
-            cp.ExStyle |= NativeMethods.WS_EX_LAYERED | NativeMethods.WS_EX_TOOLWINDOW;
+            // 常驻 avatar 窗不吃焦点：否则点击 avatar/菜单关闭后焦点钉在 PetWindow 上，
+            // 会把对话窗口的输入焦点切走（拖动靠 mouse capture，不受影响）
+            cp.ExStyle |= NativeMethods.WS_EX_LAYERED | NativeMethods.WS_EX_TOOLWINDOW
+                          | NativeMethods.WS_EX_NOACTIVATE;
+            if (_topMost) cp.ExStyle |= NativeMethods.WS_EX_TOPMOST;
             return cp;
         }
     }
@@ -343,6 +349,9 @@ public sealed class PetWindow : Form
             {
                 _debugApi = new DebugApi(this, _llmConfig.DebugApiPort);
                 _debugApi.Start();
+                // 焦点诊断器：前台窗口切换写 DebugLog（module=focus），定位抢焦点问题
+                _focusWatch = new FocusWatch();
+                _focusWatch.Start();
             }
             catch (Exception ex)
             {
@@ -559,6 +568,16 @@ public sealed class PetWindow : Form
 
     public void ToggleVisibility() => Visible = !Visible;
 
+    // 置顶状态自维护：不用 Form.TopMost（其 setter 的 SetWindowPos 会抢焦点，见 ISSUE.md）
+    private bool _topMost = true;
+    internal bool TopMostCurrent => _topMost;
+    internal void SetTopMost(bool value)
+    {
+        if (_topMost == value) return;
+        _topMost = value;
+        if (IsHandleCreated) NativeMethods.SetTopMostNoActivate(Handle, value);
+    }
+
     /// <summary>打开商店窗口（已打开则激活置顶）；单例，由 _shopWindow 追踪</summary>
     internal void OpenShopWindow()
     {
@@ -609,6 +628,27 @@ public sealed class PetWindow : Form
 
     /// <summary>关闭对话窗口（未打开则无操作）</summary>
     internal void CloseChatWindow() => ChatWindowRef?.Close();
+
+    // ===== 菜单焦点捕获/恢复 =====
+    // avatar/托盘菜单是 ToolStripDropDown（可激活窗口），菜单关闭后 Windows 会把焦点
+    // 回落给菜单 owner 而非之前激活的窗口。PetWindow 已加 WS_EX_NOACTIVATE，
+    // 此处再在菜单弹出前记录前台窗口是否就是对话窗，关闭后按记录把焦点还给它。
+    // 用「弹出前前台窗口」而非 ActiveForm 判断，避免误伤：点了「打开商店」等新窗口、
+    // 或焦点本来在外部应用时，不做任何焦点操作。
+    private bool _chatFocusBeforeMenu;
+
+    internal void CaptureMenuFocus()
+    {
+        _chatFocusBeforeMenu = ChatWindowRef is { Visible: true } w &&
+                               NativeMethods.GetForegroundWindow() == w.Handle;
+    }
+
+    internal void RestoreMenuFocus()
+    {
+        if (!_chatFocusBeforeMenu) return;
+        _chatFocusBeforeMenu = false;
+        if (ChatWindowRef is { Visible: true } w) w.Activate();
+    }
 
     /// <summary>打开推送记录窗口（已打开则激活置顶）；单例，由 _pushLogWindow 追踪</summary>
     internal void OpenPushLogWindow()
@@ -860,6 +900,7 @@ public sealed class PetWindow : Form
         _tray.Dispose();
         _expressions.Dispose();
         _animator.Dispose();
+        _focusWatch?.Dispose();
         base.OnFormClosing(e);
     }
 }
@@ -869,6 +910,7 @@ internal static class NativeMethods
     public const int WS_EX_LAYERED = 0x80000;
     public const int WS_EX_TOOLWINDOW = 0x80;
     public const int WS_EX_NOACTIVATE = 0x08000000;
+    public const int WS_EX_TOPMOST = 0x00000008;
     private const int ULW_ALPHA = 0x2;
     private const byte AC_SRC_ALPHA = 0x1;
 
@@ -894,6 +936,26 @@ internal static class NativeMethods
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetDC(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter,
+        int x, int y, int cx, int cy, uint uFlags);
+
+    private const uint SwpNoSize = 0x1, SwpNoMove = 0x2, SwpNoActivate = 0x10;
+
+    /// <summary>
+    /// 不激活地切换置顶。Form.TopMost setter 内部的 SetWindowPos 不带 SWP_NOACTIVATE，
+    /// 会同步激活窗口抢焦点（FocusWatch + WM_ACTIVATE 调用栈实测确认，见 ISSUE.md）。
+    /// 置顶状态由此处维护，读取走 PetWindow.TopMostCurrent。
+    /// </summary>
+    public static void SetTopMostNoActivate(IntPtr hwnd, bool topMost)
+    {
+        SetWindowPos(hwnd, topMost ? new IntPtr(-1) : new IntPtr(-2), 0, 0, 0, 0,
+            SwpNoSize | SwpNoMove | SwpNoActivate);
+    }
 
     [DllImport("user32.dll")]
     private static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);

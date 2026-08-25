@@ -20,13 +20,16 @@ public sealed class TrayService : IDisposable
         _animator = animator;
 
         var menu = new ContextMenuStrip();
+        // 菜单弹出前记住焦点是否在对话窗，关闭后还给它（见 PetWindow.RestoreMenuFocus）
+        menu.Opening += (_, _) => window.CaptureMenuFocus();
+        menu.Closed += (_, _) => window.RestoreMenuFocus();
 
         _visibilityItem = new ToolStripMenuItem("隐藏", null, (_, _) => ToggleVisibility());
         menu.Items.Add(_visibilityItem);
 
         _topMostItem = new ToolStripMenuItem("置顶", null, (_, _) => ToggleTopMost())
         {
-            Checked = window.TopMost
+            Checked = window.TopMostCurrent
         };
         menu.Items.Add(_topMostItem);
 
@@ -80,8 +83,8 @@ public sealed class TrayService : IDisposable
 
     private void ToggleTopMost()
     {
-        _window.TopMost = !_window.TopMost;
-        _topMostItem.Checked = _window.TopMost;
+        _window.SetTopMost(!_window.TopMostCurrent);
+        _topMostItem.Checked = _window.TopMostCurrent;
     }
 
     public void ShowBalloon(string text, int timeoutMs = 3000) =>
