@@ -33,6 +33,13 @@ public sealed class LuaHost
     /// <summary>当前正在加载的 Lua 文件（LoadFile 设置），供注册 API 定位物品目录</summary>
     private string? _currentFile;
 
+    private record struct TimerEntry(double DueUnix, double? Interval, DynValue Fn);
+    private readonly Dictionary<int, TimerEntry> _timers = new();
+    private int _timerSeq;
+    private readonly System.Windows.Forms.Timer _timerPump;
+    private const int MaxTimers = 64;
+    private const double MinTimerSec = 0.2;
+
     public IReadOnlyDictionary<string, string> StatusDescriptions => _statusDescriptions;
     public IReadOnlyDictionary<string, string> ExpressionDescriptions => _expressionDescriptions;
     public IReadOnlyDictionary<string, bool> Flags => _ctx.Flags;
@@ -49,6 +56,47 @@ public sealed class LuaHost
         _script = new Script(CoreModules.Basic | CoreModules.String |
             CoreModules.Table | CoreModules.Math | CoreModules.GlobalConsts);
         RegisterPetApi();
+        // 定时器泵：UI 线程（WinForms Timer），与 Lua 调用同线程，无并发问题
+        _timerPump = new System.Windows.Forms.Timer { Interval = 250 };
+        _timerPump.Tick += (_, _) => RunTimers();
+        _timerPump.Start();
+    }
+
+    private int ScheduleTimer(double sec, double? interval, DynValue fn)
+    {
+        if (fn.Type != DataType.Function) return 0;
+        if (_timers.Count >= MaxTimers)
+        {
+            Core.DebugLog.Error("lua", $"定时器数量超过 {MaxTimers} 上限，注册被拒绝");
+            return 0;
+        }
+        var id = ++_timerSeq;
+        var now = DateTimeOffset.Now.ToUnixTimeMilliseconds() / 1000.0;
+        _timers[id] = new TimerEntry(
+            now + Math.Max(MinTimerSec, sec),
+            interval is { } iv ? Math.Max(MinTimerSec, iv) : null,
+            fn);
+        return id;
+    }
+
+    private void RunTimers()
+    {
+        if (_timers.Count == 0) return;
+        var now = DateTimeOffset.Now.ToUnixTimeMilliseconds() / 1000.0;
+        List<int>? due = null;
+        foreach (var (id, t) in _timers)
+            if (t.DueUnix <= now) (due ??= new List<int>()).Add(id);
+        if (due == null) return;
+        foreach (var id in due)
+        {
+            // 先更新表再回调：回调内 cancel/重新注册不会踩到自己
+            if (!_timers.TryGetValue(id, out var t)) continue;
+            if (t.Interval is { } interval)
+                _timers[id] = t with { DueUnix = now + interval };
+            else
+                _timers.Remove(id);
+            Call(t.Fn, id);
+        }
     }
 
     private void RegisterPetApi()
@@ -141,6 +189,9 @@ public sealed class LuaHost
             return def.Type == DataType.Void ? DynValue.Nil : def;
         });
         t["store_delete"] = (Func<string, bool>)(name => _ctx.Store.Remove(name));
+        t["after"] = (Func<double, DynValue, int>)((sec, fn) => ScheduleTimer(sec, null, fn));
+        t["every"] = (Func<double, DynValue, int>)((sec, fn) => ScheduleTimer(sec, sec, fn));
+        t["cancel_timer"] = (Func<int, bool>)(id => _timers.Remove(id));
         t["register_menu"] = (Action<DynValue, DynValue>)((spec, fn) =>
         {
             if (fn.Type != DataType.Function) return;

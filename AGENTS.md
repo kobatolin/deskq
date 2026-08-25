@@ -37,6 +37,8 @@ Windows 桌宠（C# WinForms, net10.0-windows）。工作流：改代码 → 构
 - 状态机全局冷却：`StateMachine.Evaluate` 自动切换受 `state_switch_cooldown_sec`（默认 60s，0=关闭）限制，冷却中记 skip 日志；mood/say 不受影响，手动切换（status_hint/交互/商店/托盘/API）不经过也不刷新冷却钟
 - 单实例：`Program.cs` 命名 Mutex `desq-single-instance`，双开会抢 Debug API 端口且双写 SQLite，第二个实例弹提示后退出
 - Lua 持久 KV：`pet.store_set/get/delete`（number/string，key ≤64、string ≤4096），内存字典存 `PetContext.Store`（值带 `n:`/`s:` 类型前缀），随 `Persistence.SaveState/LoadState` 落 kv 行 `lua_store`（与 flags 同生命周期）；`pet.set_num` 仍是内存态冷却专用，**不要**改成持久；调试端点 `/api/store` 镜像 `/api/flags`
+- Lua 定时器：`pet.after/every/cancel_timer`（id 回调，间隔 ≥0.2s，上限 64），LuaHost 内置 250ms WinForms Timer 泵（UI 线程），**不持久**；带可选参数的 pet.* API 注意 Void→Nil 转换（ISSUE.md）
+- Lua 自定义状态机：`scripts/core/events.lua`（priority/once/filter 事件总线）+ `scripts/core/fsm.lua`（Fsm.define/start/stop/transition，timeout→pet.after、on_tick→pet.every、persist→store）；接管协议 = 置 flag `_fsm_active`，state.lua 的 `get_status` 与 autonomy 主循环检测到后休眠让位；**最后一个 FSM stop 时刷新冷却**（当前状态 `_last_` 时间戳 + `_autonomy_last_any`），否则交还后主状态机按陈旧冷却跳变
 - 商店购买：`ShopService.Buy` 的 food/tool 不弹 `def.Say`（进食/使用台词留给 `UseItem`），购买统一提示「买到了…已放入仓库」
 - 物品插件化：`assets/item/<kind>/<id>/plugin.lua`（kind ∈ food/gift/tool，须与目录分组一致）+ 可选 `icon.png`；`register_shop_item` 支持 `emotion`（使用时心情图标）、`desc`（面板描述）与 `on_buy`/`on_use` 回调；LuaHost 校验 id/kind 与目录名一致（WARN）并探测 icon.png 入 `ShopItemDef.IconPath`；新增物品 = 新建目录，零 core 改动
 - 面板描述约定：商店/仓库选中物品时在右侧 icon 下方、按钮上方显示 `desc`——**每行最多 10 个汉字空间**（`WrapDescription` 全角=1/半角=0.5 单位计），**最多 3 行**，超长第三行截断「…」，避头点（行首标点挤回上行）；布局：preview 140/icon 110、信息行步进 22、描述区为按钮上方固定槽位、按钮 `buy.margin-bottom`（12）；新物品 desc 控制在 30 汉字单位内

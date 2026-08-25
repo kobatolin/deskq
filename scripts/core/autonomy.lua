@@ -319,6 +319,7 @@ Autonomy.register_rule({
 -- ========== 主循环 ==========
 
 local function autonomy_check()
+    if pet.get_flag("_fsm_active") then return end
     if pet.is_interacting() then return end
     if is_holding() then return end
     if not global_cooldown_ok() then return end

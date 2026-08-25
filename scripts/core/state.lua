@@ -78,6 +78,11 @@ end
 -- ========== 主函数 ==========
 
 function get_status(stats, flags, current, opts)
+    -- 自定义 FSM 接管：候选框架休眠，状态由 Fsm 框架经 pet.set_status 驱动
+    if pet.get_flag("_fsm_active") then
+        return { status = current ~= "" and current or "action/standing" }
+    end
+
     -- 自主决策 hold 锁：autonomy 执行后锁定一段时间，防止 StateMachine 立即覆盖
     local hold_until = pet.get_num("_autonomy_hold_until")
     if type(hold_until) == "number" and pet.time_now() < hold_until then

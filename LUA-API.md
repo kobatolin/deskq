@@ -88,9 +88,19 @@
 
 | API | 说明 |
 |---|---|
-| `pet.on(event, fn)` | 订阅事件（§4）。同名可注册多个，按注册顺序调用 |
+| `pet.on(event, fn)` | 订阅事件（§4）。同名可注册多个，按注册顺序调用。需要 priority/once/filter 时用 §5.6 的 `Events.on` |
 
-### 3.9 杂项
+### 3.9 定时器
+
+| API | 说明 |
+|---|---|
+| `pet.after(sec, fn) → id` | 一次性延时回调，fn 收到 id。间隔 clamp ≥0.2s |
+| `pet.every(sec, fn) → id` | 周期回调，fn 收到 id（自取消：`pet.cancel_timer(id)`）。间隔 clamp ≥0.2s |
+| `pet.cancel_timer(id) → bool` | 取消定时器 |
+
+约束：总数上限 64（超限记错误日志并返回 id=0）；fn 非函数时返回 0；回调在 UI 线程执行，异常只记日志不影响其他定时器；**不持久**，重启全部清空（跨重启的定时任务改用 `tick` + `store_*` 记时间戳）。
+
+### 3.10 杂项
 
 | API | 说明 |
 |---|---|
@@ -230,8 +240,63 @@ Autonomy.register_option("comfort", {   -- flag ∈ comfort/work/bored（内置�
 
 ### 5.5 全局钩子
 
-- `get_status(stats, flags, current, opts)` — 状态机入口，state.lua 已实现插件化框架；**重写它会替换整个状态机**，一般不要动
+- `get_status(stats, flags, current, opts)` — 状态机入口，state.lua 已实现插件化框架；**重写它会替换整个状态机**，一般不要动。想要自定义状态机请用 §5.6 的 `Fsm`（有让位协议）
 - `filter_tts(text) → string` — TTS 朗读前过滤（示例：tts_filter.lua 剔 emoji）；返回 nil 表示不修改
+
+### 5.6 Events / Fsm（scripts/core/events.lua + fsm.lua）
+
+**Events：增强事件总线**（包装 `pet.on`，两者可混用）：
+
+```lua
+local h = Events.on("hermes", function(text, emotion, tts) ... end, {
+    priority = 10,                  -- 数字小者先执行，默认 100
+    once = true,                    -- 触发一次后自动注销
+    filter = function(text, ...)    -- 返回 false 跳过本次调用
+        return text ~= ""
+    end,
+})
+Events.off("hermes", h)             -- 注销（handle 为 on 的返回值）
+Events.count("hermes")              -- 当前 handler 数
+```
+
+**Fsm：通用自定义状态机**（短期演出序列 / 长期替代日常状态机）：
+
+```lua
+Fsm.define("cooking_show", {
+    states = {
+        prepare = {
+            status = "action/standing",      -- 进入时 set_status（可选）
+            timeout = 5, next = "cook",       -- 5 秒后自动转移（pet.after，可选）
+            on_enter = function(ctx, from) pet.say("开始做饭~") end,
+            on_exit = function(ctx, to) end,
+            on_tick = function(ctx)           -- 周期回调（pet.every，可选）
+                if pet.get_stats().energy < 10 then return "abort" end  -- 返回字符串 = 转移
+            end,
+            tick_interval = 2,                -- on_tick 周期秒数，默认 1
+            on_event = function(ctx, ev, ...) -- 事件回调（可选，需 def.events 声明）
+                if ev == "chat" then return "done" end
+            end,
+        },
+        cook = { status = "interaction/eating", timeout = 10, next = "done" },
+        done = { on_enter = function(ctx) Fsm.stop("cooking_show") end },
+    },
+    initial = "prepare",
+    persist = true,                  -- 当前节点写 store（_fsm_<name>），重启后自动恢复
+    events = { "chat", "hermes" },   -- 路由给当前状态 on_event 的事件清单
+})
+
+Fsm.start("cooking_show")    -- 接管：置 flag _fsm_active，主状态机/autonomy 让位
+Fsm.stop("cooking_show")     -- 交还：清 flag、取消定时器/事件订阅、删 persist 节点
+Fsm.transition("cooking_show", "cook")
+Fsm.current("cooking_show")  -- 当前状态 id 或 nil
+Fsm.active("cooking_show")   -- bool
+```
+
+- `ctx = { name, data }`：`data` 是该 FSM 运行期的 scratch 表（内存态），on_enter/on_tick/on_event 之间共享
+- **让位协议**：任一 FSM active 时 `_fsm_active` 置位，`state.lua` 的 `get_status` 直接返回当前状态（候选评分/sticky/jitter/say 全部休眠），autonomy 主循环早退；动画完全由 FSM 的 `status` 字段 + `pet.set_status` 驱动
+- **冷却刷新**：最后一个 FSM stop 时自动把当前状态记入 `_last_<status>` 冷却、重启 autonomy 全局冷却（`_autonomy_last_any`）——FSM 期间的 `set_status` 不触发 `status_changed`，不刷新的话交还后主状态机会按陈旧冷却立即跳变
+- `on_enter` 里允许直接 `Fsm.stop`/`Fsm.transition`（重入安全，后续定时器不再调度）
+- 同名 FSM 同时只能跑一个实例；多个不同名 FSM 可并行（`_fsm_active` 按引用计数语义，最后一个 stop 才交还）
 
 ## 6. 常用配方
 
@@ -283,7 +348,6 @@ end
 | 想要的能力 | 缺的 core API | 现状绕行 |
 |---|---|---|
 | 主动 TTS 朗读 | `pet.speak(text)` | 只有 `pet.say` 气泡；TTS 只跟随 LLM 回复 / hermes 推送（tts=true）/ 交互 LLM 结束台词自动触发 |
-| 秒级定时器 | `pet.after(sec, fn)` | 只有 30s 的 `tick` 轮询 |
 | 主动调 LLM | `pet.ask_llm(...)` | 无；LLM 只能由用户对话/交互 end_say 触发 |
 | 开/关 UI 窗口 | `pet.open_window(...)` | 无 Lua 入口 |
 | 读任意 config 键 | 白名单只有 §3.9 列的 11 个 | 无 |

@@ -113,6 +113,13 @@
 - [x] v2 增强：新增 `hermes_bind` 支持 LAN/`+` 监听；`/health` 返回 `version`/`protocol_version`/`max_text_length`；新增 `GET /manifest` 供 skill 版本协商与缓存更新；`max_bubble_chars` 配置 + 超长自动截断
 - **验收**：构建 0 警告；/health 含版本与 max_text_length；/manifest 清单完整；token 校验；超长文字截断；文档同步
 
+## M21 Lua 事件循环 + 自定义状态机框架
+- [x] LuaHost 定时器调度器：250ms WinForms Timer 泵（UI 线程）+ `pet.after/every/cancel_timer`（id 回调、≥0.2s clamp、上限 64、先更新表再回调防重入踩自己）
+- [x] `scripts/core/events.lua`：Events.on/off/count（priority 升序/once/filter），同一事件只向 C# 注册一次真实 handler
+- [x] `scripts/core/fsm.lua`：Fsm.define/start/stop/transition/current/active；状态字段 status/timeout+next/on_enter/on_exit/on_tick+tick_interval/on_event（返回字符串=转移）；persist 经 store 重启恢复；多 FSM 并行
+- [x] 让位协议：`_fsm_active` flag → state.lua `get_status` 休眠 + autonomy 主循环早退；**stop 时刷新冷却**（`_last_<status>` + `_autonomy_last_any`，用户明确要求）
+- **验收**：构建 0 警告；after/every/自取消/非法回调拒绝 ✓；Events priority/once/filter ✓；FSM timeout 3s 自动转移 ✓、事件转移 ✓、active 期间主状态机休眠（status 11s 不变）✓、stop 冷却刷新日志 ✓、交还恢复 ✓
+
 ## M20 Lua 持久 KV（pet.store_*）
 - [x] `PetContext.Store`（string→带类型前缀 string）+ `Persistence.SaveState/LoadState` 加 `lua_store` kv 行（与 flags 同生命周期）
 - [x] LuaHost：`pet.store_set`（number/string，key ≤64、string ≤4096）/ `store_get`（类型还原，default 回落，未传 default 返回 nil 而非 Void）/ `store_delete`
