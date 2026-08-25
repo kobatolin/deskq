@@ -21,7 +21,7 @@ Windows 桌宠（C# WinForms, net10.0-windows）。工作流：改代码 → 构
 ## 文档纪律（用户明确要求）
 
 - **PLAN.md** 阶段计划、**TODO.md** 当前任务、**ISSUE.md** 问题记录（现象/原因/方案/状态格式）——完成任务要同步勾选；发现的 bug 修完后记 ISSUE.md
-- **GUIDE.md** 项目目标/设计决策；**DBGAPI.md** 调试端点表（改端点时同步）
+- **GUIDE.md** 项目目标/设计决策；**DBGAPI.md** 调试端点表（改端点时同步）；**LUA-API.md** Lua 插件编写手册（pet.* API/事件/注册点契约，改 LuaHost 或 scripts/core 框架时同步）
 
 ## 架构要点（易错）
 

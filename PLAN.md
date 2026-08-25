@@ -113,6 +113,11 @@
 - [x] v2 增强：新增 `hermes_bind` 支持 LAN/`+` 监听；`/health` 返回 `version`/`protocol_version`/`max_text_length`；新增 `GET /manifest` 供 skill 版本协商与缓存更新；`max_bubble_chars` 配置 + 超长自动截断
 - **验收**：构建 0 警告；/health 含版本与 max_text_length；/manifest 清单完整；token 校验；超长文字截断；文档同步
 
+## M19 LUA-API.md 插件手册
+- [x] 梳理 Lua 能力面：pet.* API 29 个（LuaHost.cs）、C#→Lua 事件 8 类、注册点（action 候选/交互/商品/菜单/Autonomy/描述/钩子）
+- [x] 写 LUA-API.md：加载机制/沙箱限制（numeric for、禁 os/io）/API 参考/事件表/注册点字段全表/插件骨架×4/常用配方/能力边界（缺 core API 清单）/测试闭环
+- [x] AGENTS.md 文档纪律登记 LUA-API.md
+
 ## M18 对话窗口（输入区 + 多行 + 思考中占位 + 可缩放）
 - [x] `ChatLogWindow` 重构：去 sealed、主题选择器走 `prefix`（chatlog/chat）、布局按当前 Size 动态计算（theme 绝对值解释为参考尺寸下的边距）、钩子 `ExtraTailMsgs`/`TryHandleMouseDown`/`OnAfterLogAppended`、`Relayout`/`StickToBottom` 保护方法、无时间戳消息跳过 ts 行、OnResize 重算 Region
 - [x] 新 `Ui/ChatWindow`（继承 ChatLogWindow，prefix=chat，标题「对话」）：底部输入区 = 无边框多行 TextBox（自绘圆角底框）+ 自绘「发送」按钮（busy 置灰）+ 快捷键提示行；**八向拖动缩放**（WM_NCHITTEST 交 Windows 原生处理，WM_GETMINMAXINFO 最小 360×480）
