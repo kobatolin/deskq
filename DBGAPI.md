@@ -19,8 +19,9 @@
 | GET | `/api/health` | 探活，返回 version / uptime_sec |
 | GET | `/api/state` | 总览：stats、flags、当前动画 status、当前 expression、tts（enabled/voice/configured_voice/strip_pattern）、窗口位置/尺寸/可见/置顶、hermes（enabled/bind/port/listening/requests）、mcp（enabled/bind/port/running/pid）、shop_window（open/tab/selected/selected_inventory/scroll/hint）、inventory_window（open/tab/selected/selected_count/scroll/hint）、chat_window（open/loaded/has_older/scroll/thinking/input_chars/width/height）与 push_window（open/loaded/has_older/scroll） |
 | POST | `/api/state/eval` | 立即执行一次 Lua `get_status` 求值，返回 `{evaluated, current, mood, say}` |
+| GET | `/api/i18n` | i18n 状态：`lang`（生效语言）/ `configured`（config ui_language）/ `available`（已加载语言层）/ `missing_keys`（查找链全 miss 的 key，空=无漏翻） |
 | GET | `/api/logs?limit=N` | 内存环形日志（Lua/LLM/API 错误均在此，容量 200）；debug API 开启时 `focus` 模块记录前台窗口切换（FocusWatch 焦点诊断，排查抢焦点问题） |
-| GET | `/api/config` | 脱敏配置（has_api_key 布尔，不返回 key 本体；含 api_mode / conversation / avatar_pack / window_x / window_y / tts_voice / tts_strip_pattern / user_prompt / ui_theme / hover_card_delay_ms / interaction_llm_ratio / state_sticky / state_jitter / state_say_chance / state_idle_say_chance / state_idle_say_cooldown_sec / autonomy_cooldown_sec / state_switch_cooldown_sec / bubble_duration_scale / bubble_duration_min / bubble_duration_max / expression_duration_sec / debug_api_enabled / debug_api_port / hermes_enabled / hermes_bind / hermes_port / hermes_token_configured / max_bubble_chars / mcp_enabled / mcp_bind / mcp_port） |
+| GET | `/api/config` | 脱敏配置（has_api_key 布尔，不返回 key 本体；含 api_mode / conversation / avatar_pack / window_x / window_y / tts_voice / tts_strip_pattern / user_prompt / ui_theme / hover_card_delay_ms / interaction_llm_ratio / state_sticky / state_jitter / state_say_chance / state_idle_say_chance / state_idle_say_cooldown_sec / autonomy_cooldown_sec / state_switch_cooldown_sec / bubble_duration_scale / bubble_duration_min / bubble_duration_max / expression_duration_sec / debug_api_enabled / debug_api_port / hermes_enabled / hermes_bind / hermes_port / hermes_token_configured / max_bubble_chars / mcp_enabled / mcp_bind / mcp_port / ui_language） |
 
 ### 数值与标志
 
@@ -83,7 +84,7 @@ dry 模式走完整后续管线：缓存 + dialogue_log 落库 + 好感/经验 +
 | POST | `/api/push-window` | `{"action":"open"}` | 推送记录窗口控制（action 同 chat-window） |
 | POST | `/api/shop/buy` | `{"id":"onigiri"}` | 购买；金钱不足/未知商品 400 |
 | GET | `/api/interactions` | - | 已注册交互（按分类）+ 当前进行中项（elapsed/duration/interruptible/progress_position 进度窗位置） |
-| POST | `/api/interaction` | `{"category":"打工","id":"flyer"}` | 开始交互（读条）；requires 不满足/占用中 400 含原因 |
+| POST | `/api/interaction` | `{"category":"work","id":"flyer"}` | 开始交互（读条）；requires 不满足/占用中 400 含原因 |
 | POST | `/api/interaction/cancel` | `{}` | 请求打断：`interruptible=true` 按比例结算并附加 penalty；否则 `cancelled:false`；无进行中 400 |
 
 ### 菜单与脚本
@@ -95,6 +96,8 @@ dry 模式走完整后续管线：缓存 + dialogue_log 落库 + 好感/经验 +
 | GET | `/api/avatar-menu` | - | avatar 右键菜单模型：按「交互类 / 商店 / 对话 / 互动行为」分组，每项含 `text/enabled/reason/children`；不可用项禁用并在 `reason` 中说明 |
 | POST | `/api/avatar-menu/click` | `{"path":["互动行为","摸摸头"]}` 或 `{"title":"摸摸头"}` | 触发 avatar 菜单项；优先匹配 `path`，否则按 `title` 命中第一个；禁用项/未找到 400 |
 | POST | `/api/lua/event` | `{"name":"startup","args":[...]}` | 触发 Lua 事件（args 支持 string/number/bool） |
+| POST | `/api/lua/eval` | `{"code":"return pet.time_now()"}` | debug-only 执行 Lua chunk，返回 `{ok,type,value}`（标量直出，tuple→数组，table→`table[N]` 占位；运行错误 `ok:false`+error） |
+| GET | `/api/sysinfo` | - | SystemProbe 缓存快照 `{cpu,ram,ts}`（cpu 第二次采样前为 null） |
 
 ## 常用调试序列（curl）
 

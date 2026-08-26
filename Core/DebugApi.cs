@@ -38,7 +38,7 @@ public sealed class DebugApi : IDisposable
     {
         _listener.Start();
         _loop = Task.Run(AcceptLoop);
-        DebugLog.Info("debugapi", $"监听 {_listener.Prefixes.First()}");
+        DebugLog.Info("debugapi", I18n.T("log.debugapi.listening", _listener.Prefixes.First()));
     }
 
     private async Task AcceptLoop()
@@ -104,7 +104,7 @@ public sealed class DebugApi : IDisposable
         catch (JsonException)
         {
             status = 400;
-            payload = new { ok = false, error = "请求体不是合法 JSON" };
+            payload = new { ok = false, error = I18n.T("api.bad_json") };
         }
         catch (Exception ex)
         {
@@ -254,15 +254,15 @@ public sealed class DebugApi : IDisposable
             var doc = RequireBody(body);
             var name = RequireString(doc, "name");
             if (name.Length > 64)
-                throw new ApiError(400, "name 超过 64 字符");
+                throw new ApiError(400, I18n.T("api.name_too_long"));
             if (!doc.TryGetProperty("value", out var v) ||
                 (v.ValueKind != JsonValueKind.Number && v.ValueKind != JsonValueKind.String))
-                throw new ApiError(400, "缺少字段 value（number 或 string）");
+                throw new ApiError(400, I18n.T("api.missing_value"));
             var raw = v.ValueKind == JsonValueKind.Number
                 ? Scripting.LuaHost.EncodeStoreNumber(v.GetDouble())
                 : "s:" + (v.GetString() ?? "");
             if (raw.Length > 4098)
-                throw new ApiError(400, "value 超过 4096 字符");
+                throw new ApiError(400, I18n.T("api.value_too_long"));
             return Ui(() =>
             {
                 _host.StoreRef[name] = raw;
@@ -300,8 +300,8 @@ public sealed class DebugApi : IDisposable
             });
         }
 
-        // MCP sidecar 的推送入口：与 hermes /notify 同管线（push_log + 气泡/表情/TTS/Lua），
-        // loopback 免 token（信任级与其他调试端点一致）
+        // Push entry point for the MCP sidecar: same pipeline as hermes /notify (push_log + bubble/expression/TTS/Lua);
+        // loopback is token-free (same trust level as the other debug endpoints)
         if (method == "POST" && path == "/api/notify")
         {
             var doc = RequireBody(body);
@@ -346,7 +346,7 @@ public sealed class DebugApi : IDisposable
             {
                 if (!string.IsNullOrWhiteSpace(voice) &&
                     !_host.TtsRef.GetVoices().Contains(voice, StringComparer.OrdinalIgnoreCase))
-                    throw new ApiError(400, $"未知音色 [{voice}]");
+                    throw new ApiError(400, I18n.T("api.unknown_voice", voice));
                 var applied = _host.SetTtsVoice(voice);
                 return new { applied, current = _host.TtsRef.CurrentVoice };
             });
@@ -358,7 +358,7 @@ public sealed class DebugApi : IDisposable
             var text = RequireString(doc, "text");
             var mode = doc.TryGetProperty("mode", out var m) ? m.GetString() ?? "dry" : "dry";
             if (mode is not ("dry" or "real"))
-                throw new ApiError(400, "mode 仅支持 dry / real");
+                throw new ApiError(400, I18n.T("api.bad_mode"));
             return await _host.ApiChatAsync(text, mode);
         }
 
@@ -431,7 +431,7 @@ public sealed class DebugApi : IDisposable
             return Ui(() =>
             {
                 if (!_host.SetUiTheme(name))
-                    throw new ApiError(400, $"未知主题 [{name}]");
+                    throw new ApiError(400, I18n.T("api.unknown_theme", name));
                 return new { applied = true, current = _host.StatusCardRef.ThemeName };
             });
         }
@@ -481,14 +481,14 @@ public sealed class DebugApi : IDisposable
                     {
                         var win = RequireInventoryWindow();
                         var tab = RequireString(doc, "tab");
-                        if (!win.SelectTab(tab)) throw new ApiError(400, $"未知分类 [{tab}]");
+                        if (!win.SelectTab(tab)) throw new ApiError(400, I18n.T("api.unknown_tab", tab));
                         break;
                     }
                     case "select":
                     {
                         var win = RequireInventoryWindow();
                         var id = RequireString(doc, "id");
-                        if (!win.SelectItem(id)) throw new ApiError(400, $"仓库中没有 [{id}]");
+                        if (!win.SelectItem(id)) throw new ApiError(400, I18n.T("api.item_not_in_inventory", id));
                         break;
                     }
                     case "scroll":
@@ -503,7 +503,7 @@ public sealed class DebugApi : IDisposable
                         RequireInventoryWindow().Location = MoveTo(doc);
                         break;
                     default:
-                        throw new ApiError(400, $"未知 action [{action}]（open/close/tab/select/scroll/move）");
+                        throw new ApiError(400, I18n.T("api.unknown_action_grid", action));
                 }
                 return InventoryWindowState();
             });
@@ -552,14 +552,14 @@ public sealed class DebugApi : IDisposable
                     {
                         var win = RequireShopWindow();
                         var tab = RequireString(doc, "tab");
-                        if (!win.SelectTab(tab)) throw new ApiError(400, $"未知分类 [{tab}]");
+                        if (!win.SelectTab(tab)) throw new ApiError(400, I18n.T("api.unknown_tab", tab));
                         break;
                     }
                     case "select":
                     {
                         var win = RequireShopWindow();
                         var id = RequireString(doc, "id");
-                        if (!win.SelectItem(id)) throw new ApiError(400, $"商品不存在 [{id}]");
+                        if (!win.SelectItem(id)) throw new ApiError(400, I18n.T("shop.error_not_found", id));
                         break;
                     }
                     case "scroll":
@@ -574,7 +574,7 @@ public sealed class DebugApi : IDisposable
                         RequireShopWindow().Location = MoveTo(doc);
                         break;
                     default:
-                        throw new ApiError(400, $"未知 action [{action}]（open/close/tab/select/scroll/move）");
+                        throw new ApiError(400, I18n.T("api.unknown_action_grid", action));
                 }
                 return ShopWindowState();
             });
@@ -617,8 +617,10 @@ public sealed class DebugApi : IDisposable
             RequireBody(body);
             return Ui(() =>
             {
+                // No active interaction → 400; active but not interruptible → 200 with reason (preserves original semantics; do not compare message text)
+                if (!_host.InteractionsRef.IsBusy)
+                    throw new ApiError(400, I18n.T("interaction.none_active"));
                 var r = _host.InteractionsRef.Cancel();
-                if (r.Reason == "没有进行中的交互") throw new ApiError(400, r.Reason);
                 return new
                 {
                     cancelled = r.Cancelled,
@@ -641,7 +643,7 @@ public sealed class DebugApi : IDisposable
             var doc = RequireBody(body);
             var action = RequireString(doc, "action");
             Ui.ChatWindow RequireChat() =>
-                _host.ChatWindowRef ?? throw new ApiError(400, "对话窗口未打开（先 action=open）");
+                _host.ChatWindowRef ?? throw new ApiError(400, I18n.T("api.chat_window_not_open"));
             switch (action)
             {
                 case "open":
@@ -662,7 +664,7 @@ public sealed class DebugApi : IDisposable
                 {
                     if (!(doc.TryGetProperty("width", out var wv) && wv.ValueKind == JsonValueKind.Number &&
                           doc.TryGetProperty("height", out var hv) && hv.ValueKind == JsonValueKind.Number))
-                        throw new ApiError(400, "resize 需要同时提供 width 与 height");
+                        throw new ApiError(400, I18n.T("api.resize_needs_wh"));
                     return Ui(() =>
                     {
                         RequireChat().Size = new Size(wv.GetInt32(), hv.GetInt32());
@@ -681,12 +683,12 @@ public sealed class DebugApi : IDisposable
                     var mode = doc.TryGetProperty("mode", out var m) &&
                         m.ValueKind == JsonValueKind.String ? m.GetString() ?? "real" : "real";
                     if (mode is not ("dry" or "real"))
-                        throw new ApiError(400, "mode 仅支持 dry / real");
+                        throw new ApiError(400, I18n.T("api.bad_mode"));
                     Ui(() => RequireChat());
                     return await _host.ApiChatWindowSendAsync(text, mode);
                 }
                 default:
-                    throw new ApiError(400, $"未知 action [{action}]（open/close/scroll/older/move/resize/input/send）");
+                    throw new ApiError(400, I18n.T("api.unknown_action_chat", action));
             }
         }
 
@@ -703,7 +705,7 @@ public sealed class DebugApi : IDisposable
             var action = RequireString(doc, "action");
             return Ui(() => HandleLogWindow(action, doc,
                 _host.OpenPushLogWindow, _host.ClosePushLogWindow,
-                () => _host.PushLogWindowRef, "推送记录"));
+                () => _host.PushLogWindowRef, I18n.T("chatlog.title_push")));
         }
 
         if (method == "GET" && path == "/api/menu")
@@ -734,9 +736,9 @@ public sealed class DebugApi : IDisposable
             return Ui(() =>
             {
                 var menu = _host.AvatarMenuRef;
-                if (menu == null) throw new ApiError(400, "avatar 菜单未初始化");
+                if (menu == null) throw new ApiError(400, I18n.T("api.avatar_menu_not_ready"));
                 var ok = menu.Click(pathList, out var reason);
-                if (!ok) throw new ApiError(400, reason ?? "点击失败");
+                if (!ok) throw new ApiError(400, reason ?? I18n.T("api.click_failed"));
                 return new { clicked = true };
             });
         }
@@ -836,6 +838,7 @@ public sealed class DebugApi : IDisposable
                 state_idle_say_cooldown_sec = cfg.StateIdleSayCooldownSec,
                 autonomy_cooldown_sec = cfg.AutonomyCooldownSec,
                 state_switch_cooldown_sec = cfg.StateSwitchCooldownSec,
+                sys_probe_interval_ms = cfg.SysProbeIntervalMs,
                 bubble_duration_scale = cfg.BubbleDurationScale,
                 bubble_duration_min = cfg.BubbleDurationMinSec,
                 bubble_duration_max = cfg.BubbleDurationMaxSec,
@@ -851,16 +854,44 @@ public sealed class DebugApi : IDisposable
                 mcp_enabled = cfg.McpEnabled,
                 mcp_bind = cfg.McpBind,
                 mcp_port = cfg.McpPort,
-                chat_send_shortcut = cfg.ChatSendShortcut
+                chat_send_shortcut = cfg.ChatSendShortcut,
+                ui_language = cfg.UiLanguage
             };
         }
 
-        throw new ApiError(404, $"{method} {path} 不存在");
+        // i18n audit: current language, loaded language layers, missing-key list (empty = no missing translations)
+        if (method == "GET" && path == "/api/i18n")
+        {
+            return new
+            {
+                lang = I18n.Lang,
+                configured = _host.LlmConfigRef.UiLanguage,
+                available = I18n.AvailableLanguages,
+                missing_keys = I18n.MissingKeys
+            };
+        }
+
+        // debug-only Lua chunk eval: verifies pet.* APIs without a temporary plugin; runs on the UI thread
+        if (method == "POST" && path == "/api/lua/eval")
+        {
+            var doc = RequireBody(body);
+            var code = RequireString(doc, "code");
+            return Ui(() => _host.LuaRef.Eval(code));
+        }
+
+        // SystemProbe cached snapshot (thread-safe read, no UI marshal needed)
+        if (method == "GET" && path == "/api/sysinfo")
+        {
+            var s = _host.SysProbeRef?.Current ?? default;
+            return new { cpu = s.Cpu, ram = s.Ram, ts = s.Ts };
+        }
+
+        throw new ApiError(404, I18n.T("api.not_found", method, path));
     }
 
     private T Ui<T>(Func<T> action) => (T)_host.Invoke(action);
 
-    /// <summary>商店窗口状态快照（须在 UI 线程调用）</summary>
+    /// <summary>Shop window state snapshot (must be called on the UI thread)</summary>
     private object ShopWindowState()
     {
         var win = _host.ShopWindowRef;
@@ -876,9 +907,9 @@ public sealed class DebugApi : IDisposable
     }
 
     private Ui.ShopWindow RequireShopWindow() =>
-        _host.ShopWindowRef ?? throw new ApiError(400, "商店窗口未打开（先 action=open）");
+        _host.ShopWindowRef ?? throw new ApiError(400, I18n.T("api.shop_window_not_open"));
 
-    /// <summary>仓库窗口状态快照（须在 UI 线程调用）</summary>
+    /// <summary>Inventory window state snapshot (must be called on the UI thread)</summary>
     private object InventoryWindowState()
     {
         var win = _host.InventoryWindowRef;
@@ -894,9 +925,9 @@ public sealed class DebugApi : IDisposable
     }
 
     private Ui.InventoryWindow RequireInventoryWindow() =>
-        _host.InventoryWindowRef ?? throw new ApiError(400, "仓库窗口未打开（先 action=open）");
+        _host.InventoryWindowRef ?? throw new ApiError(400, I18n.T("api.inventory_window_not_open"));
 
-    /// <summary>对话窗口状态快照（须在 UI 线程调用）</summary>
+    /// <summary>Chat window state snapshot (must be called on the UI thread)</summary>
     private object ChatWindowState()
     {
         var w = _host.ChatWindowRef;
@@ -913,7 +944,7 @@ public sealed class DebugApi : IDisposable
         };
     }
 
-    /// <summary>推送记录窗口状态快照（须在 UI 线程调用）</summary>
+    /// <summary>Push log window state snapshot (must be called on the UI thread)</summary>
     private object PushLogWindowState() => LogWindowState(_host.PushLogWindowRef);
 
     private static object LogWindowState(Ui.ChatLogWindow? win) => new
@@ -924,12 +955,12 @@ public sealed class DebugApi : IDisposable
         scroll = win?.ScrollOffset ?? 0
     };
 
-    /// <summary>日志查看窗口（对话记录/推送记录）共用的 action 处理（须在 UI 线程调用）</summary>
+    /// <summary>Action handling shared by the log viewer windows (chat log / push log) (must be called on the UI thread)</summary>
     private static object HandleLogWindow(string action, JsonElement doc,
         Action open, Action close, Func<Ui.ChatLogWindow?> get, string name)
     {
         Ui.ChatLogWindow Require() =>
-            get() ?? throw new ApiError(400, $"{name}窗口未打开（先 action=open）");
+            get() ?? throw new ApiError(400, I18n.T("api.log_window_not_open", name));
         switch (action)
         {
             case "open":
@@ -952,31 +983,31 @@ public sealed class DebugApi : IDisposable
                 Require().Location = MoveTo(doc);
                 break;
             default:
-                throw new ApiError(400, $"未知 action [{action}]（open/close/scroll/older/move）");
+                throw new ApiError(400, I18n.T("api.unknown_action_log", action));
         }
         return LogWindowState(get());
     }
 
-    /// <summary>窗口 move action 的目标坐标（x 与 y 均必填，避免缺省轴歧义）</summary>
+    /// <summary>Target coordinates for the window move action (both x and y are required, to avoid ambiguity with a default axis)</summary>
     private static Point MoveTo(JsonElement doc)
     {
         if (!(doc.TryGetProperty("x", out var xv) && xv.ValueKind == JsonValueKind.Number &&
               doc.TryGetProperty("y", out var yv) && yv.ValueKind == JsonValueKind.Number))
-            throw new ApiError(400, "move 需要同时提供 x 与 y");
+            throw new ApiError(400, I18n.T("api.move_needs_xy"));
         return new Point(xv.GetInt32(), yv.GetInt32());
     }
 
     private static JsonElement RequireBody(string? body)
     {
         if (string.IsNullOrWhiteSpace(body))
-            throw new ApiError(400, "缺少 JSON 请求体");
+            throw new ApiError(400, I18n.T("api.missing_body"));
         return JsonDocument.Parse(body).RootElement;
     }
 
     private static string RequireString(JsonElement doc, string property)
     {
         if (!doc.TryGetProperty(property, out var v) || v.ValueKind != JsonValueKind.String)
-            throw new ApiError(400, $"缺少字段 {property}");
+            throw new ApiError(400, I18n.T("api.missing_field", property));
         return v.GetString()!;
     }
 

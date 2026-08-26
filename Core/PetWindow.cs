@@ -35,6 +35,7 @@ public sealed class PetWindow : Form
     private bool _dragging;
     private bool _firstFrameSeen;
     private DebugApi? _debugApi;
+    private SystemProbe? _sysProbe;
     private FocusWatch? _focusWatch;
     private HermesListener? _hermesListener;
     private McpSidecar? _mcpSidecar;
@@ -62,6 +63,9 @@ public sealed class PetWindow : Form
     internal HermesListener? HermesListenerRef => _hermesListener;
     internal McpSidecar? McpSidecarRef => _mcpSidecar;
     internal AvatarMenuService? AvatarMenuRef => _avatarMenu;
+    /// <summary>Left-button drag in progress (Lua pet.is_dragging: avoidance logic must yield to the user)</summary>
+    internal bool IsDragging => _dragging;
+    internal SystemProbe? SysProbeRef => _sysProbe;
     internal Ui.ShopWindow? ShopWindowRef => _shopWindow is { IsDisposed: false } ? _shopWindow : null;
     internal Ui.InventoryWindow? InventoryWindowRef =>
         _inventoryWindow is { IsDisposed: false } ? _inventoryWindow : null;
@@ -73,17 +77,17 @@ public sealed class PetWindow : Form
     internal IDictionary<string, string> StoreRef => _petCtx.Store;
     internal bool ChatBusy => _chatBusy;
 
-    /// <summary>对话请求开始/结束（UI 线程触发；对话窗口显示「思考中」占位）</summary>
+    /// <summary>Chat request started/finished (raised on the UI thread; the chat window shows a "thinking" placeholder)</summary>
     internal event Action<bool>? ChatThinkingChanged;
 
-    /// <summary>对话请求失败（UI 线程触发；对话窗口显示临时错误提示）</summary>
+    /// <summary>Chat request failed (raised on the UI thread; the chat window shows a temporary error message)</summary>
     internal event Action? ChatFailed;
 
     internal void SayViaBubble(string text, int? duration = null) => _bubble.Show(text, duration);
     internal void SpeakViaTts(string text) => SpeakFiltered(text);
 
-    /// <summary>推送统一管线：入库 push_log + 封送 UI 线程执行气泡/表情/TTS/Lua hermes 事件。
-    /// 调用方：HermesListener（token/限速校验后）与 DebugApi /api/notify（loopback 免 token）。</summary>
+    /// <summary>Unified push pipeline: append to push_log + marshal to the UI thread to run bubble/emotion/TTS/Lua hermes events.
+    /// Callers: HermesListener (after token/rate-limit checks) and DebugApi /api/notify (loopback, token-free).</summary>
     internal void HandleNotify(string text, string? emotion, int? emotionDuration, int? duration, bool tts)
     {
         _persistence.AppendPushLog(text, emotion, tts);
@@ -156,7 +160,7 @@ public sealed class PetWindow : Form
             }
             catch (Exception ex)
             {
-                DebugLog.Error("tts", $"tts_strip_pattern 非法 [{pattern}]: {ex.Message}，已跳过正则阶段");
+                DebugLog.Error("tts", I18n.T("log.tts.bad_strip_pattern", pattern, ex.Message));
             }
         }
 
@@ -164,10 +168,10 @@ public sealed class PetWindow : Form
         if (filtered != null) result = filtered;
 
         if (string.IsNullOrWhiteSpace(result)) return null;
-        // TTS 朗读上限：回复全文入库/进上下文，但朗读超长文本体验差，按 max_reply_chars 截断
+        // TTS read-aloud limit: the full reply is stored/added to context, but reading overly long text is a poor experience, so truncate per max_reply_chars
         if (result.Length > _llmConfig.MaxReplyChars)
             result = result[.._llmConfig.MaxReplyChars] + "…";
-        if (result != text) DebugLog.Info("tts", $"过滤: [{text}] -> [{result}]");
+        if (result != text) DebugLog.Info("tts", I18n.T("log.tts.filtered", text, result));
         return result;
     }
     private Point _dragOffset;
@@ -176,8 +180,8 @@ public sealed class PetWindow : Form
     {
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
-        // 置顶走 CreateParams 的 WS_EX_TOPMOST：TopMost 属性 setter 的 SetWindowPos
-        // 不带 SWP_NOACTIVATE 会抢焦点（见 ISSUE.md）；运行时切换用 SetTopMost()
+        // Topmost via CreateParams' WS_EX_TOPMOST: the TopMost property setter's SetWindowPos
+        // lacks SWP_NOACTIVATE and would steal focus (see ISSUE.md); use SetTopMost() for runtime switching
         StartPosition = FormStartPosition.Manual;
         var screen = Screen.PrimaryScreen!.WorkingArea;
         Location = new Point(screen.Right - 200, screen.Bottom - 200);
@@ -217,6 +221,10 @@ public sealed class PetWindow : Form
         _expressions.DefaultDurationSec = _llmConfig.ExpressionDurationSec;
 
         var ctx = new PetContext { Stats = _stats, Animator = _animator, Tray = _tray, Config = _llmConfig, Bubble = _bubble, Expression = _expressions };
+        ctx.Window = this;
+        _sysProbe = new SystemProbe(_llmConfig.SysProbeIntervalMs);
+        _sysProbe.Start();
+        ctx.SysProbe = _sysProbe;
         _petCtx = ctx;
         _persistence = new Persistence(Path.Combine(AppContext.BaseDirectory, "data"));
         _persistence.LoadState(_stats, ctx.Flags, ctx.Store);
@@ -230,18 +238,25 @@ public sealed class PetWindow : Form
         _interactions.EmotionShower = key => _expressions.Show(key);
 
         _llmClient = new LlmClient(_llmConfig);
+        // avatar persona segment: in pack mode, look up avatar.<pack>.prompt.persona (takes effect after LuaHost loads the pack lang)
+        if (_isPackMode && !string.IsNullOrEmpty(_llmConfig.AvatarPack))
+            _llmClient.PersonaProvider = () =>
+                I18n.TextOrDefault($"avatar.{_llmConfig.AvatarPack}.prompt.persona");
         _chatCache = new ChatCache(Path.Combine(AppContext.BaseDirectory, "data", "chat_cache.json"));
         _tts = string.Equals(_llmConfig.TtsEngine, "edge", StringComparison.OrdinalIgnoreCase)
             ? new EdgeTts()
             : new SapiTts();
         if (!string.IsNullOrWhiteSpace(_llmConfig.TtsVoice) &&
             !_tts.SetVoice(_llmConfig.TtsVoice))
-            DebugLog.Error("tts", $"配置音色 [{_llmConfig.TtsVoice}] 不可用，已回落引擎默认");
+            DebugLog.Error("tts", I18n.T("log.tts.voice_fallback", _llmConfig.TtsVoice));
 
         _lua = new LuaHost(ctx);
+        // pack lang goes first: core scripts (menus.lua etc.) consume the pack "global" persona lines during their own loading
+        var packRuleFile = Path.Combine(avatarRoot, "avatar_rule.lua");
+        if (isPack && File.Exists(packRuleFile))
+            LuaHost.PreloadPluginLang(packRuleFile);
         _lua.LoadDirectory(Path.Combine(AppContext.BaseDirectory, "scripts"));
         _lua.LoadDirectory(Path.Combine(AppContext.BaseDirectory, "assets", "item"));
-        var packRuleFile = Path.Combine(avatarRoot, "avatar_rule.lua");
         if (isPack && File.Exists(packRuleFile))
             _lua.LoadFile(packRuleFile);
         if (isPack)
@@ -277,7 +292,7 @@ public sealed class PetWindow : Form
         _inventory.Changed += RebuildInventoryMenu;
 
         _tray.AddChatMenu(OpenChatWindow, SetApiKey, OpenPushLogWindow);
-        _tray.AddScriptMenuItem("打开商店", OpenShopWindow, "tray");
+        _tray.AddScriptMenuItem(I18n.T("tray.open_shop"), OpenShopWindow, "tray");
         _tray.AddDataMenu(ExportData, ImportData, ResetStats, ClearDialogueLog, ClearPushLog);
         _tray.AddVoiceMenu(_tts.GetVoices(), () => _llmConfig.TtsVoice, v => SetTtsVoice(v));
         RebuildDynamicMenus();
@@ -325,8 +340,8 @@ public sealed class PetWindow : Form
         get
         {
             var cp = base.CreateParams;
-            // 常驻 avatar 窗不吃焦点：否则点击 avatar/菜单关闭后焦点钉在 PetWindow 上，
-            // 会把对话窗口的输入焦点切走（拖动靠 mouse capture，不受影响）
+            // The always-on avatar window must not take focus: otherwise after clicking the avatar / closing a menu,
+            // focus stays pinned on PetWindow and steals input focus from the chat window (dragging uses mouse capture, unaffected)
             cp.ExStyle |= NativeMethods.WS_EX_LAYERED | NativeMethods.WS_EX_TOOLWINDOW
                           | NativeMethods.WS_EX_NOACTIVATE;
             if (_topMost) cp.ExStyle |= NativeMethods.WS_EX_TOPMOST;
@@ -349,13 +364,13 @@ public sealed class PetWindow : Form
             {
                 _debugApi = new DebugApi(this, _llmConfig.DebugApiPort);
                 _debugApi.Start();
-                // 焦点诊断器：前台窗口切换写 DebugLog（module=focus），定位抢焦点问题
+                // Focus diagnostics: foreground-window switches are written to DebugLog (module=focus) to pinpoint focus-stealing issues
                 _focusWatch = new FocusWatch();
                 _focusWatch.Start();
             }
             catch (Exception ex)
             {
-                DebugLog.Error("debugapi", $"启动失败: {ex.Message}");
+                DebugLog.Error("debugapi", I18n.T("log.start_failed", ex.Message));
             }
         }
 
@@ -368,11 +383,11 @@ public sealed class PetWindow : Form
             }
             catch (Exception ex)
             {
-                DebugLog.Error("hermes", $"启动失败: {ex.Message}");
+                DebugLog.Error("hermes", I18n.T("log.start_failed", ex.Message));
             }
         }
 
-        // MCP sidecar 依赖 Debug API 作为上游，仅在 Debug API 已启动时拉起
+        // MCP sidecar depends on the Debug API as its upstream; only start it when the Debug API is running
         if ((_llmConfig.McpEnabled ?? true) && _debugApi != null)
         {
             try
@@ -383,12 +398,12 @@ public sealed class PetWindow : Form
             }
             catch (Exception ex)
             {
-                DebugLog.Error("mcp", $"启动失败: {ex.Message}");
+                DebugLog.Error("mcp", I18n.T("log.start_failed", ex.Message));
             }
         }
         else if ((_llmConfig.McpEnabled ?? true) && _debugApi == null)
         {
-            DebugLog.Error("mcp", "Debug API 未启用，MCP sidecar 无法启动（需要上游 /api）");
+            DebugLog.Error("mcp", I18n.T("log.mcp.need_debug_api"));
         }
     }
 
@@ -402,8 +417,8 @@ public sealed class PetWindow : Form
     private void OnFrame(Bitmap frame)
     {
         if (frame == null || IsDisposed || !IsHandleCreated) return;
-        // Animator 可能在 BeginInvoke 执行前切换状态并释放旧帧，
-        // 因此必须在当前同步点先复制一份，避免 lambda 访问已释放的 Bitmap。
+        // Animator may switch status and dispose the old frame before BeginInvoke executes,
+        // so a copy must be made at this synchronous point to avoid the lambda accessing a disposed Bitmap.
         Bitmap clone;
         try { clone = new Bitmap(frame); }
         catch { return; }
@@ -435,7 +450,7 @@ public sealed class PetWindow : Form
         Size = new Size(frame.Width, frame.Height);
         if (_firstFrameSeen) return;
         _firstFrameSeen = true;
-        // 用户已通过托盘"位置记录"指定启动位置时，不做右下角重定位
+        // Skip the bottom-right relocation when the user has set a startup position via the tray "record position"
         if (_llmConfig.WindowX.HasValue && _llmConfig.WindowY.HasValue) return;
         var screen = Screen.FromControl(this).WorkingArea;
         Location = new Point(screen.Right - frame.Width - 50,
@@ -466,8 +481,8 @@ public sealed class PetWindow : Form
     }
 
     /// <summary>
-    /// 容错匹配 LLM 返回的 key：精确（大小写不敏感）→ 剥离括号描述后缀再匹配。
-    /// （LLM 常把 "key(描述)" 整体抄回，见 ISSUE.md）
+    /// Tolerant matching of keys returned by the LLM: exact (case-insensitive) → strip the parenthesized description suffix and match again.
+    /// (LLMs often echo back the whole "key(description)" string; see ISSUE.md)
     /// </summary>
     private static string? MatchKey(string? value, IEnumerable<string> candidates)
     {
@@ -493,7 +508,7 @@ public sealed class PetWindow : Form
     {
         if (!_llmConfig.HasApiKey) return false;
         var reply = await _llmClient.ChatAsync(Array.Empty<ChatMessage>(),
-            $"你刚刚完成了「{def.Title}」。用一句话表达你现在的感受。",
+            I18n.T("prompt.interaction_feeling", def.Title),
             GetActionStatuses(), BuildStatusContext());
         if (reply == null) return false;
         BeginInvoke(() =>
@@ -516,7 +531,7 @@ public sealed class PetWindow : Form
     {
         foreach (var (category, defs) in _interactions.All)
         {
-            var menu = new ToolStripMenuItem(category);
+            var menu = new ToolStripMenuItem(I18n.TextOr("interaction_category." + category, category));
             foreach (var def in defs)
             {
                 var id = def.Id;
@@ -527,14 +542,14 @@ public sealed class PetWindow : Form
                 menu.DropDownItems.Count > 0 ? menu : null);
         }
 
-        var shopMenu = new ToolStripMenuItem("商店");
-        foreach (var (kind, kindTitle) in new[] { ("food", "食物"), ("gift", "礼物"), ("tool", "道具") })
+        var shopMenu = new ToolStripMenuItem(I18n.T("tray.shop"));
+        foreach (var (kind, kindTitle) in new[] { ("food", I18n.T("kind.food")), ("gift", I18n.T("kind.gift")), ("tool", I18n.T("kind.tool")) })
         {
             var group = new ToolStripMenuItem(kindTitle);
             foreach (var item in _shop.Items.Where(i => i.Kind == kind))
             {
                 var id = item.Id;
-                group.DropDownItems.Add($"{item.Title}（{item.Price}金）", null,
+                group.DropDownItems.Add(I18n.T("fmt.price_gold", item.Title, item.Price), null,
                     (_, _) => _shop.Buy(id));
             }
             if (group.DropDownItems.Count > 0) shopMenu.DropDownItems.Add(group);
@@ -546,8 +561,8 @@ public sealed class PetWindow : Form
 
     private void RebuildInventoryMenu()
     {
-        var menu = new ToolStripMenuItem("仓库");
-        menu.DropDownItems.Add("打开仓库", null, (_, _) => OpenInventoryWindow());
+        var menu = new ToolStripMenuItem(I18n.T("tray.inventory"));
+        menu.DropDownItems.Add(I18n.T("tray.open_inventory"), null, (_, _) => OpenInventoryWindow());
         if (_inventory.Items.Count > 0) menu.DropDownItems.Add(new ToolStripSeparator());
         foreach (var (id, count) in _inventory.Items)
         {
@@ -568,7 +583,7 @@ public sealed class PetWindow : Form
 
     public void ToggleVisibility() => Visible = !Visible;
 
-    // 置顶状态自维护：不用 Form.TopMost（其 setter 的 SetWindowPos 会抢焦点，见 ISSUE.md）
+    // Topmost state maintained manually: Form.TopMost is not used (its setter's SetWindowPos steals focus; see ISSUE.md)
     private bool _topMost = true;
     internal bool TopMostCurrent => _topMost;
     internal void SetTopMost(bool value)
@@ -578,7 +593,7 @@ public sealed class PetWindow : Form
         if (IsHandleCreated) NativeMethods.SetTopMostNoActivate(Handle, value);
     }
 
-    /// <summary>打开商店窗口（已打开则激活置顶）；单例，由 _shopWindow 追踪</summary>
+    /// <summary>Open the shop window (activate and bring to top if already open); singleton tracked by _shopWindow</summary>
     internal void OpenShopWindow()
     {
         if (ShopWindowRef is { } open)
@@ -592,10 +607,10 @@ public sealed class PetWindow : Form
         win.Show();
     }
 
-    /// <summary>关闭商店窗口（未打开则无操作）</summary>
+    /// <summary>Close the shop window (no-op if not open)</summary>
     internal void CloseShopWindow() => ShopWindowRef?.Close();
 
-    /// <summary>打开仓库窗口（已打开则激活置顶）；单例，由 _inventoryWindow 追踪</summary>
+    /// <summary>Open the inventory window (activate and bring to top if already open); singleton tracked by _inventoryWindow</summary>
     internal void OpenInventoryWindow()
     {
         if (InventoryWindowRef is { } open)
@@ -609,10 +624,10 @@ public sealed class PetWindow : Form
         win.Show();
     }
 
-    /// <summary>关闭仓库窗口（未打开则无操作）</summary>
+    /// <summary>Close the inventory window (no-op if not open)</summary>
     internal void CloseInventoryWindow() => InventoryWindowRef?.Close();
 
-    /// <summary>打开对话窗口（已打开则激活置顶）；单例，由 _chatWindow 追踪</summary>
+    /// <summary>Open the chat window (activate and bring to top if already open); singleton tracked by _chatWindow</summary>
     internal void OpenChatWindow()
     {
         if (ChatWindowRef is { } open)
@@ -626,15 +641,15 @@ public sealed class PetWindow : Form
         win.Show();
     }
 
-    /// <summary>关闭对话窗口（未打开则无操作）</summary>
+    /// <summary>Close the chat window (no-op if not open)</summary>
     internal void CloseChatWindow() => ChatWindowRef?.Close();
 
-    // ===== 菜单焦点捕获/恢复 =====
-    // avatar/托盘菜单是 ToolStripDropDown（可激活窗口），菜单关闭后 Windows 会把焦点
-    // 回落给菜单 owner 而非之前激活的窗口。PetWindow 已加 WS_EX_NOACTIVATE，
-    // 此处再在菜单弹出前记录前台窗口是否就是对话窗，关闭后按记录把焦点还给它。
-    // 用「弹出前前台窗口」而非 ActiveForm 判断，避免误伤：点了「打开商店」等新窗口、
-    // 或焦点本来在外部应用时，不做任何焦点操作。
+    // ===== Menu focus capture/restore =====
+    // avatar/tray menus are ToolStripDropDown (activatable windows); after a menu closes, Windows returns
+    // focus to the menu owner rather than the previously active window. PetWindow already has WS_EX_NOACTIVATE;
+    // here we record whether the foreground window is the chat window before the menu pops up, and give focus
+    // back to it on close per that record. Using "foreground window before popup" instead of ActiveForm avoids
+    // collateral damage: for new windows (e.g. "open shop") or focus in external apps, no focus action is taken.
     private bool _chatFocusBeforeMenu;
 
     internal void CaptureMenuFocus()
@@ -650,7 +665,7 @@ public sealed class PetWindow : Form
         if (ChatWindowRef is { Visible: true } w) w.Activate();
     }
 
-    /// <summary>打开推送记录窗口（已打开则激活置顶）；单例，由 _pushLogWindow 追踪</summary>
+    /// <summary>Open the push log window (activate and bring to top if already open); singleton tracked by _pushLogWindow</summary>
     internal void OpenPushLogWindow()
     {
         if (PushLogWindowRef is { } open)
@@ -665,7 +680,7 @@ public sealed class PetWindow : Form
         win.Show();
     }
 
-    /// <summary>关闭推送记录窗口（未打开则无操作）</summary>
+    /// <summary>Close the push log window (no-op if not open)</summary>
     internal void ClosePushLogWindow() => PushLogWindowRef?.Close();
 
     public void ResetPosition()
@@ -674,28 +689,28 @@ public sealed class PetWindow : Form
         Location = new Point(screen.Right - 200, screen.Bottom - 200);
     }
 
-    /// <summary>托盘"位置记录"：将当前位置保存为默认启动位置</summary>
+    /// <summary>Tray "record position": save the current position as the default startup position</summary>
     public void RecordPosition()
     {
         _llmConfig.WindowX = Location.X;
         _llmConfig.WindowY = Location.Y;
         _llmConfig.Save();
-        _tray.ShowBalloon($"已记录启动位置 ({Location.X}, {Location.Y})");
+        _tray.ShowBalloon(I18n.T("balloon.position_recorded", Location.X, Location.Y));
     }
 
     private void SetApiKey()
     {
-        var key = InputDialog.Show("设置 API Key",
-            $"请输入 API Key（{new Uri(_llmConfig.BaseUrl).Host}）：", this);
+        var key = InputDialog.Show(I18n.T("dialog.apikey_title"),
+            I18n.T("dialog.apikey_prompt", new Uri(_llmConfig.BaseUrl).Host), this);
         if (key != null)
         {
             _llmConfig.SetApiKey(key);
-            _tray.ShowBalloon("API Key 已加密保存");
+            _tray.ShowBalloon(I18n.T("balloon.apikey_saved"));
         }
     }
 
-    /// <summary>对话窗口发送管线：用户消息立即入库（窗口即时显示）→ 思考中事件 → LLM → 回复落地。
-    /// mode=dry 不烧 token（伪回复 + 600ms 时延让占位可见，供调试验证）。</summary>
+    /// <summary>Chat window send pipeline: user message stored immediately (window shows it at once) → thinking event → LLM → reply lands.
+    /// mode=dry burns no token (fake reply + 600ms delay keeps the placeholder visible, for debug verification).</summary>
     internal async Task<bool> SubmitChatAsync(string text, string mode)
     {
         if (_chatBusy) return false;
@@ -704,7 +719,7 @@ public sealed class PetWindow : Form
             SetApiKey();
             if (!_llmConfig.HasApiKey) return false;
         }
-        var history = _chatCache.Messages.ToList(); // 先快照：请求体不含本次输入（由 ChatAsync 的 input 参数传）
+        var history = _chatCache.Messages.ToList(); // snapshot first: the request body excludes this input (passed via ChatAsync's input parameter)
         AppendUserMessage(text);
         _chatBusy = true;
         ChatThinkingChanged?.Invoke(true);
@@ -714,7 +729,7 @@ public sealed class PetWindow : Form
             if (mode == "dry")
             {
                 await Task.Delay(600);
-                reply = new DialogueReply($"[dry] 收到：{text}", "neutral", null, null);
+                reply = new DialogueReply(I18n.T("chat.dry_reply", text), "neutral", null, null);
             }
             else
             {
@@ -735,7 +750,7 @@ public sealed class PetWindow : Form
         }
     }
 
-    /// <summary>调试 API：对话窗口 send action（先 UI 线程校验窗口存在再调用）</summary>
+    /// <summary>Debug API: chat window send action (validate on the UI thread that the window exists before calling)</summary>
     internal Task<object> ApiChatWindowSendAsync(string? text, string mode)
     {
         var tcs = new TaskCompletionSource<object>();
@@ -743,7 +758,7 @@ public sealed class PetWindow : Form
         {
             try
             {
-                var win = ChatWindowRef ?? throw new InvalidOperationException("对话窗口未打开（先 action=open）");
+                var win = ChatWindowRef ?? throw new InvalidOperationException(I18n.T("api.chat_window_not_open"));
                 if (text != null) win.SetInput(text);
                 var sent = await win.SendAsync(mode);
                 tcs.SetResult(new
@@ -767,14 +782,14 @@ public sealed class PetWindow : Form
         ApplyAssistantReply(input, reply);
     }
 
-    /// <summary>用户消息进上下文 + 入库（触发 DialogueAppended，对话窗口即时显示）</summary>
+    /// <summary>User message into context + storage (triggers DialogueAppended; the chat window shows it immediately)</summary>
     private void AppendUserMessage(string input)
     {
         _chatCache.Add("user", input);
         _persistence.AppendDialogue("user", input);
     }
 
-    /// <summary>助手回复落地：上下文/入库 + 好感经验 + 气泡/TTS/表情/status_hint/Lua</summary>
+    /// <summary>Assistant reply landing: context/storage + favorability/exp + bubble/TTS/emotion/status_hint/Lua</summary>
     private void ApplyAssistantReply(string input, DialogueReply reply)
     {
         _chatCache.Add("assistant", reply.Reply);
@@ -801,15 +816,15 @@ public sealed class PetWindow : Form
         DialogueReply reply;
         if (mode == "dry")
         {
-            reply = new DialogueReply($"[dry] 收到：{text}", "neutral", null, null);
+            reply = new DialogueReply(I18n.T("chat.dry_reply", text), "neutral", null, null);
         }
         else
         {
             if (!_llmConfig.HasApiKey)
-                throw new InvalidOperationException("api_key 未配置");
+                throw new InvalidOperationException(I18n.T("api.no_api_key"));
             reply = await _llmClient.ChatAsync(
                 _chatCache.Messages, text, GetActionStatuses(), BuildStatusContext())
-                ?? throw new InvalidOperationException("LLM 请求失败，详见 /api/logs");
+                ?? throw new InvalidOperationException(I18n.T("api.llm_failed"));
         }
 
         var tcs = new TaskCompletionSource<object>();
@@ -834,29 +849,29 @@ public sealed class PetWindow : Form
         SaveState();
         using var dlg = new SaveFileDialog
         {
-            Filter = "desq 数据包 (*.zip)|*.zip",
+            Filter = I18n.T("data.zip_filter") + " (*.zip)|*.zip",
             FileName = $"desq-backup-{DateTime.Now:yyyyMMdd-HHmmss}.zip"
         };
         if (dlg.ShowDialog() == DialogResult.OK)
         {
             _persistence.ExportZip(dlg.FileName);
-            _tray.ShowBalloon("数据已导出");
+            _tray.ShowBalloon(I18n.T("balloon.data_exported"));
         }
     }
 
     private void ImportData()
     {
-        using var dlg = new OpenFileDialog { Filter = "desq 数据包 (*.zip)|*.zip" };
+        using var dlg = new OpenFileDialog { Filter = I18n.T("data.zip_filter") + " (*.zip)|*.zip" };
         if (dlg.ShowDialog() == DialogResult.OK)
         {
             if (_persistence.ImportZip(dlg.FileName))
             {
                 _persistence.LoadState(_stats, _petCtx.Flags, _petCtx.Store);
-                _tray.ShowBalloon("数据已导入");
+                _tray.ShowBalloon(I18n.T("balloon.data_imported"));
             }
             else
             {
-                _tray.ShowBalloon("导入失败：数据包无效或版本过新");
+                _tray.ShowBalloon(I18n.T("balloon.import_failed"));
             }
         }
     }
@@ -868,19 +883,19 @@ public sealed class PetWindow : Form
         _stats.Favorability = 10;
         _petCtx.Flags.Clear();
         SaveState();
-        _tray.ShowBalloon("数值已重置");
+        _tray.ShowBalloon(I18n.T("balloon.stats_reset"));
     }
 
     private void ClearDialogueLog()
     {
         _persistence.ClearDialogueLog();
-        _tray.ShowBalloon("对话日志已清空");
+        _tray.ShowBalloon(I18n.T("balloon.dialogue_cleared"));
     }
 
     private void ClearPushLog()
     {
         _persistence.ClearPushLog();
-        _tray.ShowBalloon("推送记录已清空");
+        _tray.ShowBalloon(I18n.T("balloon.pushlog_cleared"));
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
@@ -894,6 +909,7 @@ public sealed class PetWindow : Form
         _statusCard.Dispose();
         _interactions.Dispose();
         _stateMachine.Dispose();
+        _sysProbe?.Dispose();
         _tts.Dispose();
         _llmClient.Dispose();
         _stats.Dispose();
@@ -940,6 +956,43 @@ internal static class NativeMethods
     [DllImport("user32.dll")]
     public static extern IntPtr GetForegroundWindow();
 
+    [DllImport("user32.dll")]
+    public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+
+    [DllImport("user32.dll")]
+    public static extern bool IsIconic(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr hWnd, System.Text.StringBuilder lpClassName, int nMaxCount);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowText(IntPtr hWnd, System.Text.StringBuilder lpString, int nMaxCount);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowTextLength(IntPtr hWnd);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+
+    public static string ClassNameOf(IntPtr hwnd)
+    {
+        var sb = new System.Text.StringBuilder(64);
+        GetClassName(hwnd, sb, sb.Capacity);
+        return sb.ToString();
+    }
+
+    public static string TitleOf(IntPtr hwnd)
+    {
+        var len = GetWindowTextLength(hwnd);
+        if (len <= 0) return "";
+        var sb = new System.Text.StringBuilder(len + 1);
+        GetWindowText(hwnd, sb, sb.Capacity);
+        return sb.ToString();
+    }
+
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter,
         int x, int y, int cx, int cy, uint uFlags);
@@ -947,9 +1000,9 @@ internal static class NativeMethods
     private const uint SwpNoSize = 0x1, SwpNoMove = 0x2, SwpNoActivate = 0x10;
 
     /// <summary>
-    /// 不激活地切换置顶。Form.TopMost setter 内部的 SetWindowPos 不带 SWP_NOACTIVATE，
-    /// 会同步激活窗口抢焦点（FocusWatch + WM_ACTIVATE 调用栈实测确认，见 ISSUE.md）。
-    /// 置顶状态由此处维护，读取走 PetWindow.TopMostCurrent。
+    /// Toggle topmost without activating. The SetWindowPos inside the Form.TopMost setter lacks SWP_NOACTIVATE
+    /// and synchronously activates the window, stealing focus (confirmed via FocusWatch + WM_ACTIVATE call stack; see ISSUE.md).
+    /// The topmost state is maintained here; read it via PetWindow.TopMostCurrent.
     /// </summary>
     public static void SetTopMostNoActivate(IntPtr hwnd, bool topMost)
     {

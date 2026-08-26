@@ -1,10 +1,48 @@
 # TODO - 当前阶段工作
 
-> 阶段：M4 LLM + TTS / M4.5 调试 API
+> 阶段：M25.1 Lua 位置/系统接口已完成；避让脚本（avoid.lua）待做
 
 ## 进行中
 
 - [ ] 气泡字体、大小 config.json
+- [ ] 交互->读条如sleeping->打断 后，似乎状态机立马切走了，看不到被打断之后的动作
+- [ ] 准备移除对legacy模式（vup）的支持，包括`assets/avatar/[Default/IDEL/MOVIE]`以及相应的代码
+
+## 已完成（M25.1 Lua 位置/屏幕/系统接口暴露）
+- [x] pet.get_pos/set_pos/screen/screens/is_dragging/foreground_window/sys_info（C# 只暴露原始能力，行为逻辑留 Lua）
+- [x] Core/SystemProbe：后台线程采样 cpu（GetSystemTimes 差值）/ram（GlobalMemoryStatusEx）缓存快照；config `sys_probe_interval_ms`（默认 2000，下限 500，LlmConfig 解析+Save+get_config_num+/api/config 全链）
+- [x] 调试端点：POST /api/lua/eval（debug-only，UI 线程）、GET /api/sysinfo
+- [x] NativeMethods 扩展 GetWindowRect/IsIconic/GetWindowThreadProcessId/ClassNameOf/TitleOf；PetWindow.IsDragging
+- [x] 验证：/api/lua/eval 逐个打新 API（clamp/多屏/前台窗口 ours/minimized/sys_info 快照）+ 构建 0 警告 + missing_keys 空
+- [ ] 待做：scripts/core/avoid.lua 避让脚本（avoid_* 配置键随之落地）
+
+## 已完成（M24 代码注释英文化）
+- [x] C# 全部中文注释（30 文件约 300 行：`//`、`///` XML、`/* */`、行尾）翻英文，代码/字符串/key 不动
+- [x] scripts/core 8 个框架 lua 注释全量英文化
+- [x] 插件 lua 双语注释：assets/item 19 个 + assets/avatar/Kitsune 19 个，保留中文块、紧随其后逐行追加英文
+- [x] 仓库窗与商店窗对齐加高：theme.css 新增 `inventory { 1280x664 }`（panel/按钮回落 shop.* 自动生效）
+- [x] 验证：.cs 与 core lua 中文扫描为空、插件中英注释行数一一对应、构建 0 错误、冒烟（health/chat dry）通过
+
+## 已完成（M23.2 TTS 随语言过滤 + 商店窗纯样式 + 进度窗自适应）
+- [x] TTS 音色随 ui_language 过滤（Edge/Sapi GetVoices 按语言码，无匹配回落全量；Edge 默认音色 zh→Xiaoxiao/其他→Aria）
+- [x] 商店/仓库标题与按钮去图片素材化：ItemGridWindow 一律 GDI 绘制 TitleText/ActionText；新增 `shop.title` key；theme.css 删 image 行；删除 shop_logo/shop_buy.png
+- [x] 进度窗两行布局（标题 + 打断提示小字，`interaction.interrupt_hint` key），宽度按文本测量 clamp [180,360]，英文不再溢出
+- [x] 验证：en 47 英文音色/商店窗全英文绘制/英文 desc 按词断行；zh-cn 回归 14 中文音色/商店窗中文/截图核对；missing_keys 空
+
+## 已完成（M23.1 avatar 人设与人格台词入 pack lang）
+- [x] pack lang 支持 `"global"` 段（无前缀并入全局 key 空间）+ bare key `prompt.persona`
+- [x] LLM 人设三段拼装：内置 → avatar → user_prompt（段间换行；修了 user_prompt 覆盖丢失内置长度约束的问题）
+- [x] 人格台词（act_cute/pat_head/feed/greet 菜单 + 启动问候 state.greeting.*）迁入 `assets/avatar/Kitsune/lang/`；key 英文化（sajiao→act_cute、pathead→pat_head）；pack lang 先于 core 脚本预载
+- [x] 验证：zh-cn/en 双模式 prompt 三段俱在且分段正确、菜单/问候正常、missing_keys 空
+
+## 已完成（M23 i18n 全量改造）
+- [x] `Core/I18n`：扁平 key → 文案（string|string[]），三层来源叠加（补丁包 `lang/<code>.json` > 插件 `assets/**/lang/` > 嵌入 `lang/zh-cn.json`+`en.json`），查找链 当前语言→en→zh-cn，missing-key 审计
+- [x] `ui_language` 配置（null/auto=跟随 OS，zh→zh-cn 否则 en；改后重启生效）；`GET /api/i18n`（lang/available/missing_keys）
+- [x] C# 全量迁移：托盘/avatar 菜单、商店/仓库/对话/记录窗口、气泡/对话框、LLM prompt 模板（星期/日期走 CultureInfo）、DebugLog 与 Debug API 文案
+- [x] Lua 边界：`pet.t`/`pet.t_list`（加载期 "." 前缀糖）；register_shop_item/register_interaction/register_status_desc/register_expression 文案字段可省略 → 约定键回落（`item.<kind>.<id>.` / `interaction.<dir>.` / `action.<pack>.<name>.` / `avatar.<pack>.`）
+- [x] scripts/core 4 脚本 + avatar_rule + 8 action + 8 interaction + 16 物品插件全部双语化（插件 lang/zh-cn.json + en.json）
+- [x] 验证：构建 0 警告；zh-cn/en/ja（补丁包）三轮冒烟 missing_keys 均为空；en 模式菜单/商品/交互台词/prompt/dry 对话全英文；ja 补丁覆盖 item title 生效、未覆盖项回落 en
+- [x] 修复 i18n 引入的 avatar 不可见（lang 目录误入 Animator 帧扫描，见 ISSUE.md）
 
 ## 已完成（M22 对话窗焦点 + 缩放防闪）
 - [x] `对话窗口` 焦点被动作/交互/心情气泡/托盘右键切走

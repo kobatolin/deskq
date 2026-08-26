@@ -17,32 +17,36 @@ public sealed class LlmConfig
     public string? TtsStripPattern { get; set; }
     public string? UserPrompt { get; set; }
     public string UiTheme { get; set; } = "default";
+    /// <summary>UI language: null/auto = follow OS (zh→zh-cn, otherwise en); a patch language pack uses its language code (e.g. ja); restart required to take effect</summary>
+    public string? UiLanguage { get; set; }
     public string? AvatarPack { get; set; } = "Kitsune";
     public int? WindowX { get; set; }
     public int? WindowY { get; set; }
     public int HoverCardDelayMs { get; set; } = 800;
     public double InteractionLlmRatio { get; set; } = 0.3;
-    /// <summary>状态机：当前状态粘性加成（评分时 +score，防止随机抖动翻状态）</summary>
+    /// <summary>State machine: stickiness bonus for the current state (+score when scoring, prevents random jitter from flipping the state)</summary>
     public int StateSticky { get; set; } = 12;
-    /// <summary>状态机：随机抖动幅度，最终总分 += random(0..jitter)</summary>
+    /// <summary>State machine: random jitter magnitude; final score += random(0..jitter)</summary>
     public int StateJitter { get; set; } = 8;
-    /// <summary>状态机：状态切换时触发预设对话的概率 0..1</summary>
+    /// <summary>State machine: probability 0..1 of triggering a preset line on state switch</summary>
     public double StateSayChance { get; set; } = 0.8;
-    /// <summary>状态机：状态未切换时触发停留闲聊的概率 0..1</summary>
+    /// <summary>State machine: probability 0..1 of triggering idle chatter when the state does not switch</summary>
     public double StateIdleSayChance { get; set; } = 0.2;
-    /// <summary>状态机：最短冷却秒数（切换台词也重置冷却），闲聊不会连续刷屏</summary>
+    /// <summary>State machine: minimum cooldown in seconds (switch lines also reset the cooldown) so chatter never floods back-to-back</summary>
     public int StateIdleSayCooldownSec { get; set; } = 120;
-    /// <summary>自主决策全局冷却秒数（任意自主行为成功后进入该冷却）</summary>
+    /// <summary>Global autonomy cooldown in seconds (entered after any autonomous action succeeds)</summary>
     public int AutonomyCooldownSec { get; set; } = 60;
-    /// <summary>状态机：任意自动状态切换后的全局冷却秒数（0=关闭；手动切换不受影响）</summary>
+    /// <summary>State machine: global cooldown in seconds after any automatic state switch (0 = disabled; manual switches are unaffected)</summary>
     public int StateSwitchCooldownSec { get; set; } = 60;
-    /// <summary>对话气泡时长倍率（乘在 字数/5 的自动时长上）</summary>
+    /// <summary>SystemProbe sampling interval in ms (cpu/ram snapshot behind pet.sys_info; clamped to >= 500)</summary>
+    public int SysProbeIntervalMs { get; set; } = 2000;
+    /// <summary>Chat bubble duration multiplier (applied to the automatic chars/5 duration)</summary>
     public double BubbleDurationScale { get; set; } = 1.0;
     public int BubbleDurationMinSec { get; set; } = 3;
     public int BubbleDurationMaxSec { get; set; } = 12;
-    /// <summary>心情图标默认显示秒数（调用点显式传参优先）</summary>
+    /// <summary>Default display seconds for mood icons (an explicit argument at the call site takes precedence)</summary>
     public int ExpressionDurationSec { get; set; } = 3;
-    /// <summary>对话窗口发送键位：enter（Enter 发送/Ctrl+Enter 换行）或 ctrl_enter（反向）</summary>
+    /// <summary>Chat window send shortcut: enter (Enter sends / Ctrl+Enter newline) or ctrl_enter (reversed)</summary>
     public string ChatSendShortcut { get; set; } = "enter";
     public string? ApiKey { get; private set; }
 
@@ -55,8 +59,8 @@ public sealed class LlmConfig
     public string? HermesToken { get; private set; }
     public int MaxBubbleChars { get; set; } = 200;
 
-    /// <summary>MCP sidecar（Python FastMCP Streamable HTTP）：null 时默认开启；
-    /// 认证复用 HermesToken，由 deskq 经环境变量注入子进程</summary>
+    /// <summary>MCP sidecar (Python FastMCP Streamable HTTP): enabled by default when null;
+    /// authentication reuses HermesToken, injected into the child process by deskq via environment variables</summary>
     public bool? McpEnabled { get; set; }
     public string McpBind { get; set; } = "127.0.0.1";
     public int McpPort { get; set; } = 12641;
@@ -99,6 +103,8 @@ public sealed class LlmConfig
                 cfg.UserPrompt = up.GetString();
             if (root.TryGetProperty("ui_theme", out var ut) && ut.ValueKind == JsonValueKind.String)
                 cfg.UiTheme = ut.GetString() ?? cfg.UiTheme;
+            if (root.TryGetProperty("ui_language", out var ul) && ul.ValueKind == JsonValueKind.String)
+                cfg.UiLanguage = ul.GetString();
             if (root.TryGetProperty("avatar_pack", out var ap))
                 cfg.AvatarPack = ap.ValueKind == JsonValueKind.String ? ap.GetString() : null;
             if (root.TryGetProperty("window_x", out var wx) && wx.ValueKind == JsonValueKind.Number)
@@ -121,6 +127,8 @@ public sealed class LlmConfig
                 cfg.AutonomyCooldownSec = Math.Max(0, acs.GetInt32());
             if (root.TryGetProperty("state_switch_cooldown_sec", out var swc) && swc.ValueKind == JsonValueKind.Number)
                 cfg.StateSwitchCooldownSec = Math.Max(0, swc.GetInt32());
+            if (root.TryGetProperty("sys_probe_interval_ms", out var spi) && spi.ValueKind == JsonValueKind.Number)
+                cfg.SysProbeIntervalMs = Math.Max(500, spi.GetInt32());
             if (root.TryGetProperty("bubble_duration_scale", out var bds) && bds.ValueKind == JsonValueKind.Number)
                 cfg.BubbleDurationScale = Math.Max(0.1, bds.GetDouble());
             if (root.TryGetProperty("bubble_duration_min", out var bmin) && bmin.ValueKind == JsonValueKind.Number)
@@ -205,6 +213,7 @@ public sealed class LlmConfig
             tts_strip_pattern = TtsStripPattern,
             user_prompt = UserPrompt,
             ui_theme = UiTheme,
+            ui_language = UiLanguage,
             avatar_pack = AvatarPack,
             window_x = WindowX,
             window_y = WindowY,
@@ -217,6 +226,7 @@ public sealed class LlmConfig
             state_idle_say_cooldown_sec = StateIdleSayCooldownSec,
             autonomy_cooldown_sec = AutonomyCooldownSec,
             state_switch_cooldown_sec = StateSwitchCooldownSec,
+            sys_probe_interval_ms = SysProbeIntervalMs,
             bubble_duration_scale = BubbleDurationScale,
             bubble_duration_min = BubbleDurationMinSec,
             bubble_duration_max = BubbleDurationMaxSec,

@@ -77,8 +77,8 @@
 | API | 说明 |
 |---|---|
 | `pet.register_menu(spec, fn)` | 注册右键菜单。spec 为字符串标题或 `{title=..., menu="tray"/"avatar"/"both"}`（默认 both） |
-| `pet.register_status_desc(status, desc)` | 状态中文描述（喂给 LLM 上下文 + `/manifest`） |
-| `pet.register_expression(key, desc)` | 注册心情图标（LLM emotion 候选 + `/manifest`）；key 转小写 |
+| `pet.register_status_desc(status, desc)` | 状态描述（喂给 LLM 上下文 + `/manifest`）；desc 可省略 → 走 i18n 约定键（§5.7） |
+| `pet.register_expression(key, desc)` | 注册心情图标（LLM emotion 候选 + `/manifest`）；key 转小写；desc 可省略 → 走 i18n 约定键 |
 | `pet.register_expression_offset(action, dx, dy)` | 逐动作心情图标偏移（叠加在右上角默认锚点） |
 | `pet.set_default_status(status)` | 注册初始状态（pack 模式 avatar_rule.lua 用） |
 | `pet.register_interaction(category, def)` | 注册交互，见 §5.2 |
@@ -108,7 +108,23 @@
 | `pet.char_code(text, i) → int` | 取第 i 个字符（1 起始）的码点；越界返回 -1 |
 | `pet.copy_to_clipboard(text)` | 复制到剪贴板（失败记日志） |
 | `pet.hermes_info() → table` | `{port, token, enabled, mcp_bind, mcp_port, mcp_enabled}` |
-| `pet.get_config_num(name) → double` | 读配置白名单：`state_sticky` / `state_jitter` / `state_say_chance` / `state_idle_say_chance` / `state_idle_say_cooldown_sec` / `autonomy_cooldown_sec` / `interaction_llm_ratio` / `bubble_duration_scale` / `bubble_duration_min` / `bubble_duration_max` / `expression_duration_sec`；其他键返回 0.0 |
+| `pet.t(key) → string` | i18n 文案（见 §5.7）；插件加载顶层可用 `"."` 开头引用本插件约定前缀（如 `pet.t(".say")`）；缺失返回 key 本身并记 missing-key |
+| `pet.t_list(key) → table/nil` | i18n 文案数组（随机台词池）；缺失返回 nil |
+| `pet.get_config_num(name) → double` | 读配置白名单：`state_sticky` / `state_jitter` / `state_say_chance` / `state_idle_say_chance` / `state_idle_say_cooldown_sec` / `autonomy_cooldown_sec` / `interaction_llm_ratio` / `bubble_duration_scale` / `bubble_duration_min` / `bubble_duration_max` / `expression_duration_sec` / `sys_probe_interval_ms`；其他键返回 0.0 |
+
+### 3.11 位置 / 屏幕 / 系统
+
+| API | 说明 |
+|---|---|
+| `pet.get_pos() → x, y` | avatar 窗口左上角坐标（虚拟屏坐标系，多返回值） |
+| `pet.set_pos(x, y) → bool` | 瞬移 avatar，clamp 到目标点所在屏 WorkingArea；悬浮窗（气泡/表情/状态卡）经 Move 事件自动跟随；**不写盘**（位置记录仍是托盘手动功能） |
+| `pet.screen() → table` | 当前屏工作区 `{x,y,w,h}`（已扣任务栏） |
+| `pet.screens() → array` | 所有屏 `[{x,y,w,h,bx,by,bw,bh}]`：x/y/w/h 工作区，bx/by/bw/bh 完整分辨率（判全屏窗口用） |
+| `pet.is_dragging() → bool` | 用户正在拖拽 avatar（避让/自动移动逻辑必须让位） |
+| `pet.foreground_window() → table/nil` | 前台窗口 `{x,y,w,h,process,class,title,ours,minimized}`；无前台返回 nil。`ours`=本进程窗口；**shell 类（Progman/WorkerW/Shell_TrayWnd）与全屏过滤由 Lua 自行判断** |
+| `pet.sys_info() → table/nil` | 系统状态缓存快照 `{cpu,ram,ts}`（百分比，cpu 在第二次采样前为 nil；整体在首次采样前返回 nil）；采样间隔 `sys_probe_interval_ms`（默认 2000） |
+
+坐标一律物理像素、虚拟屏坐标系（副屏可能为负坐标）。实现避让/自主移动类功能时用 `pet.every` 轮询 + 上述 API 组合，C# 侧不内置行为。
 
 ## 4. 事件表
 
@@ -156,12 +172,12 @@ register_action_candidate({
 
 ### 5.2 交互 `pet.register_interaction(category, def)`
 
-在 `interaction/<name>/plugin.lua` 中调用。category 为菜单分组（打工/休息/娱乐/自定义）。
+在 `interaction/<name>/plugin.lua` 中调用。category 为菜单分组 id（内置 self/work/rest/fun，可自定义；显示名走 i18n 键 `interaction_category.<id>`）。
 
 ```lua
-pet.register_interaction("打工", {
+pet.register_interaction("work", {
     id = "flyer",                   -- 必填
-    title = "发传单",                -- 菜单显示名
+    -- title 可省略 → i18n 约定键 interaction.<目录名>.title（§5.7）
     duration = 10,                  -- 读条秒数（最小 1）
     interruptible = true,           -- 允许打断（按比例结算）
     effects = { money = 20, energy = -10, mood = -5 },  -- 完成结算，键同 add_stat
@@ -205,6 +221,46 @@ pet.register_shop_item({
 })
 ```
 
+### 5.7 插件 i18n（lang/ 目录与约定键）
+
+所有用户可见文案（title/desc/say/台词池/状态与表情描述）都可以从 lang JSON 按 key 加载，支持多语言与第三方语言包补丁。
+
+**来源三层叠加**（同语言同 key 高层覆盖低层）：
+1. 嵌入资源 `lang/zh-cn.json`、`lang/en.json`（C# UI/prompt + scripts/core 文案）
+2. 插件目录 `<插件目录>/lang/<code>.json`（随插件发布）
+3. 补丁包 `<输出目录>/lang/<code>.json`（第三方后补/覆盖任意 key）
+
+**查找链**：当前语言（config `ui_language`，默认跟随 OS）→ `en` → `zh-cn`；全部缺失记 missing-key（`GET /api/i18n` 审计）。语言切换需重启。
+
+**约定键前缀**（按插件目录自动推导）：
+
+| 插件位置 | 前缀 |
+|---|---|
+| `assets/item/<kind>/<id>/` | `item.<kind>.<id>.` |
+| `assets/avatar/<pack>/interaction/<name>/` | `interaction.<name>.` |
+| `assets/avatar/<pack>/action/<name>/` | `action.<pack>.<name>.` |
+| `assets/avatar/<pack>/`（avatar_rule.lua） | `avatar.<pack>.` |
+
+**插件 lang 文件用 bare key**（自动加上述前缀），例如 `assets/item/food/onigiri/lang/zh-cn.json`：
+```json
+{ "title": "饭团", "desc": "……", "say": "啊呜啊呜……" }
+```
+
+**avatar pack 专属约定**（`assets/avatar/<pack>/lang/<code>.json`）：
+- bare key `prompt.persona`：avatar 人设，参与 LLM 人设拼装（顺序：**内置 → avatar → user_prompt**，段落间换行分隔，空段跳过）
+- 保留段 `"global"`：其内条目**不加前缀**并入全局 key 空间，供 core 脚本引用的人格化台词按逻辑 key 取值（如 `menu.act_cute.says`、`state.greeting.*`）。示例：
+```json
+{
+  "prompt.persona": "你是一位狐神化身的少女……",
+  "expression.joy": "开心",
+  "global": { "menu.greet.say": "你好呀" }
+}
+```
+pack 语言包在 core 脚本之前预加载（`LuaHost.PreloadPluginLang`），menus.lua 等加载期即可取到 global 文案
+`register_shop_item` 的 `title`/`desc`/`say`、`register_interaction` 的 `title`/`start_say`/`end_say`/`say`/`interrupt_say`（含分层 `start_say.default` 等数组值）、`register_status_desc`/`register_expression` 的 `desc` **全部可省略**：显式字段优先，缺失走约定键。补丁包覆盖用完整 key（如 `item.food.onigiri.title`）。
+
+**注意**：`pet.t` 的 `"."` 前缀糖只在插件加载顶层有效（回调内 `_currentPrefix` 已失效）——回调要用的文案先存 local：`local STARVING_SAY = pet.t(".starving_say")`。插件目录下的 `lang/` 是 Animator 保留目录（不会被当帧目录）。
+
 ### 5.4 自主决策 `Autonomy`
 
 定义于 `scripts/core/autonomy.lua`，全局表 `Autonomy`。
@@ -226,7 +282,7 @@ Autonomy.register_option("comfort", {   -- flag ∈ comfort/work/bored（内置�
     weight = 2,                     -- weighted_pick 权重（comfort/bored）
     require_favorability = 15,      -- 好感门槛
     require_item = "onigiri",       -- 可选：需要仓库有货（bored 规则检查）
-    interaction = { category = "娱乐", id = "play_ball" },  -- 优先走交互
+    interaction = { category = "fun", id = "play_ball" },  -- 优先走交互
     fallback = {                    -- 交互启动失败时的即时结算
         energy = 5, mood = 10,
         status = "action/standing", say = "自己玩会儿~",

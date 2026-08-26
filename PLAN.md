@@ -1,6 +1,6 @@
 # PLAN - 开发步骤计划
 
-> 当前阶段：**M1 骨架**
+> 当前阶段：**M25.1 Lua 位置/系统接口已完成（avoid.lua 待做）**
 
 ## M1 骨架（透明窗 + 动画 + 托盘）
 - [x] 初始化 .NET WinForms 项目（desq.csproj，net10.0-windows）
@@ -211,3 +211,31 @@
 - [x] avatar 右键菜单：新增 `Core/AvatarMenuService`，按「交互类 / 商店 / 对话 / 互动行为」分组；不可用项禁用并附原因；`pet.register_menu` 扩展支持 `menu="tray"|"avatar"|"both"`；`复制 Hermes Token` 标为仅托盘
 - [x] DebugApi：新增 `GET /api/overlays`（悬浮窗 bounds）与 `GET /api/avatar-menu`、`POST /api/avatar-menu/click`
 - **验收**：构建 0 警告；拖动时 `/api/overlays` 各 bounds 跟随；对话框打开时触发表情/气泡前台不变；`/api/avatar-menu` 可见四类分组与禁用原因；点击 API 可触发交互/商店/互动行为
+
+## M23 i18n 全量改造（嵌入 zh-cn/en + 语言包插件化）
+- [x] `Core/I18n`：三层来源（嵌入/插件目录/补丁包）+ 回落链（当前→en→zh-cn）+ missing-key 审计
+- [x] `config.json ui_language`（null=跟随 OS）+ `GET /api/i18n`
+- [x] C# UI/prompt/日志/API 文案全部入 `lang/zh-cn.json`、`lang/en.json`（嵌入资源）
+- [x] Lua：`pet.t`/`pet.t_list`；注册 API 文案字段可省略走约定键；插件 `lang/` 目录 bare key 自动加前缀合并；补丁包完整 key 可覆盖任意插件文案
+- [x] 全部存量插件（8 action + 8 interaction + 16 item + avatar pack 表情）双语化
+- [x] 验收：双语冒烟 + ja 补丁包覆盖验证，missing_keys 全空
+
+## M23.1 avatar 人设与人格台词入 pack lang
+- [x] `assets/avatar/<pack>/lang/` 支持 `prompt.persona`（人设）与 `"global"` 段（人格台词供 core 脚本引用）
+- [x] LLM 人设拼装：内置 → avatar → user_prompt（段落分隔）
+- [x] 菜单人格台词/启动问候迁入 Kitsune pack lang；key 英文化（act_cute / pat_head）
+
+## M23.2 体验收尾（TTS 语言过滤 + 商店窗纯样式 + 进度窗自适应）
+- [x] TTS GetVoices 随 ui_language 过滤（回落全量），Edge 默认音色按语言
+- [x] 商店/仓库 logo 与购买按钮改纯 GDI 样式绘制（删除 shop_logo/shop_buy.png 素材依赖）
+- [x] 交互进度窗两行布局 + 宽度随内容自适应（英文修复）
+
+## M24 代码注释英文化
+- C#（30 文件）与 scripts/core（8 个 lua）注释全量翻英文；插件 plugin.lua（item 19 + avatar 19）双语注释（中文块+英文逐行对照）
+- 约定：框架层注释一律英文；插件内容层注释双语（中文在前）
+- 仓库窗 theme 对齐商店窗加高至 664（`inventory` 基础选择器）
+- 验收：中文扫描（.cs/core lua）为空、构建 0 错误、API 冒烟通过
+
+## M25 Lua 侧位置/系统信息/自动避让
+- M25.1（已完成）：C# 暴露 pet.get_pos/set_pos/screen/screens/is_dragging/foreground_window/sys_info；Core/SystemProbe（cpu=GetSystemTimes 差值、ram=GlobalMemoryStatusEx，缓存快照）；POST /api/lua/eval + GET /api/sysinfo 调试端点；温度传感器明确搁置（WMI 台式机常无数据、LHM 需提权）
+- M25.2（待做）：scripts/core/avoid.lua 自动避让前台窗口（pet.every 轮询 + 最小脱离位移 + 冷却 + 拖拽让位），avoid_* 配置键随之落地

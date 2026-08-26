@@ -15,10 +15,14 @@ public sealed class PetContext
     public Core.Inventory? Inventory { get; set; }
     public Core.InteractionService? Interactions { get; set; }
     public Core.ShopService? Shop { get; set; }
+    /// <summary>Main avatar window (position/drag state backing pet.get_pos/set_pos/screen/is_dragging)</summary>
+    public Core.PetWindow? Window { get; set; }
+    /// <summary>System status sampler backing pet.sys_info</summary>
+    public Core.SystemProbe? SysProbe { get; set; }
     public Dictionary<string, bool> Flags { get; } = new(StringComparer.OrdinalIgnoreCase);
-    /// <summary>数值型临时存储（冷却时间戳等），内存态，不持久化</summary>
+    /// <summary>Numeric scratch storage (cooldown timestamps etc.), in-memory only, not persisted</summary>
     public Dictionary<string, double> Nums { get; } = new(StringComparer.OrdinalIgnoreCase);
-    /// <summary>Lua 持久 KV（pet.store_*），值带类型前缀（n:/s:），持久化于 SQLite kv.lua_store</summary>
+    /// <summary>Lua persistent KV (pet.store_*); values carry a type prefix (n:/s:); persisted in SQLite kv.lua_store</summary>
     public Dictionary<string, string> Store { get; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
@@ -30,8 +34,10 @@ public sealed class LuaHost
     private readonly Dictionary<string, string> _statusDescriptions = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _expressionDescriptions = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, (int Dx, int Dy)> _expressionOffsets = new(StringComparer.OrdinalIgnoreCase);
-    /// <summary>当前正在加载的 Lua 文件（LoadFile 设置），供注册 API 定位物品目录</summary>
+    /// <summary>The Lua file currently being loaded (set by LoadFile); used by registration APIs to locate the item directory</summary>
     private string? _currentFile;
+    /// <summary>Plugin convention key prefix for the current file (e.g. item.food.bubbletea. / interaction.eating.); null for non-plugin scripts</summary>
+    private string? _currentPrefix;
 
     private record struct TimerEntry(double DueUnix, double? Interval, DynValue Fn);
     private readonly Dictionary<int, TimerEntry> _timers = new();
@@ -44,10 +50,10 @@ public sealed class LuaHost
     public IReadOnlyDictionary<string, string> ExpressionDescriptions => _expressionDescriptions;
     public IReadOnlyDictionary<string, bool> Flags => _ctx.Flags;
 
-    /// <summary>per-action 心情图标偏移（avatar_rule.lua 注册，叠加在右上角默认锚点上）</summary>
+    /// <summary>Per-action mood icon offsets (registered by avatar_rule.lua, applied on top of the default top-right anchor)</summary>
     public IReadOnlyDictionary<string, (int Dx, int Dy)> ExpressionOffsets => _expressionOffsets;
 
-    /// <summary>avatar_rule.lua 注册的初始状态（pack 模式生效）</summary>
+    /// <summary>Initial status registered by avatar_rule.lua (effective in pack mode)</summary>
     public string? DefaultStatus { get; private set; }
 
     public LuaHost(PetContext ctx)
@@ -56,7 +62,7 @@ public sealed class LuaHost
         _script = new Script(CoreModules.Basic | CoreModules.String |
             CoreModules.Table | CoreModules.Math | CoreModules.GlobalConsts);
         RegisterPetApi();
-        // 定时器泵：UI 线程（WinForms Timer），与 Lua 调用同线程，无并发问题
+        // Timer pump: UI thread (WinForms Timer), same thread as Lua calls, no concurrency issues
         _timerPump = new System.Windows.Forms.Timer { Interval = 250 };
         _timerPump.Tick += (_, _) => RunTimers();
         _timerPump.Start();
@@ -67,7 +73,7 @@ public sealed class LuaHost
         if (fn.Type != DataType.Function) return 0;
         if (_timers.Count >= MaxTimers)
         {
-            Core.DebugLog.Error("lua", $"定时器数量超过 {MaxTimers} 上限，注册被拒绝");
+            Core.DebugLog.Error("lua", Core.I18n.T("log.lua.timer_limit", MaxTimers));
             return 0;
         }
         var id = ++_timerSeq;
@@ -89,7 +95,7 @@ public sealed class LuaHost
         if (due == null) return;
         foreach (var id in due)
         {
-            // 先更新表再回调：回调内 cancel/重新注册不会踩到自己
+            // Update the table before invoking the callback: cancel/re-register inside the callback won't trip over itself
             if (!_timers.TryGetValue(id, out var t)) continue;
             if (t.Interval is { } interval)
                 _timers[id] = t with { DueUnix = now + interval };
@@ -121,19 +127,104 @@ public sealed class LuaHost
         t["add_stat"] = (Action<string, double>)((name, delta) =>
         {
             if (!_ctx.Stats.Apply(name, delta))
-                Core.DebugLog.Error("lua", $"add_stat 未知数值 [{name}]");
+                Core.DebugLog.Error("lua", Core.I18n.T("log.lua.unknown_stat", name));
         });
         t["time_hour"] = (Func<int>)(() => DateTime.Now.Hour);
         t["time_now"] = (Func<double>)(() => DateTimeOffset.Now.ToUnixTimeSeconds());
         t["get_status"] = (Func<string?>)(() => _ctx.Animator.CurrentStatus);
         t["is_interacting"] = (Func<bool>)(() => _ctx.Interactions?.IsBusy ?? false);
+        // --- avatar position / screen ---
+        t["get_pos"] = (Func<DynValue>)(() =>
+        {
+            if (_ctx.Window == null) return DynValue.Nil;
+            var p = _ctx.Window.Location;
+            return DynValue.NewTuple(DynValue.NewNumber(p.X), DynValue.NewNumber(p.Y));
+        });
+        // instant move, clamped into the working area of the screen containing the target point;
+        // floating windows follow via the Move event; not persisted (position record stays a user tray action)
+        t["set_pos"] = (Func<double, double, bool>)((x, y) =>
+        {
+            var w = _ctx.Window;
+            if (w == null) return false;
+            var area = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point((int)x, (int)y)).WorkingArea;
+            w.Location = new System.Drawing.Point(
+                Math.Clamp((int)x, area.Left, area.Right - w.Width),
+                Math.Clamp((int)y, area.Top, area.Bottom - w.Height));
+            return true;
+        });
+        t["screen"] = (Func<DynValue>)(() =>
+        {
+            var w = _ctx.Window;
+            if (w == null) return DynValue.Nil;
+            return RectValue(System.Windows.Forms.Screen.FromControl(w).WorkingArea);
+        });
+        // all screens: x/y/w/h = working area, bx/by/bw/bh = full bounds (Lua fullscreen detection)
+        t["screens"] = (Func<DynValue>)(() =>
+        {
+            var arr = DynValue.NewTable(_script).Table;
+            foreach (var s in System.Windows.Forms.Screen.AllScreens)
+            {
+                var entry = RectValue(s.WorkingArea).Table;
+                entry.Set("bx", DynValue.NewNumber(s.Bounds.X));
+                entry.Set("by", DynValue.NewNumber(s.Bounds.Y));
+                entry.Set("bw", DynValue.NewNumber(s.Bounds.Width));
+                entry.Set("bh", DynValue.NewNumber(s.Bounds.Height));
+                arr.Append(DynValue.NewTable(entry));
+            }
+            return DynValue.NewTable(arr);
+        });
+        t["is_dragging"] = (Func<bool>)(() => _ctx.Window?.IsDragging ?? false);
+        // raw foreground window info; shell-class/fullscreen filtering is deliberately left to Lua
+        t["foreground_window"] = (Func<DynValue>)(() =>
+        {
+            var hwnd = Core.NativeMethods.GetForegroundWindow();
+            if (hwnd == IntPtr.Zero) return DynValue.Nil;
+            Core.NativeMethods.GetWindowRect(hwnd, out var r);
+            Core.NativeMethods.GetWindowThreadProcessId(hwnd, out var pid);
+            string proc;
+            try { proc = System.Diagnostics.Process.GetProcessById((int)pid).ProcessName; }
+            catch { proc = $"pid{pid}"; }
+            var tbl = DynValue.NewTable(_script).Table;
+            tbl.Set("x", DynValue.NewNumber(r.Left));
+            tbl.Set("y", DynValue.NewNumber(r.Top));
+            tbl.Set("w", DynValue.NewNumber(r.Right - r.Left));
+            tbl.Set("h", DynValue.NewNumber(r.Bottom - r.Top));
+            tbl.Set("process", DynValue.NewString(proc));
+            tbl.Set("class", DynValue.NewString(Core.NativeMethods.ClassNameOf(hwnd)));
+            tbl.Set("title", DynValue.NewString(Core.NativeMethods.TitleOf(hwnd)));
+            tbl.Set("ours", DynValue.NewBoolean(pid == Environment.ProcessId));
+            tbl.Set("minimized", DynValue.NewBoolean(Core.NativeMethods.IsIconic(hwnd)));
+            return DynValue.NewTable(tbl);
+        });
+        // cached SystemProbe snapshot; nil before the first sample, cpu nil before the second (delta needs a baseline)
+        t["sys_info"] = (Func<DynValue>)(() =>
+        {
+            var s = _ctx.SysProbe?.Current;
+            if (s == null || s.Value.Ts == 0) return DynValue.Nil;
+            var tbl = DynValue.NewTable(_script).Table;
+            tbl.Set("cpu", s.Value.Cpu.HasValue ? DynValue.NewNumber(s.Value.Cpu.Value) : DynValue.Nil);
+            tbl.Set("ram", DynValue.NewNumber(s.Value.Ram));
+            tbl.Set("ts", DynValue.NewNumber(s.Value.Ts));
+            return DynValue.NewTable(tbl);
+        });
         t["start_interaction"] = (Func<string, string, string>)((category, id) =>
         {
-            if (_ctx.Interactions == null) return "交互系统未就绪";
+            if (_ctx.Interactions == null) return Core.I18n.T("interaction.not_ready");
             var result = _ctx.Interactions.Start(category, id);
-            return result.Ok ? "ok" : (result.Reason ?? "失败");
+            return result.Ok ? "ok" : (result.Reason ?? Core.I18n.T("interaction.failed"));
         });
         t["log"] = (Action<string>)(text => Core.DebugLog.Info("lua", text));
+        // i18n: pet.t("menu.xxx") fetches a text; pet.t_list fetches a line array.
+        // During plugin loading (LoadFile top level), a key may start with "." to refer to this plugin's convention prefix (e.g. ".say" → item.food.bubbletea.say)
+        t["t"] = (Func<string, string>)(key => Core.I18n.T(ScopeKey(key)));
+        t["t_list"] = (Func<string, DynValue>)(key =>
+        {
+            var list = Core.I18n.TList(ScopeKey(key));
+            if (list == null) return DynValue.Nil;
+            var tbl = DynValue.NewTable(_script);
+            foreach (var s in list) tbl.Table.Append(DynValue.NewString(s));
+            return tbl;
+        });
         t["get_config_num"] = (Func<string, double>)(name =>
         {
             return name?.ToLowerInvariant() switch
@@ -149,6 +240,7 @@ public sealed class LuaHost
                 "bubble_duration_min" => _ctx.Config.BubbleDurationMinSec,
                 "bubble_duration_max" => _ctx.Config.BubbleDurationMaxSec,
                 "expression_duration_sec" => _ctx.Config.ExpressionDurationSec,
+                "sys_probe_interval_ms" => _ctx.Config.SysProbeIntervalMs,
                 _ => 0.0
             };
         });
@@ -162,7 +254,7 @@ public sealed class LuaHost
         {
             if (string.IsNullOrEmpty(name) || name.Length > 64)
             {
-                Core.DebugLog.Error("lua", "store_set: key 为空或超过 64 字符");
+                Core.DebugLog.Error("lua", Core.I18n.T("log.lua.store_key_invalid"));
                 return;
             }
             switch (value.Type)
@@ -174,10 +266,10 @@ public sealed class LuaHost
                     _ctx.Store[name] = "s:" + value.String;
                     break;
                 case DataType.String:
-                    Core.DebugLog.Error("lua", "store_set: value 超过 4096 字符");
+                    Core.DebugLog.Error("lua", Core.I18n.T("log.lua.store_value_too_long"));
                     break;
                 default:
-                    Core.DebugLog.Error("lua", $"store_set: 不支持的类型 {value.Type}（仅 number/string）");
+                    Core.DebugLog.Error("lua", Core.I18n.T("log.lua.store_bad_type", value.Type));
                     break;
             }
         });
@@ -185,7 +277,7 @@ public sealed class LuaHost
         {
             if (_ctx.Store.TryGetValue(name, out var raw))
                 return DecodeStoreDynValue(raw);
-            // 未传 default 时 MoonSharp 填 Void，返回 Void 会让 Lua 侧拿不到 nil（tostring 报错）
+            // When default is omitted, MoonSharp fills in Void; returning Void prevents the Lua side from getting nil (tostring errors)
             return def.Type == DataType.Void ? DynValue.Nil : def;
         });
         t["store_delete"] = (Func<string, bool>)(name => _ctx.Store.Remove(name));
@@ -220,15 +312,22 @@ public sealed class LuaHost
         t["give_item"] = (Action<string, int>)((id, n) => _ctx.Inventory?.Add(id, n));
         t["take_item"] = (Func<string, int, bool>)((id, n) => _ctx.Inventory?.Take(id, n) ?? false);
         t["item_count"] = (Func<string, int>)(id => _ctx.Inventory?.Count(id) ?? 0);
-        t["register_status_desc"] = (Action<string, string>)((status, desc) =>
-            _statusDescriptions[status] = desc);
+        t["register_status_desc"] = (Action<string, DynValue>)((status, desc) =>
+            // desc may be omitted: falls back to this plugin's lang status_desc → global status_desc.<status>
+            _statusDescriptions[status] =
+                (desc.Type == DataType.String ? desc.String : null)
+                ?? ConvText("status_desc")
+                ?? Core.I18n.TextOr($"status_desc.{status}", status));
         t["set_default_status"] = (Action<string>)(status =>
         {
             DefaultStatus = status;
-            Core.DebugLog.Info("lua", $"默认状态注册为 [{status}]");
+            Core.DebugLog.Info("lua", Core.I18n.T("log.lua.default_status", status));
         });
-        t["register_expression"] = (Action<string, string>)((key, desc) =>
-            _expressionDescriptions[key.ToLowerInvariant()] = desc);
+        t["register_expression"] = (Action<string, DynValue>)((key, desc) =>
+            _expressionDescriptions[key.ToLowerInvariant()] =
+                (desc.Type == DataType.String ? desc.String : null)
+                ?? ConvText($"expression.{key.ToLowerInvariant()}")
+                ?? Core.I18n.TextOr($"expression.{key.ToLowerInvariant()}", ""));
         t["register_expression_offset"] = (Action<string, int, int>)((action, dx, dy) =>
             _expressionOffsets[action] = (dx, dy));
         t["show_expression"] = (Action<string, DynValue>)((key, duration) =>
@@ -250,7 +349,7 @@ public sealed class LuaHost
         t["copy_to_clipboard"] = (Action<string>)(text =>
         {
             try { System.Windows.Forms.Clipboard.SetText(text); }
-            catch (Exception ex) { Core.DebugLog.Error("lua", $"复制到剪贴板失败: {ex.Message}"); }
+            catch (Exception ex) { Core.DebugLog.Error("lua", Core.I18n.T("log.lua.clipboard_failed", ex.Message)); }
         });
         t["register_interaction"] = (Action<string, DynValue>)((category, def) =>
         {
@@ -262,7 +361,8 @@ public sealed class LuaHost
             {
                 Category = category,
                 Id = GetStr(d, "id") ?? "unnamed",
-                Title = GetStr(d, "title") ?? GetStr(d, "id") ?? "未命名",
+                Title = GetStr(d, "title") ?? ConvText("title") ?? GetStr(d, "id")
+                    ?? Core.I18n.T("interaction.unnamed"),
                 DurationSec = Math.Max(1, GetInt(d, "duration", 5)),
                 Interruptible = GetBool(d, "interruptible"),
                 Effects = GetEffects(d, "effects"),
@@ -272,17 +372,18 @@ public sealed class LuaHost
                 RequireStatus = GetStr(d, "require_status"),
                 RequireFlag = GetStr(d, "require_flag"),
 
-                StartSay = GetStr(d, "start_say"),
-                StartSayTiers = GetSayTiers(d, "start_say"),
+                StartSay = GetStr(d, "start_say") ?? ConvText("start_say"),
+                StartSayTiers = ConvSayTiers(d, "start_say"),
                 StartEmotion = GetStr(d, "start_emotion"),
 
-                EndSay = GetStr(d, "end_say") ?? GetStr(d, "say"),
-                EndSayTiers = GetSayTiers(d, "end_say").Count > 0
-                    ? GetSayTiers(d, "end_say")
-                    : GetSayTiers(d, "say"),
+                EndSay = GetStr(d, "end_say") ?? GetStr(d, "say")
+                    ?? ConvText("end_say") ?? ConvText("say"),
+                EndSayTiers = ConvSayTiers(d, "end_say").Count > 0
+                    ? ConvSayTiers(d, "end_say")
+                    : ConvSayTiers(d, "say"),
                 EndEmotion = GetStr(d, "end_emotion"),
 
-                InterruptSay = GetStr(d, "interrupt_say"),
+                InterruptSay = GetStr(d, "interrupt_say") ?? ConvText("interrupt_say"),
                 InterruptEmotion = GetStr(d, "interrupt_emotion"),
 
                 Status = GetStr(d, "status"),
@@ -301,9 +402,10 @@ public sealed class LuaHost
             var d = def.Table;
             var id = GetStr(d, "id") ?? "unnamed";
             var kind = GetStr(d, "kind") ?? "food";
+            var prefix = _currentPrefix ?? "";
             string? iconPath = null;
 
-            // 物品插件目录约定：assets/item/<kind>/<id>/plugin.lua（+ 可选 icon.png）
+            // Item plugin directory convention: assets/item/<kind>/<id>/plugin.lua (+ optional icon.png)
             if (_currentFile != null)
             {
                 var itemDir = Path.GetDirectoryName(_currentFile);
@@ -316,10 +418,10 @@ public sealed class LuaHost
                     var dirKind = Path.GetFileName(kindDir);
                     if (!string.Equals(dirId, id, StringComparison.OrdinalIgnoreCase))
                         Core.DebugLog.Warn("lua",
-                            $"物品 id [{id}] 与目录名 [{dirId}] 不一致");
+                            Core.I18n.T("log.lua.item_id_mismatch", id, dirId));
                     if (!string.Equals(dirKind, kind, StringComparison.OrdinalIgnoreCase))
                         Core.DebugLog.Warn("lua",
-                            $"物品 [{id}] kind [{kind}] 与父目录名 [{dirKind}] 不一致");
+                            Core.I18n.T("log.lua.item_kind_mismatch", id, kind, dirKind));
                     var icon = Path.Combine(itemDir!, "icon.png");
                     if (File.Exists(icon)) iconPath = icon;
                 }
@@ -330,14 +432,14 @@ public sealed class LuaHost
             _ctx.Shop.Register(new Core.ShopItemDef
             {
                 Id = id,
-                Title = GetStr(d, "title") ?? id,
+                Title = GetStr(d, "title") ?? Core.I18n.TextOrNull(prefix + "title") ?? id,
                 Kind = kind,
                 Price = Math.Max(0, GetInt(d, "price")),
                 Effects = GetEffects(d, "effects"),
                 Flag = GetStr(d, "flag"),
                 Status = GetStr(d, "status"),
-                Say = GetStr(d, "say"),
-                Description = GetStr(d, "desc"),
+                Say = GetStr(d, "say") ?? Core.I18n.TextOrDefault(prefix + "say"),
+                Description = GetStr(d, "desc") ?? Core.I18n.TextOrDefault(prefix + "desc"),
                 Emotion = GetStr(d, "emotion"),
                 IconPath = iconPath,
                 OnBuy = onBuy.Type == DataType.Function ? () => Call(onBuy) : null,
@@ -348,11 +450,11 @@ public sealed class LuaHost
         _script.Globals["pet"] = pet;
     }
 
-    /// <summary>store 数值编码（R 往返格式 + 不变区域，供 LuaHost 与 DebugApi 共用）</summary>
+    /// <summary>Store number encoding (R round-trip format + invariant culture, shared by LuaHost and DebugApi)</summary>
     public static string EncodeStoreNumber(double n) =>
         "n:" + n.ToString("R", CultureInfo.InvariantCulture);
 
-    /// <summary>store 原始值解码为 CLR 对象（double 或 string，供 DebugApi JSON 输出）</summary>
+    /// <summary>Decode a store raw value to a CLR object (double or string, for DebugApi JSON output)</summary>
     public static object DecodeStoreRaw(string raw)
     {
         if (raw.StartsWith("n:", StringComparison.Ordinal) &&
@@ -378,26 +480,127 @@ public sealed class LuaHost
             LoadFile(file);
     }
 
-    /// <summary>加载单个 Lua 文件（如 avatar_rule.lua），失败记日志+气泡</summary>
+    /// <summary>Fetch a value by the current plugin's convention key (fallback when a registration field is missing; not audited, other fallbacks apply if absent)</summary>
+    private string? ConvText(string field) =>
+        _currentPrefix != null && Core.I18n.TryText(_currentPrefix + field, out var v) ? v : null;
+
+    /// <summary>say tiers: explicit table takes precedence; otherwise collect from convention keys &lt;prefix&gt;&lt;field&gt;.default/.know/.friend/.love</summary>
+    private Dictionary<string, List<string>> ConvSayTiers(Table d, string field)
+    {
+        var t = GetSayTiers(d, field);
+        if (t.Count > 0 || _currentPrefix == null) return t;
+        foreach (var tier in new[] { "default", "know", "friend", "love" })
+            if (Core.I18n.TryList($"{_currentPrefix}{field}.{tier}", out var list))
+                t[tier] = list;
+        return t;
+    }
+
+    /// <summary>Scope resolution for pet.t/t_list: at plugin load top level, a key starting with "." refers to this plugin's convention prefix</summary>
+    private string ScopeKey(string key) =>
+        key.StartsWith('.') && _currentPrefix != null ? _currentPrefix + key[1..] : key;
+
+    /// <summary>
+    /// Plugin directory → convention key prefix:
+    /// assets/item/&lt;kind&gt;/&lt;id&gt; → item.&lt;kind&gt;.&lt;id&gt;.
+    /// assets/avatar/&lt;pack&gt;/interaction/&lt;name&gt; → interaction.&lt;name&gt;.
+    /// assets/avatar/&lt;pack&gt;/action/&lt;name&gt; → action.&lt;pack&gt;.&lt;name&gt;.
+    /// assets/avatar/&lt;pack&gt; (where avatar_rule.lua lives) → avatar.&lt;pack&gt;.
+    /// Other paths (scripts/core etc.) return null (no plugin scope).
+    /// </summary>
+    public static string? PluginPrefixOf(string file)
+    {
+        var dir = Path.GetDirectoryName(Path.GetFullPath(file));
+        if (dir == null) return null;
+        var parts = dir.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar,
+            StringSplitOptions.RemoveEmptyEntries);
+        // parts[^1] = last directory name; Is(n, name) checks whether the nth-from-last level (parts[^n]) equals name
+        bool Is(int fromEnd, string name) =>
+            parts.Length > fromEnd && parts[^fromEnd].Equals(name, StringComparison.OrdinalIgnoreCase);
+        if (Is(3, "item")) return $"item.{parts[^2]}.{parts[^1]}.";
+        if (Is(2, "interaction") && Is(4, "avatar")) return $"interaction.{parts[^1]}.";
+        if (Is(2, "action") && Is(4, "avatar")) return $"action.{parts[^3]}.{parts[^1]}.";
+        if (Is(2, "avatar")) return $"avatar.{parts[^1]}.";
+        return null;
+    }
+
+    /// <summary>Preload a plugin directory's lang packs (without executing Lua). Core scripts consume the pack's
+    /// "global" texts during their load phase (e.g. menu lines in menus.lua), so this must be called before LoadDirectory(scripts)</summary>
+    public static void PreloadPluginLang(string file) => LoadPluginLang(file, PluginPrefixOf(file));
+
+    /// <summary>
+    /// Load lang/&lt;code&gt;.json under a plugin directory and merge it into the I18n plugin layer using the convention prefix.
+    /// Reserved section "global": its entries (values still limited to string|string[]) are merged without prefix into the global key space
+    /// — allowing an avatar pack to contribute persona texts to logical keys referenced by core scripts (e.g. menu.act_cute.says).
+    /// </summary>
+    private static void LoadPluginLang(string file, string? prefix)
+    {
+        if (prefix == null) return;
+        var dir = Path.GetDirectoryName(file);
+        var langDir = dir == null ? null : Path.Combine(dir, "lang");
+        if (langDir == null || !Directory.Exists(langDir)) return;
+        foreach (var f in Directory.GetFiles(langDir, "*.json").OrderBy(f => f))
+        {
+            var lang = Path.GetFileNameWithoutExtension(f).ToLowerInvariant();
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(f));
+                var bare = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+                var global = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+
+                static void AddEntry(Dictionary<string, object> target, System.Text.Json.JsonProperty e)
+                {
+                    if (e.Value.ValueKind == System.Text.Json.JsonValueKind.String)
+                        target[e.Name] = e.Value.GetString()!;
+                    else if (e.Value.ValueKind == System.Text.Json.JsonValueKind.Array)
+                        target[e.Name] = e.Value.EnumerateArray()
+                            .Where(x => x.ValueKind == System.Text.Json.JsonValueKind.String)
+                            .Select(x => x.GetString()!).ToList();
+                }
+
+                foreach (var prop in doc.RootElement.EnumerateObject())
+                {
+                    if (prop.NameEquals("global") &&
+                        prop.Value.ValueKind == System.Text.Json.JsonValueKind.Object)
+                    {
+                        foreach (var e in prop.Value.EnumerateObject()) AddEntry(global, e);
+                    }
+                    else
+                    {
+                        AddEntry(bare, prop);
+                    }
+                }
+                if (bare.Count > 0) Core.I18n.AddPluginStrings(prefix, lang, bare);
+                if (global.Count > 0) Core.I18n.AddPluginStrings("", lang, global);
+            }
+            catch (Exception ex)
+            {
+                Core.DebugLog.Error("lua", Core.I18n.T("log.lua.plugin_lang_failed", f, ex.Message));
+            }
+        }
+    }
+
+    /// <summary>Load a single Lua file (e.g. avatar_rule.lua); on failure, log the error and show a balloon</summary>
     public bool LoadFile(string file)
     {
         try
         {
             _currentFile = file;
+            _currentPrefix = PluginPrefixOf(file);
+            LoadPluginLang(file, _currentPrefix);
             _script.DoFile(file);
             return true;
         }
         catch (Exception ex)
         {
-            Core.DebugLog.Error("lua", $"加载失败 {Path.GetFileName(file)}: {ex.Message}");
-            _ctx.Tray.ShowBalloon($"Lua 加载失败 {Path.GetFileName(file)}: {ex.Message}");
+            Core.DebugLog.Error("lua", Core.I18n.T("log.lua.load_failed", Path.GetFileName(file), ex.Message));
+            _ctx.Tray.ShowBalloon(Core.I18n.T("balloon.lua_load_failed", Path.GetFileName(file), ex.Message));
             return false;
         }
     }
 
     /// <summary>
-    /// 求值 get_status。兼容两种返回：string（仅状态）或 table {status=..., mood=..., say=...}。
-    /// 第三/四参分别为当前状态和选项表（sticky/jitter）。
+    /// Evaluate get_status. Accepts two return shapes: string (status only) or table {status=..., mood=..., say=...}.
+    /// The third/fourth arguments are the current status and an options table (sticky/jitter) respectively.
     /// </summary>
     public (string? Status, string? Mood, string? Say) EvalStatus(string? current = null)
     {
@@ -424,8 +627,8 @@ public sealed class LuaHost
         }
         catch (Exception ex)
         {
-            Core.DebugLog.Error("lua", $"get_status 执行失败: {ex.Message}");
-            _ctx.Tray.ShowBalloon($"get_status 执行失败: {ex.Message}");
+            Core.DebugLog.Error("lua", Core.I18n.T("log.lua.get_status_failed", ex.Message));
+            _ctx.Tray.ShowBalloon(Core.I18n.T("balloon.lua_get_status_failed", ex.Message));
             return (null, null, null);
         }
     }
@@ -441,7 +644,7 @@ public sealed class LuaHost
         }
         catch (Exception ex)
         {
-            Core.DebugLog.Error("lua", $"filter_tts 执行失败: {ex.Message}");
+            Core.DebugLog.Error("lua", Core.I18n.T("log.lua.filter_tts_failed", ex.Message));
             return text;
         }
     }
@@ -460,8 +663,8 @@ public sealed class LuaHost
         }
         catch (Exception ex)
         {
-            Core.DebugLog.Error("lua", $"回调执行失败: {ex.Message}");
-            _ctx.Tray.ShowBalloon($"Lua 回调执行失败: {ex.Message}");
+            Core.DebugLog.Error("lua", Core.I18n.T("log.lua.callback_failed", ex.Message));
+            _ctx.Tray.ShowBalloon(Core.I18n.T("balloon.lua_callback_failed", ex.Message));
         }
     }
 
@@ -528,4 +731,39 @@ public sealed class LuaHost
             tbl.Set(k, DynValue.NewBoolean(v));
         return tbl;
     }
+
+    private DynValue RectValue(System.Drawing.Rectangle r)
+    {
+        var tbl = DynValue.NewTable(_script).Table;
+        tbl.Set("x", DynValue.NewNumber(r.X));
+        tbl.Set("y", DynValue.NewNumber(r.Y));
+        tbl.Set("w", DynValue.NewNumber(r.Width));
+        tbl.Set("h", DynValue.NewNumber(r.Height));
+        return DynValue.NewTable(tbl);
+    }
+
+    /// <summary>Debug-only chunk eval for /api/lua/eval; returns a JSON-friendly result (never throws)</summary>
+    public object Eval(string code)
+    {
+        try
+        {
+            var v = _script.DoString(code);
+            return new { ok = true, type = v.Type.ToString(), value = EvalToJson(v) };
+        }
+        catch (Exception ex)
+        {
+            return new { ok = false, error = ex.Message };
+        }
+    }
+
+    private static object? EvalToJson(DynValue v) => v.Type switch
+    {
+        DataType.Nil or DataType.Void => null,
+        DataType.Boolean => v.Boolean,
+        DataType.Number => v.Number,
+        DataType.String => v.String,
+        DataType.Tuple => v.Tuple.Select(EvalToJson).ToArray(),
+        DataType.Table => $"table[{v.Table.Keys.Count()}]",
+        _ => v.ToString(),
+    };
 }
