@@ -1,17 +1,17 @@
--- 用途：通用自定义状态机框架（短期演出序列 / 长期替代日常状态机）
--- 内容：Fsm.define/start/stop/transition/current/active；timeout 转移走 pet.after，
---       on_tick 走 pet.every；状态节点可经 persist 持久化（pet.store）重启恢复；
---       激活期间置 flag _fsm_active 让主状态机（state.lua）与 autonomy 让位，
---       全部停止时刷新主状态机冷却（当前状态 _last_ 时间戳 + autonomy 全局冷却重启）
--- 依赖：pet.*（含 after/every/cancel_timer/store_*）/ Events（scripts/core/events.lua）；
---       全部用 numeric for 遍历（MoonSharp ipairs/pairs 限制）
+-- Purpose: generic custom state machine framework (short performance sequences / long-term replacement of the daily state machine)
+-- Content: Fsm.define/start/stop/transition/current/active; timeout transitions use pet.after,
+--       on_tick uses pet.every; state nodes can be persisted via persist (pet.store) and restored after restart;
+--       while active sets flag _fsm_active so the main state machine (state.lua) and autonomy yield;
+--       when all FSMs stop, refreshes the main state machine cooldown (current state's _last_ timestamp + autonomy global cooldown restart)
+-- Depends: pet.* (incl. after/every/cancel_timer/store_*) / Events (scripts/core/events.lua);
+--       numeric for loops only (MoonSharp ipairs/pairs limitations)
 
 Fsm = {}
 
 local DEFS = {}        -- name -> def
-local DEF_LIST = {}    -- name 数组（pairs 不可用，维护数组副本）
+local DEF_LIST = {}    -- name array (pairs unavailable, maintain an array copy)
 local RUNTIME = {}     -- name -> { state, timer_id, beat_id, data, event_handles }
-local ACTIVE = {}      -- 运行中的 fsm name 数组
+local ACTIVE = {}      -- array of running fsm names
 
 local function rt(name)
     local r = RUNTIME[name]
@@ -33,38 +33,38 @@ local function active_index(name)
     return 0
 end
 
--- ========== 定义 ==========
+-- ========== Definition ==========
 
 -- def = {
 --   states = { [id] = {
---     status = "action/xxx",        -- 进入时 set_status（可选）
---     timeout = 秒, next = "id",     -- 定时自动转移（可选，需 pet.after）
---     on_enter = fn(ctx, from), on_exit = fn(ctx, to),   -- 可选
---     on_tick = fn(ctx), tick_interval = 秒（默认 1），  -- 可选；返回字符串 = 转移目标
---     on_event = fn(ctx, event, ...),                    -- 可选；返回字符串 = 转移目标
+--     status = "action/xxx",        -- set_status on enter (optional)
+--     timeout = seconds, next = "id", -- timed automatic transition (optional, requires pet.after)
+--     on_enter = fn(ctx, from), on_exit = fn(ctx, to),   -- optional
+--     on_tick = fn(ctx), tick_interval = seconds (default 1),  -- optional; returning a string = transition target
+--     on_event = fn(ctx, event, ...),                    -- optional; returning a string = transition target
 --   } },
---   initial = "id",                 -- 初始状态（必填）
---   persist = true,                 -- 当前节点写 pet.store，重启后自动恢复（可选）
---   events = { "chat", "hermes" },  -- 要路由给 on_event 的事件清单（可选）
+--   initial = "id",                 -- initial state (required)
+--   persist = true,                 -- write current node to pet.store, auto-restore after restart (optional)
+--   events = { "chat", "hermes" },  -- list of events routed to on_event (optional)
 -- }
 function Fsm.define(name, def)
     if type(name) ~= "string" or type(def) ~= "table" or type(def.states) ~= "table" then
-        pet.log("fsm: 非法定义，跳过")
+        pet.log(pet.t("log.fsm.invalid_def"))
         return false
     end
     if type(def.initial) ~= "string" or not def.states[def.initial] then
-        pet.log("fsm: " .. name .. " 缺少有效 initial，跳过")
+        pet.log(pet.t("log.fsm.no_initial"):gsub("{0}", tostring(name)))
         return false
     end
     DEFS[name] = def
     DEF_LIST[#DEF_LIST + 1] = name
-    pet.log("fsm: 已定义 " .. name)
+    pet.log(pet.t("log.fsm.defined"):gsub("{0}", tostring(name)))
     return true
 end
 
--- ========== 状态进出 ==========
+-- ========== State enter/exit ==========
 
-local enter_state  -- 前向声明（do_exit 与 enter_state 互相调用）
+local enter_state  -- forward declaration (do_exit and enter_state call each other)
 
 local function do_exit(name, def, to)
     local r = rt(name)
@@ -81,7 +81,7 @@ enter_state = function(name, def, sid, from)
     local r = rt(name)
     local st = def.states[sid]
     if not st then
-        pet.log("fsm: " .. name .. " 未知状态 " .. sid)
+        pet.log(pet.t("log.fsm.unknown_state"):gsub("{0}", tostring(name)):gsub("{1}", tostring(sid)))
         return
     end
     r.state = sid
@@ -94,7 +94,7 @@ enter_state = function(name, def, sid, from)
     if st.on_enter then
         st.on_enter(make_ctx(name), from)
     end
-    -- on_enter 里可能已 transition/stop（重入），状态变了就不再调度本状态的定时器
+    -- on_enter may already have transition/stop (re-entry); if state changed, don't schedule this state's timers
     if r.state ~= sid then return end
     if st.timeout and st.next then
         r.timer_id = pet.after(st.timeout, function()
@@ -114,16 +114,16 @@ enter_state = function(name, def, sid, from)
     end
 end
 
--- ========== 生命周期 ==========
+-- ========== Lifecycle ==========
 
 function Fsm.start(name)
     local def = DEFS[name]
     if not def then
-        pet.log("fsm: 未定义 " .. name)
+        pet.log(pet.t("log.fsm.undefined"):gsub("{0}", tostring(name)))
         return false
     end
     local r = rt(name)
-    if r.state then return true end  -- 已在运行
+    if r.state then return true end  -- already running
     local initial = def.initial
     if def.persist then
         local saved = pet.store_get("_fsm_" .. name)
@@ -133,7 +133,7 @@ function Fsm.start(name)
     end
     ACTIVE[#ACTIVE + 1] = name
     pet.set_flag("_fsm_active", true)
-    -- 事件路由：当前状态的 on_event(ctx, event, ...)，返回字符串 = 转移目标
+    -- Event routing: current state's on_event(ctx, event, ...); returning a string = transition target
     if type(def.events) == "table" then
         for i = 1, #def.events do
             local ev = def.events[i]
@@ -175,30 +175,30 @@ function Fsm.stop(name)
     pet.log("fsm: stop " .. name)
     if #ACTIVE == 0 then
         pet.set_flag("_fsm_active", false)
-        -- 刷新主状态机冷却：FSM 期间的 set_status 不触发 status_changed，
-        -- _last_<status> 与 autonomy 全局冷却都已过期，这里统一重置，
-        -- 避免交还后候选框架按陈旧冷却立即跳变、autonomy 立即触发
+        -- Refresh main state machine cooldown: set_status during the FSM does not fire status_changed,
+        -- so _last_<status> and the autonomy global cooldown are stale; reset them all here
+        -- to avoid the candidate framework jumping immediately on a stale cooldown and autonomy firing right away
         local cur = pet.get_status()
         if cur and cur ~= "" then
             pet.set_num("_last_" .. cur, pet.time_now())
         end
         pet.set_num("_autonomy_last_any", pet.time_now())
-        pet.log("fsm: 全部停止，主状态机/自主决策冷却已刷新")
+        pet.log(pet.t("log.fsm.all_stopped"))
     end
     return true
 end
 
--- ========== 转移与查询 ==========
+-- ========== Transition and query ==========
 
 function Fsm.transition(name, sid)
     local def = DEFS[name]
     local r = rt(name)
     if not def or not r.state then
-        pet.log("fsm: " .. name .. " 未运行，无法转移")
+        pet.log(pet.t("log.fsm.not_running"):gsub("{0}", tostring(name)))
         return false
     end
     if not def.states[sid] then
-        pet.log("fsm: " .. name .. " 未知状态 " .. sid)
+        pet.log(pet.t("log.fsm.unknown_state"):gsub("{0}", tostring(name)):gsub("{1}", tostring(sid)))
         return false
     end
     if r.state == sid then return true end
@@ -217,7 +217,7 @@ function Fsm.active(name)
     return active_index(name) > 0
 end
 
--- ========== 重启恢复 ==========
+-- ========== Restart recovery ==========
 
 pet.on("startup", function()
     for i = 1, #DEF_LIST do
@@ -226,7 +226,7 @@ pet.on("startup", function()
         if def.persist then
             local saved = pet.store_get("_fsm_" .. name)
             if type(saved) == "string" and def.states[saved] then
-                pet.log("fsm: 恢复持久状态机 " .. name .. " @ " .. saved)
+                pet.log(pet.t("log.fsm.restored"):gsub("{0}", tostring(name)):gsub("{1}", tostring(saved)))
                 Fsm.start(name)
             end
         end

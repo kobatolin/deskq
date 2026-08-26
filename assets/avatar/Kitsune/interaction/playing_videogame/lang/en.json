@@ -1,0 +1,38 @@
+{
+  "status_desc": "gaming",
+  "title": "Gaming",
+  "start_say.default": [
+    "Let's play a round!",
+    "Controller ready"
+  ],
+  "start_say.know": [
+    "I'll carry this one",
+    "Max APM~"
+  ],
+  "start_say.friend": [
+    "I'll carry you~",
+    "If I lose this one, bedtime"
+  ],
+  "start_say.love": [
+    "Co-op mode~ you're player 2",
+    "Loser kisses the winner~"
+  ],
+  "end_say.default": [
+    "Another round!",
+    "This one's in the bag"
+  ],
+  "end_say.know": [
+    "Max APM~",
+    "Speedrun!",
+    "Rage quit... not"
+  ],
+  "end_say.friend": [
+    "Carry you? Hand me the controller",
+    "If I lose this one, bedtime"
+  ],
+  "end_say.love": [
+    "Co-op mode~ you're player 2",
+    "Loser kisses the winner~"
+  ],
+  "bored_say": "Let's play a round!"
+}

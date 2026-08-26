@@ -32,7 +32,7 @@ mcp = MCPServer(
     "desq-pet",
     instructions=(
         "Windows 桌面宠物 deskq 的控制接口。可以推送通知（气泡/表情/朗读）、"
-        "播放动作、开始/打断交互（打工/休息/娱乐等读条行为）、购买与使用物品，"
+        "播放动作、开始/打断交互（work/rest/fun 等读条行为）、购买与使用物品，"
         "并读取桌宠的体力/心情/好感/等级、当前动画、对话与推送记录。"
         "emotion 与 action 的可用取值先调 list_capabilities 获取。"
     ),
@@ -128,7 +128,7 @@ def play_animation(status: str) -> str:
 
 @mcp.tool()
 def start_interaction(category: str, id: str) -> str:
-    """开始一个交互（读条行为，如 打工/休息/娱乐 分类下的项目）。
+    """开始一个交互（读条行为，如 work/rest/fun 分类下的项目）。
 
     category/id 取值见 list_capabilities 的 interactions；条件不满足或占用中会报错并附原因。
     """

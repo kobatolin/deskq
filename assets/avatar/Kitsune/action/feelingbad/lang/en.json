@@ -1,0 +1,19 @@
+{
+  "status_desc": "feeling unwell",
+  "say.default": [
+    "Not feeling well...",
+    "So dizzy..."
+  ],
+  "say.know": [
+    "Did I catch a cold...",
+    "Feeling queasy..."
+  ],
+  "say.friend": [
+    "Need a hug...",
+    "Want something warm to drink..."
+  ],
+  "say.love": [
+    "It's worse when you're away...",
+    "Only head pats will cure me..."
+  ]
+}

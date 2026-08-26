@@ -1,9 +1,9 @@
--- 用途：TTS 文本过滤
--- 内容：filter_tts，剔除 emoji（代理对 U+10000 以上）、U+2600-27BF 符号区与 FE0F 变体选择符，压缩连续空白
--- 依赖：pet.char_code（MoonSharp string.byte 对非 Latin-1 不可靠，见 ISSUE.md）
--- 注意：MoonSharp 模式匹配按低字节比较，%s 与字符类会误伤中文（如"希"0x5E0C 低字节 0x0C=\f），
---       因此空白压缩在字符循环内手动完成，禁止使用 string.gsub 的 %s/字符类
--- 说明：返回值即最终播报文本；返回空串则不播报
+-- Purpose: TTS text filtering
+-- Content: filter_tts; strips emoji (surrogate pairs, U+10000 and above), the U+2600-27BF symbol block and the FE0F variation selector, and collapses consecutive whitespace
+-- Depends: pet.char_code (MoonSharp string.byte is unreliable for non-Latin-1, see ISSUE.md)
+-- Note: MoonSharp pattern matching compares by low byte, so %s and character classes can mangle CJK (e.g. U+5E0C, low byte 0x0C=\f);
+--       therefore whitespace collapsing is done manually inside the character loop; using string.gsub with %s/character classes is forbidden
+-- Description: the return value is the final spoken text; returning an empty string means nothing is spoken
 
 function filter_tts(text)
     local out = {}

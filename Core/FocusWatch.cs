@@ -5,10 +5,10 @@ using System.Text;
 namespace desq.Core;
 
 /// <summary>
-/// 焦点诊断器：周期性检查前台窗口，发生切换且任一端属于本进程时写 DebugLog（module=focus）。
-/// 本进程窗口经 Application.OpenForms 按 Handle 匹配出具体窗体类型名
-/// （WinForms 窗口类名都一样，靠类名无法区分），外部窗口记 进程:类名:"标题"。
-/// 用于定位「谁抢走了对话窗焦点」类问题，随 DebugApi 同条件启停。
+/// Focus diagnostician: periodically checks the foreground window and writes DebugLog (module=focus) when it changes and either side belongs to this process.
+/// Own-process windows are matched by Handle against Application.OpenForms to get the concrete form type name
+/// (all WinForms windows share the same class name, so the class name cannot tell them apart); external windows are logged as process:class:"title".
+/// Used to track down "who stole focus from the chat window" problems; starts/stops under the same conditions as DebugApi.
 /// </summary>
 public sealed class FocusWatch : IDisposable
 {
@@ -26,7 +26,7 @@ public sealed class FocusWatch : IDisposable
     {
         _last = GetForegroundWindow();
         _timer.Start();
-        DebugLog.Info("focus", "FocusWatch 已启动");
+        DebugLog.Info("focus", I18n.T("log.focus.started"));
     }
 
     private void Tick()
@@ -35,7 +35,7 @@ public sealed class FocusWatch : IDisposable
         if (now == _last) return;
         var prev = _last;
         _last = now;
-        if (!IsOurs(prev) && !IsOurs(now)) return; // 两端都是外部窗口，不关心
+        if (!IsOurs(prev) && !IsOurs(now)) return; // both ends are external windows; not interested
         DebugLog.Info("focus", $"{Describe(prev)} -> {Describe(now)}");
     }
 
@@ -52,7 +52,7 @@ public sealed class FocusWatch : IDisposable
         GetWindowThreadProcessId(hwnd, out var pid);
         if (pid == (uint)OwnPid)
         {
-            // 按 Handle 匹配本进程窗体，给出类型名；匹配不到（如菜单/下拉窗）给类名
+            // match own-process forms by Handle and report the type name; fall back to the class name when unmatched (e.g. menus/dropdowns)
             foreach (Form f in Application.OpenForms)
             {
                 if (f.IsDisposed) continue;

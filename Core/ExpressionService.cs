@@ -3,9 +3,9 @@ using System.Text.RegularExpressions;
 namespace desq.Core;
 
 /// <summary>
-/// 心情图标服务：扫描 pack 根 expression/*.png（序号_名字.png，无序号亦可），
-/// 图标 128×128 原大直绘（无气泡壳），锚定宠物右上角跟随。
-/// 清单优先取 Lua avatar_rule.lua 注册的 key→desc，未注册时回落文件扫描。
+/// Mood icon service: scans expression/*.png under the pack root (seq_name.png, sequence number optional);
+/// icons are drawn at their native 128×128 size (no bubble shell), anchored to the pet's top-right corner and following it.
+/// The listing prefers the key→desc entries registered by the Lua avatar_rule.lua; falls back to file scanning when none are registered.
 /// </summary>
 public sealed class ExpressionService : IDisposable
 {
@@ -20,17 +20,17 @@ public sealed class ExpressionService : IDisposable
     private readonly Dictionary<string, string> _iconPaths = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, Bitmap> _iconCache = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>默认显示秒数（config expression_duration_sec 注入；调用点显式传参优先）</summary>
+    /// <summary>Default display seconds (injected from config expression_duration_sec; an explicit argument at the call site takes precedence)</summary>
     public int DefaultDurationSec { get; set; } = FallbackDurationSec;
 
-    /// <summary>Lua avatar_rule.lua 注册的清单（key→desc）；空则回落文件扫描</summary>
+    /// <summary>Listing registered by Lua avatar_rule.lua (key→desc); when empty, falls back to file scanning</summary>
     public IReadOnlyDictionary<string, string> Registered { get; set; } =
         new Dictionary<string, string>();
 
-    /// <summary>当前动画状态提供器（用于查 per-action 偏移），PetWindow 接线</summary>
+    /// <summary>Current animation status provider (used to look up per-action offsets), wired by PetWindow</summary>
     public Func<string?>? StatusProvider { get; set; }
 
-    /// <summary>per-action 偏移表（pet.register_expression_offset），PetWindow 接线</summary>
+    /// <summary>Per-action offset table (pet.register_expression_offset), wired by PetWindow</summary>
     public IReadOnlyDictionary<string, (int Dx, int Dy)>? Offsets { get; set; }
 
     public string? Current { get; private set; }
@@ -52,7 +52,7 @@ public sealed class ExpressionService : IDisposable
         };
     }
 
-    /// <summary>可用表情清单：key→desc（desc 可为空串）</summary>
+    /// <summary>Available expression listing: key→desc (desc may be an empty string)</summary>
     public IReadOnlyDictionary<string, string> Available =>
         Registered.Count > 0 ? Registered : Scanned();
 
@@ -70,12 +70,12 @@ public sealed class ExpressionService : IDisposable
         var available = Available;
         if (!available.ContainsKey(key))
         {
-            DebugLog.Warn("expression", $"未知表情 [{key}]，已忽略");
+            DebugLog.Warn("expression", I18n.T("log.expression.unknown", key));
             return;
         }
         if (!_iconPaths.TryGetValue(key, out var path))
         {
-            DebugLog.Warn("expression", $"表情 [{key}] 无图标文件，已忽略");
+            DebugLog.Warn("expression", I18n.T("log.expression.no_icon", key));
             return;
         }
 
@@ -109,7 +109,7 @@ public sealed class ExpressionService : IDisposable
         _currentForm.Location = new Point(x, y);
     }
 
-    /// <summary>动作切换后按新偏移重排（Animator.StatusChanged 触发）</summary>
+    /// <summary>Reposition with the new offset after an action switch (triggered by Animator.StatusChanged)</summary>
     public void RefreshPosition()
     {
         if (_anchor.InvokeRequired)
@@ -178,7 +178,7 @@ public sealed class ExpressionService : IDisposable
             _onClosed = onClosed;
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
-            // 置顶走 CreateParams 的 WS_EX_TOPMOST：TopMost 属性 setter 会抢焦点（见 ISSUE.md）
+            // Topmost via CreateParams WS_EX_TOPMOST: the TopMost property setter steals focus (see ISSUE.md)
             StartPosition = FormStartPosition.Manual;
             Size = icon.Size;
             Click += (_, _) => Close();

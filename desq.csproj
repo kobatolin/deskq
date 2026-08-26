@@ -12,6 +12,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="lang\*.json" />
     <None Include="assets\**" CopyToOutputDirectory="PreserveNewest" />
     <None Include="scripts\**" CopyToOutputDirectory="PreserveNewest" />
     <None Include="themes\**" CopyToOutputDirectory="PreserveNewest" />

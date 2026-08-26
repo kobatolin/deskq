@@ -1,0 +1,36 @@
+{
+  "status_desc": "walk",
+  "title": "Walk",
+  "start_say.default": [
+    "Out for some air~",
+    "Looking outside"
+  ],
+  "start_say.know": [
+    "Something's moving outside"
+  ],
+  "start_say.friend": [
+    "Walk with me?"
+  ],
+  "start_say.love": [
+    "Holding your hand outside... huh?",
+    "Caught you peeking at me~"
+  ],
+  "end_say.default": [
+    "Huh? What's that?",
+    "Look over there~"
+  ],
+  "end_say.know": [
+    "Something moved over there...",
+    "What's that glowing thing?"
+  ],
+  "end_say.friend": [
+    "What are you looking at? Lemme see~",
+    "Curious mode on"
+  ],
+  "end_say.love": [
+    "Looking at something else? ...jealous",
+    "Caught you peeking at me~"
+  ],
+  "comfort_say": "Looking outside to lift my mood...",
+  "bored_say": "Huh? What's out there?"
+}

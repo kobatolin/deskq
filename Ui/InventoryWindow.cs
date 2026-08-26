@@ -3,15 +3,15 @@ using desq.Core;
 namespace desq.Ui;
 
 /// <summary>
-/// 仓库窗口：ItemGridWindow 子类。
-/// 徽标=数量（×N），面板按钮=「使用」（无素材，GDI 自绘）；tool 道具隐藏使用按钮。
-/// 数据源为 Inventory（join ShopItemDef 取标题/图标/效果）；food 用完后从网格消失。
-/// 选择器前缀 "inventory"，缺失项回落 shop.*（theme.css 只需配 .inventory.* 差异项）。
+/// Inventory window: ItemGridWindow subclass.
+/// Badge = quantity (xN), panel button = "Use" (no image asset, GDI custom-drawn); the Use button is hidden for tool items.
+/// Data source is Inventory (joined with ShopItemDef for title/icon/effects); food disappears from the grid once used up.
+/// Selector prefix "inventory", missing entries fall back to shop.* (theme.css only needs to configure the differing .inventory.* entries).
 /// </summary>
 public sealed class InventoryWindow : ItemGridWindow
 {
     private static readonly (string Kind, string Label)[] InventoryTabs =
-        { ("food", "食物"), ("tool", "道具") };
+        { ("food", I18n.T("kind.food")), ("tool", I18n.T("kind.tool")) };
 
     private readonly ShopService _shop;
     private readonly Inventory _inventory;
@@ -24,14 +24,14 @@ public sealed class InventoryWindow : ItemGridWindow
         _inventory = inventory;
     }
 
-    /// <summary>选中物品的仓库数量（未选中为 null），供调试 API 验证</summary>
+    /// <summary>Inventory count of the selected item (null when nothing is selected), for debug API verification</summary>
     public int? SelectedCount => SelectedEntry is { } e ? _inventory.Count(e.Id) : null;
 
     protected override IReadOnlyList<(string Kind, string Label)> TabDefs => InventoryTabs;
 
-    protected override string ActionText => "使用";
-    protected override string TitleText => "仓库";
-    protected override string EmptyHint => "仓库空空如也";
+    protected override string ActionText => I18n.T("inventory.action_use");
+    protected override string TitleText => I18n.T("inventory.title");
+    protected override string EmptyHint => I18n.T("inventory.empty_hint");
 
     protected override List<GridEntry> GetEntriesForTab(string kind) =>
         _inventory.Items
@@ -55,7 +55,7 @@ public sealed class InventoryWindow : ItemGridWindow
     {
         var (ok, reason) = _shop.UseItem(entry.Id);
         SetHint(ok ? null : reason);
-        // 用完（数量减到 0）的条目从网格消失，SelectedEntry 自动落空 → 面板回到未选中态
+        // Entries used up (count down to 0) disappear from the grid and SelectedEntry automatically becomes empty -> the panel returns to the unselected state
     }
 
     protected override IReadOnlyList<string> PanelLines(GridEntry entry)
@@ -63,9 +63,9 @@ public sealed class InventoryWindow : ItemGridWindow
         var lines = new List<string>();
         var effects = string.Join("  ", entry.Effects
             .Where(kv => kv.Value != 0)
-            .Select(kv => $"{EffectLabels.GetValueOrDefault(kv.Key, kv.Key)}+{kv.Value}"));
+            .Select(kv => $"{EffectLabel(kv.Key)}+{kv.Value}"));
         if (effects.Length > 0) lines.Add(effects);
-        lines.Add($"仓库: ×{_inventory.Count(entry.Id)}");
+        lines.Add(I18n.T("panel.inventory_count", _inventory.Count(entry.Id)));
         return lines;
     }
 }

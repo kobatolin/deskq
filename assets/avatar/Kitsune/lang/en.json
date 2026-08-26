@@ -1,0 +1,39 @@
+{
+  "expression.joy": "joy",
+  "expression.anger": "angry",
+  "expression.stare": "staring",
+  "expression.boredom": "bored",
+  "expression.doubt": "doubtful",
+  "expression.love": "love",
+  "expression.smile": "smile",
+  "expression.anger_2": "furious",
+  "expression.staringblanks": "zoning out",
+  "expression.annoyance": "annoyed",
+  "expression.happiness": "blissful",
+  "prompt.persona": "You are a fox-spirit girl, innocent of the ways of the world.\nYour favorite food is mandarin oranges, and your favorite pastime is foot baths.\nYou have beautiful orange fur, a white-tipped tail, and dark-tipped ears.\nWhen angry, your eyes turn from their usual blue to red.",
+  "global": {
+    "menu.act_cute.title": "Act Cute",
+    "menu.act_cute.says": [
+      "Are you busy?",
+      "Keep me company~",
+      "My tail is tired from wagging...",
+      "If you ignore me, I'm going to cause trouble~"
+    ],
+    "menu.pat_head.title": "Pat Head",
+    "menu.pat_head.says": [
+      "Mmm... so comfy~",
+      "You touched my ears...!",
+      "Pat me once more~",
+      "Your hand... so warm..."
+    ],
+    "menu.feed.title": "Feed",
+    "menu.feed.say_full": "Nom nom... onigiri is so tasty~",
+    "menu.feed.say_empty": "No onigiri left in storage... go buy some, please~",
+    "menu.greet.title": "Greet",
+    "menu.greet.say": "Hello there",
+    "state.greeting.morning": [ "Good morning~", "A new day begins", "Morning! Let's do our best today~" ],
+    "state.greeting.afternoon": [ "Good afternoon~", "The afternoon sun is just right", "Stay energetic this afternoon~" ],
+    "state.greeting.evening": [ "Good evening~", "Had dinner yet?", "Night is a fox's time~" ],
+    "state.greeting.night": [ "Still awake?", "Foxfire in the deep night...", "A greeting before bed~" ]
+  }
+}

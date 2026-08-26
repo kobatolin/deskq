@@ -1,0 +1,38 @@
+{
+  "status_desc": "bath",
+  "title": "Bath",
+  "start_say.default": [
+    "Gonna rinse off...",
+    "Running some hot water~"
+  ],
+  "start_say.know": [
+    "Want a longer soak today",
+    "Don't make it too hot..."
+  ],
+  "start_say.friend": [
+    "Wait for me, okay?",
+    "No peeking!"
+  ],
+  "start_say.love": [
+    "I'll come back all clean and nice",
+    "Wish we could bathe together... I-I didn't say that!"
+  ],
+  "end_say.default": [
+    "That foot soak felt great~",
+    "Relaxing my feet"
+  ],
+  "end_say.know": [
+    "The water's just right~",
+    "My feet are melting..."
+  ],
+  "end_say.friend": [
+    "You too? Stick your feet in~",
+    "A foot bath is the cheapest happiness"
+  ],
+  "end_say.love": [
+    "Shoulder rub for you? ...feet first",
+    "Feet all soft and squishy~"
+  ],
+  "interrupt_say": "The bubbles aren't even rinsed off...",
+  "comfort_say": "Soaking my feet alone to relax..."
+}

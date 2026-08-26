@@ -4,13 +4,13 @@ using System.Runtime.InteropServices;
 namespace desq.Core;
 
 /// <summary>
-/// MCP sidecar 进程管理：spawn Python MCP Streamable HTTP 服务
-/// （输出目录 integrations/mcp/desq-pet/server.py，由 csproj 拷贝）。
-/// 监听地址 / 上游 Debug API 地址 / 认证 token（复用 hermes_token）经环境变量注入，
-/// Python 侧不碰 DPAPI 与 config.json；stdout/stderr 接入 DebugLog("mcp")；
-/// 子进程挂 KILL_ON_JOB_CLOSE Job Object，deskq 被强杀/崩溃也会随进程回收。
-/// Python 缺失或依赖未装时仅记日志，不影响主程序。
-/// v1 不自动重启，崩溃状态经 /api/state.mcp 可见。
+/// MCP sidecar process management: spawns the Python MCP Streamable HTTP service
+/// (integrations/mcp/desq-pet/server.py in the output directory, copied by the csproj).
+/// Listen address / upstream Debug API address / auth token (reuses hermes_token) are injected via environment variables;
+/// the Python side never touches DPAPI or config.json; stdout/stderr are piped into DebugLog("mcp");
+/// the child process is attached to a KILL_ON_JOB_CLOSE Job Object, so it is reaped with the process even if deskq is force-killed or crashes.
+/// If Python is missing or dependencies are not installed, only a log entry is written; the main program is unaffected.
+/// v1 does not auto-restart; crash state is visible via /api/state.mcp.
 /// </summary>
 public sealed class McpSidecar : IDisposable
 {
@@ -23,7 +23,7 @@ public sealed class McpSidecar : IDisposable
 
     public McpSidecar(string bind, int port, int debugApiPort, string? token)
     {
-        // 与 hermes_bind 语义对齐："+" 表示监听所有网卡
+        // Aligned with hermes_bind semantics: "+" means listen on all interfaces
         _bind = string.IsNullOrWhiteSpace(bind) ? "127.0.0.1" : bind.Trim() == "+" ? "0.0.0.0" : bind.Trim();
         _port = port;
         _apiBase = $"http://127.0.0.1:{debugApiPort}/api";
@@ -41,11 +41,11 @@ public sealed class McpSidecar : IDisposable
             "integrations", "mcp", "desq-pet", "server.py");
         if (!File.Exists(script))
         {
-            DebugLog.Error("mcp", $"server.py 不存在: {script}");
+            DebugLog.Error("mcp", I18n.T("log.mcp.script_missing", script));
             return;
         }
 
-        // 优先 py 启动器（-3 选最新 Python 3），其次 PATH 上的 python
+        // Prefer the py launcher (-3 selects the newest Python 3), then python on PATH
         foreach (var (exe, args) in new[] { ("py", $"-3 \"{script}\""), ("python", $"\"{script}\"") })
         {
             try
@@ -70,31 +70,31 @@ public sealed class McpSidecar : IDisposable
                 proc.ErrorDataReceived += (_, e) =>
                 { if (e.Data != null) DebugLog.Error("mcp", e.Data); };
                 proc.Exited += (_, _) =>
-                    DebugLog.Error("mcp", $"sidecar 已退出 (code={proc.ExitCode})");
+                    DebugLog.Error("mcp", I18n.T("log.mcp.exited", proc.ExitCode));
 
                 if (!proc.Start()) continue;
                 proc.BeginOutputReadLine();
                 proc.BeginErrorReadLine();
                 _proc = proc;
                 AssignToKillOnCloseJob(proc);
-                DebugLog.Info("mcp", $"sidecar 已启动: {exe} (pid={proc.Id}) 监听 {_bind}:{_port} 上游 {_apiBase}");
+                DebugLog.Info("mcp", I18n.T("log.mcp.started", exe, proc.Id, _bind, _port, _apiBase));
                 return;
             }
             catch (System.ComponentModel.Win32Exception)
             {
-                // 启动器不存在，尝试下一个
+                // Launcher does not exist; try the next one
             }
             catch (Exception ex)
             {
-                DebugLog.Error("mcp", $"sidecar 启动失败: {ex.Message}");
+                DebugLog.Error("mcp", I18n.T("log.mcp.start_failed", ex.Message));
                 return;
             }
         }
-        DebugLog.Error("mcp", "未找到 Python（py / python 均不可用），MCP sidecar 未启动");
+        DebugLog.Error("mcp", I18n.T("log.mcp.no_python"));
     }
 
-    /// <summary>把子进程挂到 KILL_ON_JOB_CLOSE 的 Job Object：
-    /// 即使 deskq 被 taskkill /F 或崩溃（走不到 Dispose），sidecar 也会被系统回收。</summary>
+    /// <summary>Attach the child process to a KILL_ON_JOB_CLOSE Job Object:
+    /// even if deskq is taskkill /F'd or crashes (never reaching Dispose), the sidecar is reaped by the system.</summary>
     private void AssignToKillOnCloseJob(Process proc)
     {
         try
@@ -104,7 +104,7 @@ public sealed class McpSidecar : IDisposable
                 _jobHandle = CreateJobObject(IntPtr.Zero, null);
                 if (_jobHandle == IntPtr.Zero)
                 {
-                    DebugLog.Error("mcp", "CreateJobObject 失败，sidecar 将不受崩溃回收保护");
+                    DebugLog.Error("mcp", I18n.T("log.mcp.job_create_failed"));
                     return;
                 }
                 var info = new JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
@@ -115,7 +115,7 @@ public sealed class McpSidecar : IDisposable
                 {
                     Marshal.StructureToPtr(info, ptr, false);
                     if (!SetInformationJobObject(_jobHandle, JobObjectExtendedLimitInformation, ptr, (uint)size))
-                        DebugLog.Error("mcp", $"SetInformationJobObject 失败 (err={Marshal.GetLastWin32Error()})");
+                        DebugLog.Error("mcp", I18n.T("log.mcp.job_info_failed", Marshal.GetLastWin32Error()));
                 }
                 finally
                 {
@@ -123,11 +123,11 @@ public sealed class McpSidecar : IDisposable
                 }
             }
             if (!AssignProcessToJobObject(_jobHandle, proc.Handle))
-                DebugLog.Error("mcp", $"AssignProcessToJobObject 失败 (err={Marshal.GetLastWin32Error()})");
+                DebugLog.Error("mcp", I18n.T("log.mcp.job_assign_failed", Marshal.GetLastWin32Error()));
         }
         catch (Exception ex)
         {
-            DebugLog.Error("mcp", $"Job Object 设置失败: {ex.Message}");
+            DebugLog.Error("mcp", I18n.T("log.mcp.job_failed", ex.Message));
         }
     }
 

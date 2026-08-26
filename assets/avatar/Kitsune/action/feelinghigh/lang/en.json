@@ -1,0 +1,19 @@
+{
+  "status_desc": "in high spirits",
+  "say.default": [
+    "I'm in top form today!",
+    "So happy I could fly~"
+  ],
+  "say.know": [
+    "Hehe~ in a good mood",
+    "Feel like singing~"
+  ],
+  "say.friend": [
+    "High five!",
+    "Everything's going my way today~"
+  ],
+  "say.love": [
+    "I'm happy because you're here~",
+    "Want to spin in circles~"
+  ]
+}

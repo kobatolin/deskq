@@ -1,7 +1,7 @@
--- 用途：增强 tick 衰减逻辑
--- 内容：替代 Stats.Tick 的简单 linear decay，引入非线性衰减、时段衰减倍率、当前状态活动影响、好感度自然增长
--- 依赖：pet.on / pet.add_stat / pet.get_stats / pet.get_status / pet.get_flag / pet.set_flag / pet.get_num / pet.time_now
--- 注意：C# Stats.Tick 已改为只触发 tick 事件，衰减完全由本脚本接管
+-- Purpose: enhanced tick decay logic
+-- Content: replaces Stats.Tick's simple linear decay; introduces non-linear decay, time-of-day decay multipliers, current activity effects, and natural favorability growth
+-- Depends: pet.on / pet.add_stat / pet.get_stats / pet.get_status / pet.get_flag / pet.set_flag / pet.get_num / pet.time_now
+-- Note: C# Stats.Tick now only fires the tick event; decay is fully taken over by this script
 
 local TICK_INTERVAL_SEC = 30
 local BATHED_DURATION_SEC = 1800
@@ -67,7 +67,7 @@ local function enhanced_tick()
 
     local current_status = pet.get_status() or ""
 
-    -- 洗完澡清爽效果过期检查
+    -- Expiry check for the post-bath refreshed effect
     if pet.get_flag("just_bathed") then
         local bathed_at = pet.get_num("_bathed_at")
         if pet.time_now() - bathed_at > BATHED_DURATION_SEC then

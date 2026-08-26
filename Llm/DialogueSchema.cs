@@ -8,9 +8,9 @@ public sealed record DialogueReply(
 public static class DialogueSchema
 {
     /// <summary>
-    /// 解析 LLM 回复。reply 全文保留（对话日志需全文存储）；
-    /// 长度约束由各自出口负责：气泡显示 max_bubble_chars、TTS 朗读 max_reply_chars、
-    /// 日志硬上限 Persistence.DialogueMaxChars。
+    /// Parses an LLM reply. The reply text is kept in full (the dialogue log must store the full text);
+    /// length limits are enforced at each consumer: bubble display max_bubble_chars, TTS reading max_reply_chars,
+    /// log hard cap Persistence.DialogueMaxChars.
     /// </summary>
     public static DialogueReply Parse(string content)
     {

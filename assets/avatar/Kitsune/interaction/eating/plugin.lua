@@ -1,42 +1,31 @@
 -- 用途：插件 - interaction/eating
+-- Purpose: plugin - interaction/eating
 -- 内容：交互注册、状态描述/偏移、P1_eat 自治规则（含 FOODS 表）
+-- Content: interaction registration, status description/offset, P1_eat autonomy rule (includes FOODS table)
+-- i18n：文案全部走 lang/（status_desc/title/start_say.<tier>/end_say.<tier>/interrupt_say 等 bare key）
+-- i18n: all text via lang/ (bare keys such as status_desc/title/start_say.<tier>/end_say.<tier>/interrupt_say)
 
-pet.register_status_desc("interaction/eating", "开心吃东西")
+pet.register_status_desc("interaction/eating")
 pet.register_expression_offset("interaction/eating", -104, 50)
 
-pet.register_interaction("自主", {
+local STARVING_SAY = pet.t(".starving_say")
+
+pet.register_interaction("self", {
     id = "eat",
-    title = "吃东西",
     duration = 12,
     interruptible = true,
     status = "interaction/eating",
     effects = { energy = 15, mood = 10 },
     interrupt_penalty = { energy = -3, mood = -5 },
-
-    start_say = {
-        default = { "吃饭饭~", "啊呜啊呜~" },
-        know = { "正好饿了", "这顿不错~" },
-        friend = { "不给汝吃~", "好吃到摇尾巴~" },
-        love = { "啊——张嘴~骗汝的", "汝喂的才最好吃" }
-    },
     start_emotion = "happiness",
-
-    end_say = {
-        default = { "好吃的！", "补充能量~" },
-        know = { "这顿不错~", "肚子终于不叫了" },
-        friend = { "分汝一口？……不", "好吃到摇尾巴~" },
-        love = { "啊——张嘴~……骗汝的", "汝喂的才最好吃" }
-    },
     end_emotion = "happiness",
-
-    interrupt_say = "饭被打翻了……",
     interrupt_emotion = "annoyance"
 })
 
 local FOODS = {
-    { id = "onigiri",  energy = 15, mood = 5,  say = "自己拿了个饭团吃~" },
-    { id = "cake",     energy = 20, mood = 15, say = "偷偷吃了块蛋糕……" },
-    { id = "chocolate",energy = 10, mood = 20, say = "巧克力不能放太久，我先吃了~" },
+    { id = "onigiri",  energy = 15, mood = 5,  say = pet.t(".food_say.onigiri") },
+    { id = "cake",     energy = 20, mood = 15, say = pet.t(".food_say.cake") },
+    { id = "chocolate",energy = 10, mood = 20, say = pet.t(".food_say.chocolate") },
 }
 
 Autonomy.register_rule({
@@ -60,7 +49,7 @@ Autonomy.register_rule({
         if n == 0 then
             if not pet.get_flag("_autonomy_starving") then
                 pet.set_flag("_autonomy_starving", true)
-                pet.say("饿了……但是仓库里没有吃的了……")
+                pet.say(STARVING_SAY)
                 pet.show_expression("annoyance")
                 Autonomy.mark_rule_cooldown("eat")
                 Autonomy.mark_global_cooldown()
@@ -73,7 +62,7 @@ Autonomy.register_rule({
         if not food then return false end
         if not pet.take_item(food.id, 1) then return false end
 
-        if Autonomy.start_interaction("自主", "eat", "P1_eat", "interaction=自主/eat item=" .. food.id, s) then
+        if Autonomy.start_interaction("self", "eat", "P1_eat", "interaction=self/eat item=" .. food.id, s) then
             pet.set_flag("_autonomy_starving", false)
             Autonomy.mark_rule_cooldown("eat")
             return true

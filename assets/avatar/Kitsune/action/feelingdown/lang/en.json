@@ -1,0 +1,20 @@
+{
+  "status_desc": "feeling down",
+  "say.default": [
+    "Kind of low-energy...",
+    "Sigh...",
+    "Bored to death"
+  ],
+  "say.know": [
+    "Can't get motivated today...",
+    "Don't want to do anything"
+  ],
+  "say.friend": [
+    "Wish I had someone to talk to...",
+    "Zoning out, do not disturb"
+  ],
+  "say.love": [
+    "If you don't keep me company... I'll sink lower",
+    "Want to be petted by you..."
+  ]
+}

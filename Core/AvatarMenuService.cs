@@ -35,7 +35,7 @@ public sealed class AvatarMenuService
         _onOpenInventory = onOpenInventory;
         _onShowPushLog = onShowPushLog;
         _menu = new ContextMenuStrip();
-        // 菜单弹出前记住焦点是否在对话窗，关闭后还给它（见 PetWindow.RestoreMenuFocus）
+        // remember whether focus was on the chat window before the menu opens, and give it back after close (see PetWindow.RestoreMenuFocus)
         _menu.Opening += (_, _) => _anchor.CaptureMenuFocus();
         _menu.Closed += (_, _) => _anchor.RestoreMenuFocus();
     }
@@ -56,11 +56,11 @@ public sealed class AvatarMenuService
     public bool Click(IReadOnlyList<string> path, out string? reason)
     {
         reason = null;
-        if (path.Count == 0) { reason = "path 为空"; return false; }
+        if (path.Count == 0) { reason = I18n.T("api.menu_empty_path"); return false; }
         var items = BuildModel();
         var found = FindByPath(items, path, 0);
-        if (found == null) { reason = $"未找到菜单项 [{string.Join(" / ", path)}]"; return false; }
-        if (!found.Enabled) { reason = found.Reason ?? "当前不可用"; return false; }
+        if (found == null) { reason = I18n.T("api.menu_not_found", string.Join(" / ", path)); return false; }
+        if (!found.Enabled) { reason = found.Reason ?? I18n.T("api.menu_unavailable"); return false; }
         found.Action();
         return true;
     }
@@ -78,10 +78,10 @@ public sealed class AvatarMenuService
 
     private List<AvatarMenuItemModel> BuildInteractionGroup()
     {
-        var group = Group("交互类");
+        var group = Group(I18n.T("menu.group.interaction"));
         foreach (var (category, defs) in _interactions.All)
         {
-            var categoryNode = Group(category);
+            var categoryNode = Group(I18n.TextOr("interaction_category." + category, category));
             foreach (var def in defs)
             {
                 var defCopy = def;
@@ -100,9 +100,9 @@ public sealed class AvatarMenuService
 
     private List<AvatarMenuItemModel> BuildShopGroup()
     {
-        var group = Group("商店");
-        group.Children.Add(Item("打开商店", _onOpenShop));
-        var kinds = new[] { ("food", "食物"), ("gift", "礼物"), ("tool", "道具") };
+        var group = Group(I18n.T("menu.group.shop"));
+        group.Children.Add(Item(I18n.T("tray.open_shop"), _onOpenShop));
+        var kinds = new[] { ("food", I18n.T("kind.food")), ("gift", I18n.T("kind.gift")), ("tool", I18n.T("kind.tool")) };
         foreach (var (kind, title) in kinds)
         {
             var items = _shop.Items
@@ -114,9 +114,9 @@ public sealed class AvatarMenuService
             foreach (var item in items)
             {
                 var itemCopy = item;
-                var reason = _stats.Money < itemCopy.Price ? "金币不足" : null;
+                var reason = _stats.Money < itemCopy.Price ? I18n.T("menu.reason_no_money") : null;
                 kindNode.Children.Add(
-                    Item($"{itemCopy.Title}（{itemCopy.Price}金）",
+                    Item(I18n.T("fmt.price_gold", itemCopy.Title, itemCopy.Price),
                         () => _shop.Buy(itemCopy.Id),
                         reason));
             }
@@ -127,8 +127,8 @@ public sealed class AvatarMenuService
 
     private List<AvatarMenuItemModel> BuildInventoryGroup()
     {
-        var group = Group("仓库");
-        group.Children.Add(Item("打开仓库", _onOpenInventory));
+        var group = Group(I18n.T("menu.group.inventory"));
+        group.Children.Add(Item(I18n.T("tray.open_inventory"), _onOpenInventory));
         foreach (var (id, count) in _inventory.Items.OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase))
         {
             var def = _shop.Find(id);
@@ -137,23 +137,23 @@ public sealed class AvatarMenuService
             if (def?.Kind == "food")
                 group.Children.Add(Item($"{title} ×{count}", () => _shop.UseItem(itemId)));
             else
-                group.Children.Add(Item($"{title} ×{count}", () => { }, "道具无法使用"));
+                group.Children.Add(Item($"{title} ×{count}", () => { }, I18n.T("menu.reason_tool_unusable")));
         }
         return new List<AvatarMenuItemModel> { group };
     }
 
     private List<AvatarMenuItemModel> BuildChatGroup()
     {
-        var group = Group("对话");
-        var busyReason = _chatBusy() ? "对话中" : null;
-        group.Children.Add(Item("对话", _onChat, busyReason));
-        group.Children.Add(Item("推送记录", _onShowPushLog));
+        var group = Group(I18n.T("menu.group.chat"));
+        var busyReason = _chatBusy() ? I18n.T("menu.reason_chat_busy") : null;
+        group.Children.Add(Item(I18n.T("tray.chat"), _onChat, busyReason));
+        group.Children.Add(Item(I18n.T("tray.pushlog"), _onShowPushLog));
         return new List<AvatarMenuItemModel> { group };
     }
 
     private List<AvatarMenuItemModel> BuildScriptGroup()
     {
-        var group = Group("互动行为");
+        var group = Group(I18n.T("menu.group.script"));
         foreach (var entry in _tray.ScriptMenuEntries.Where(e =>
                      e.Menu.Equals("avatar", StringComparison.OrdinalIgnoreCase) ||
                      e.Menu.Equals("both", StringComparison.OrdinalIgnoreCase)))

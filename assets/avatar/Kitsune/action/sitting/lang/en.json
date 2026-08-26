@@ -1,0 +1,20 @@
+{
+  "status_desc": "sitting rest",
+  "say.default": [
+    "Gonna sit for a while",
+    "Taking a break..."
+  ],
+  "say.know": [
+    "My legs are numb...",
+    "Sitting down to catch my breath"
+  ],
+  "say.friend": [
+    "The chair's just the right temperature~",
+    "Melting into the chair"
+  ],
+  "say.love": [
+    "Sit together? Scootch over~",
+    "My lap feels empty..."
+  ],
+  "comfort_say": "When you're away... it's a little lonely"
+}

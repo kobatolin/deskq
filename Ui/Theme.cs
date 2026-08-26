@@ -87,7 +87,7 @@ public sealed class Theme : IDisposable
         var path = Path.Combine(_dir, file.Trim().Trim('"', '\''));
         if (!File.Exists(path))
         {
-            Core.DebugLog.Error("theme", $"素材不存在 [{Name}]: {file}");
+            Core.DebugLog.Error("theme", Core.I18n.T("log.theme.asset_missing", Name, file));
             return null;
         }
         try
@@ -98,7 +98,7 @@ public sealed class Theme : IDisposable
         }
         catch (Exception ex)
         {
-            Core.DebugLog.Error("theme", $"素材加载失败 [{Name}]: {file}: {ex.Message}");
+            Core.DebugLog.Error("theme", Core.I18n.T("log.theme.asset_failed", Name, file, ex.Message));
             return null;
         }
     }

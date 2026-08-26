@@ -1,13 +1,16 @@
 -- 用途：物品插件 - food/coffee（咖啡）
 -- 内容：12 金，food 类入仓库；投喂后体力 +8 心情 +3，提神小饮
--- 依赖：pet.register_shop_item；icon.png 暂为红色占位素材
+-- 依赖：pet.register_shop_item；icon.png 为商店 UI 素材
+-- i18n：title/desc/say 走 lang/ 目录 bare key（item.food.coffee.*）
+-- Purpose: item plugin - food/coffee (coffee)
+-- Content: 12 gold, food type goes to inventory; on feed energy +8 mood +3, a refreshing pick-me-up drink
+-- Depends: pet.register_shop_item; icon.png is the shop UI asset
+-- i18n: title/desc/say use lang/ bare keys (item.food.coffee.*)
 
 pet.register_shop_item({
-    id = "coffee", title = "咖啡", kind = "food", price = 12,
-    desc = "现磨的醇香咖啡，苦尽甘来，一杯下肚精神抖擞",
+    id = "coffee", kind = "food", price = 12,
     effects = { energy = 8, mood = 3 },
     status = "interaction/eating",
-    say = "唔，有点苦……但是精神了！",
     emotion = "smile",
     on_buy = function()
         pet.log("item/coffee: on_buy")

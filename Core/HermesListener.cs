@@ -7,9 +7,9 @@ using System.Text.Json;
 namespace desq.Core;
 
 /// <summary>
-/// Hermes Agent 消息网关的推送接收端。
-/// 监听可配置的地址（默认 127.0.0.1，可设为 + 暴露到局域网），
-/// 收到 POST /notify 后把 text/emotion/tts 等封送到 UI 线程，并触发 Lua 事件 hermes。
+/// Push receiver endpoint of the Hermes Agent message gateway.
+/// Listens on a configurable address (default 127.0.0.1; set to + to expose it on the LAN),
+/// on POST /notify it marshals text/emotion/tts etc. to the UI thread and fires the Lua event hermes.
 /// </summary>
 public sealed class HermesListener : IDisposable
 {
@@ -52,7 +52,7 @@ public sealed class HermesListener : IDisposable
     {
         _listener.Start();
         _loop = Task.Run(AcceptLoop);
-        DebugLog.Info("hermes", $"监听 {_listener.Prefixes.First()}");
+        DebugLog.Info("hermes", I18n.T("log.hermes.listening", _listener.Prefixes.First()));
     }
 
     private async Task AcceptLoop()
@@ -87,12 +87,12 @@ public sealed class HermesListener : IDisposable
             if (ctx.Request.HasEntityBody)
             {
                 if (ctx.Request.ContentLength64 > _maxBodyBytes)
-                    throw new ApiError(413, "请求体过大");
+                    throw new ApiError(413, I18n.T("api.body_too_large"));
 
                 using var reader = new StreamReader(ctx.Request.InputStream, Encoding.UTF8);
                 body = await reader.ReadToEndAsync();
                 if (Encoding.UTF8.GetByteCount(body) > _maxBodyBytes)
-                    throw new ApiError(413, "请求体过大");
+                    throw new ApiError(413, I18n.T("api.body_too_large"));
             }
 
             var path = ctx.Request.Url!.AbsolutePath.TrimEnd('/');
@@ -119,7 +119,7 @@ public sealed class HermesListener : IDisposable
             }
             else
             {
-                throw new ApiError(404, "未知路径");
+                throw new ApiError(404, I18n.T("api.unknown_path"));
             }
         }
         catch (ApiError ex)
@@ -130,7 +130,7 @@ public sealed class HermesListener : IDisposable
         catch (JsonException)
         {
             status = 400;
-            payload = new { ok = false, error = "请求体不是合法 JSON" };
+            payload = new { ok = false, error = I18n.T("api.bad_json") };
         }
         catch (Exception ex)
         {
@@ -158,12 +158,12 @@ public sealed class HermesListener : IDisposable
 
         var ip = ctx.Request.RemoteEndPoint?.Address?.ToString() ?? "unknown";
         if (!CheckRateLimit(ip))
-            throw new ApiError(429, "请求过于频繁");
+            throw new ApiError(429, I18n.T("api.rate_limited"));
 
         Interlocked.Increment(ref _requestCount);
-        DebugLog.Info("hermes", "收到 manifest 请求");
+        DebugLog.Info("hermes", I18n.T("log.hermes.manifest"));
 
-        // 清单数据在 UI 线程读取，避免与加载/注册并发
+        // manifest data is read on the UI thread to avoid racing with loading/registration
         return _host.Invoke(BuildManifest);
     }
 
@@ -195,15 +195,15 @@ public sealed class HermesListener : IDisposable
 
         var ip = ctx.Request.RemoteEndPoint?.Address?.ToString() ?? "unknown";
         if (!CheckRateLimit(ip))
-            throw new ApiError(429, "请求过于频繁");
+            throw new ApiError(429, I18n.T("api.rate_limited"));
 
         var doc = string.IsNullOrWhiteSpace(body)
-            ? throw new ApiError(400, "缺少 JSON 请求体")
+            ? throw new ApiError(400, I18n.T("api.missing_body"))
             : JsonDocument.Parse(body).RootElement;
 
         var text = doc.TryGetProperty("text", out var t) && t.ValueKind == JsonValueKind.String
             ? t.GetString()
-            : throw new ApiError(400, "缺少 text 字段");
+            : throw new ApiError(400, I18n.T("api.missing_text"));
 
         var emotion = doc.TryGetProperty("emotion", out var e) && e.ValueKind == JsonValueKind.String
             ? e.GetString()
@@ -218,9 +218,9 @@ public sealed class HermesListener : IDisposable
         var tts = doc.TryGetProperty("tts", out var ttsEl) && ttsEl.ValueKind == JsonValueKind.True;
 
         Interlocked.Increment(ref _requestCount);
-        DebugLog.Info("hermes", $"收到推送: {text![..Math.Min(text!.Length, 40)]}{(text!.Length > 40 ? "..." : "")}");
+        DebugLog.Info("hermes", I18n.T("log.hermes.notify", text![..Math.Min(text!.Length, 40)] + (text!.Length > 40 ? "..." : "")));
 
-        // 校验全部通过，走统一推送管线（入库 push_log + UI 线程反应）
+        // all checks passed; take the unified push pipeline (persist to push_log + react on the UI thread)
         _host.HandleNotify(text!, emotion, emotionDuration, duration, tts);
 
         await Task.CompletedTask;
@@ -237,7 +237,7 @@ public sealed class HermesListener : IDisposable
             provided = provided["Bearer ".Length..].Trim();
 
         if (!string.Equals(provided, _token, StringComparison.Ordinal))
-            throw new ApiError(401, "Token 无效");
+            throw new ApiError(401, I18n.T("api.bad_token"));
     }
 
     private bool CheckRateLimit(string ip)

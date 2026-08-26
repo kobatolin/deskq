@@ -6,10 +6,10 @@ using desq.Llm;
 namespace desq.Ui;
 
 /// <summary>
-/// 对话窗口：ChatLogWindow 的对话记录视图 + 底部输入区（多行 TextBox + 自绘发送按钮）。
-/// 发送键位由 config chat_send_shortcut 决定（enter：Enter 发送/Ctrl+Enter 换行；ctrl_enter 反向）。
-/// LLM 请求期间显示「思考中…」动画占位气泡（左气泡、不入库），失败显示临时错误气泡。
-/// 窗口八向可拖动缩放（WM_NCHITTEST），最小 360×480；样式走 theme.css 的 chat.* 选择器。
+/// Chat window: ChatLogWindow's dialogue-log view + bottom input area (multiline TextBox + custom-drawn send button).
+/// Send key behavior is decided by config chat_send_shortcut (enter: Enter sends / Ctrl+Enter inserts newline; ctrl_enter is the reverse).
+/// During an LLM request a "thinking..." animated placeholder bubble is shown (left bubble, not persisted); failures show a temporary error bubble.
+/// The window is drag-resizable in eight directions (WM_NCHITTEST), minimum 360x480; styling uses the chat.* selectors in theme.css.
 /// </summary>
 public sealed class ChatWindow : ChatLogWindow
 {
@@ -34,14 +34,14 @@ public sealed class ChatWindow : ChatLogWindow
     private readonly LlmConfig _config;
     private readonly TextBox _input;
     private readonly System.Windows.Forms.Timer _dotsTimer;
-    private readonly Msg _thinkingMsg = new() { Role = "assistant", Content = "思考中" };
-    private readonly Msg _failedMsg = new() { Role = "assistant", Content = "（网络错误，稍后再试）" };
+    private readonly Msg _thinkingMsg = new() { Role = "assistant", Content = I18n.T("chat.thinking") };
+    private readonly Msg _failedMsg = new() { Role = "assistant", Content = I18n.T("chat.failed") };
     private bool _thinking;
     private bool _failedShown;
     private int _dots;
     private bool _hoverSend;
 
-    // 输入区布局度量（构造时从 theme 解析；矩形按当前 Size 动态计算）
+    // Input area layout metrics (parsed from the theme at construction; rectangles computed dynamically from the current Size)
     private readonly int _inputMarginX, _inputHeight, _inputMarginBottom;
     private readonly int _inputPadX, _inputPadY, _inputRadius, _inputSendGap;
     private readonly Color _inputBg, _inputBorder;
@@ -54,8 +54,8 @@ public sealed class ChatWindow : ChatLogWindow
     public ChatWindow(PetWindow host, Persistence persistence, ThemeManager themes, LlmConfig config)
         : base(DialogueSource(persistence) with
         {
-            Title = "对话",
-            EmptyHint = "还没有对话，来说点什么吧"
+            Title = I18n.T("chat.title"),
+            EmptyHint = I18n.T("chat.empty_hint")
         }, themes, config.UiTheme, "chat")
     {
         _host = host;
@@ -107,15 +107,15 @@ public sealed class ChatWindow : ChatLogWindow
         _dotsTimer.Tick += (_, _) =>
         {
             _dots = (_dots + 1) % 4;
-            _thinkingMsg.Content = "思考中" + new string('.', _dots);
-            Invalidate(); // 仅文字宽度变化，气泡高度不变，无需重排
+            _thinkingMsg.Content = I18n.T("chat.thinking") + new string('.', _dots);
+            Invalidate(); // only the text width changes; bubble height is unchanged, so no relayout is needed
         };
 
         _host.ChatThinkingChanged += OnThinkingChanged;
         _host.ChatFailed += OnChatFailed;
     }
 
-    // ===== 输入区布局（随窗口尺寸伸缩，底部锚定） =====
+    // ===== Input area layout (stretches with the window size, anchored to the bottom) =====
 
     private Rectangle InputRect => new(
         _inputMarginX,
@@ -136,13 +136,13 @@ public sealed class ChatWindow : ChatLogWindow
 
     private void LayoutInput()
     {
-        if (_input == null) return; // 基类构造期间 OnResize 早于此处赋值
+        if (_input == null) return; // OnResize during base-class construction runs before this assignment
         var r = InputRect;
         _input.Bounds = new Rectangle(r.X + _inputPadX, r.Y + _inputPadY,
             r.Width - _inputPadX * 2, r.Height - _inputPadY * 2);
     }
 
-    // ===== 公开状态/操作（调试 API 用） =====
+    // ===== Public state/operations (for the debug API) =====
 
     public bool IsThinking => _thinking;
     public string InputText => _input?.Text ?? "";
@@ -153,7 +153,7 @@ public sealed class ChatWindow : ChatLogWindow
         _input.SelectionStart = text.Length;
     }
 
-    /// <summary>发送输入框内容（空或对话中则忽略）；mode 仅 dry/real</summary>
+    /// <summary>Send the input box content (ignored when empty or while a chat is in progress); mode is only dry/real</summary>
     public async Task<bool> SendAsync(string mode = "real")
     {
         if (_thinking || _host.ChatBusy) return false;
@@ -163,7 +163,7 @@ public sealed class ChatWindow : ChatLogWindow
         return await _host.SubmitChatAsync(text, mode);
     }
 
-    // ===== 思考中占位 / 失败提示 =====
+    // ===== Thinking placeholder / failure hint =====
 
     protected override IEnumerable<Msg> ExtraTailMsgs
     {
@@ -187,9 +187,9 @@ public sealed class ChatWindow : ChatLogWindow
         {
             _failedShown = false;
             _dots = 0;
-            _thinkingMsg.Content = "思考中";
+            _thinkingMsg.Content = I18n.T("chat.thinking");
             _dotsTimer.Start();
-            StickToBottom(); // 强制贴底：用户新消息与占位气泡都滚进视口
+            StickToBottom(); // force sticking to the bottom: both the user's new message and the placeholder bubble scroll into view
         }
         else
         {
@@ -213,21 +213,21 @@ public sealed class ChatWindow : ChatLogWindow
 
     protected override void OnAfterLogAppended()
     {
-        // 新消息到达时清掉失败提示
+        // Clear the failure hint when a new message arrives
         if (!_failedShown) return;
         _failedShown = false;
         Relayout();
         Invalidate();
     }
 
-    // ===== 交互 =====
+    // ===== Interaction =====
 
     private void OnInputKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.KeyCode != Keys.Enter) return;
         var sendOnEnter = _config.ChatSendShortcut != "ctrl_enter";
         var send = sendOnEnter ? !e.Control : e.Control;
-        if (!send) return; // 另一组合交给 AcceptsReturn 换行
+        if (!send) return; // the other key combination is left to AcceptsReturn for newline insertion
         e.SuppressKeyPress = true;
         _ = SendAsync();
     }
@@ -256,11 +256,11 @@ public sealed class ChatWindow : ChatLogWindow
     protected override void OnResize(EventArgs e)
     {
         base.OnResize(e);
-        LayoutInput(); // TextBox 必须每 tick 跟随：OnPaint 的自绘输入区按当前尺寸实时计算
+        LayoutInput(); // the TextBox must follow every tick: the custom-drawn input area in OnPaint is computed in real time from the current size
     }
 
-    // 父子控件统一合成双缓冲：原生 TextBox 在缩放 sizing loop 中直接上屏绘制，
-    // 与父窗双缓冲帧存在时序差导致输入区白色闪烁
+    // Unified composited double buffering for parent and child controls: the native TextBox paints directly
+    // to the screen during the resize sizing loop, and the timing gap with the parent window's double-buffered frames causes white flicker in the input area
     protected override CreateParams CreateParams
     {
         get
@@ -271,7 +271,7 @@ public sealed class ChatWindow : ChatLogWindow
         }
     }
 
-    // ===== 八向缩放（无边框窗经 WM_NCHITTEST 交给 Windows 原生处理） =====
+    // ===== Eight-direction resizing (borderless window handed to native Windows handling via WM_NCHITTEST) =====
 
     protected override void WndProc(ref Message m)
     {
@@ -314,11 +314,11 @@ public sealed class ChatWindow : ChatLogWindow
         return HtClient;
     }
 
-    // ===== 绘制 =====
+    // ===== Painting =====
 
     private string HintText => _config.ChatSendShortcut == "ctrl_enter"
-        ? "Ctrl+Enter 发送 · Enter 换行"
-        : "Enter 发送 · Ctrl+Enter 换行";
+        ? I18n.T("chat.hint_ctrl_enter")
+        : I18n.T("chat.hint_enter");
 
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -340,7 +340,7 @@ public sealed class ChatWindow : ChatLogWindow
         using (var fg = new SolidBrush(_sendFg))
         using (var fmt = new StringFormat
             { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
-            g.DrawString("发送", _fontSend, fg, SendRect, fmt);
+            g.DrawString(I18n.T("chat.send"), _fontSend, fg, SendRect, fmt);
 
         using (var brush = new SolidBrush(_hintColor))
         using (var fmt = new StringFormat

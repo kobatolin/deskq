@@ -31,14 +31,14 @@ public sealed class InteractionDef
     public Action<int>? OnInterrupt { get; init; }
 
     /// <summary>
-    /// 按好感度从 EndSayTiers 选一句。严格向下回退：当前层 → 低层 → default。
-    /// 未配置分层时回落 <see cref="EndSay"/>。
+    /// Pick one line from EndSayTiers by favorability. Strict downward fallback: current tier → lower tiers → default.
+    /// Falls back to <see cref="EndSay"/> when no tiers are configured.
     /// </summary>
     public string? ResolveEndSay(int favorability, Random rng) =>
         ResolveTiered(EndSayTiers, EndSay, favorability, rng);
 
     /// <summary>
-    /// 按好感度从 StartSayTiers 选一句。回退规则同 <see cref="ResolveEndSay"/>。
+    /// Pick one line from StartSayTiers by favorability. Fallback rules are the same as <see cref="ResolveEndSay"/>.
     /// </summary>
     public string? ResolveStartSay(int favorability, Random rng) =>
         ResolveTiered(StartSayTiers, StartSay, favorability, rng);
@@ -129,7 +129,7 @@ public sealed class InteractionService : IDisposable
     public Func<double>? LlmRatioProvider { get; set; }
     public Func<InteractionDef, Task<bool>>? LlmSayHandler { get; set; }
 
-    /// <summary>情绪图标触发回调，由 PetWindow 接 ExpressionService</summary>
+    /// <summary>Emotion icon trigger callback, wired by PetWindow to ExpressionService</summary>
     public Action<string>? EmotionShower { get; set; }
 
     private static readonly Random RouteRandom = new();
@@ -170,12 +170,12 @@ public sealed class InteractionService : IDisposable
     public InteractionResult Start(string category, string id)
     {
         if (!_byCategory.TryGetValue(category, out var list))
-            return InteractionResult.Fail($"未知交互分类 [{category}]");
+            return InteractionResult.Fail(I18n.T("interaction.error_unknown_category", category));
         var def = list.FirstOrDefault(d => d.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
-        if (def == null) return InteractionResult.Fail($"未知交互 [{category}/{id}]");
+        if (def == null) return InteractionResult.Fail(I18n.T("interaction.error_unknown", category, id));
 
         if (_active != null)
-            return InteractionResult.Fail($"正在{_active.Title}中…");
+            return InteractionResult.Fail(I18n.T("interaction.busy", _active.Title));
 
         var blockedBy = CheckRequires(def);
         if (blockedBy != null)
@@ -192,7 +192,7 @@ public sealed class InteractionService : IDisposable
             _animator.SetStatus(def.Status);
         }
         _progressForm = new ProgressForm(_themeProvider(), def.Title,
-            () => Cancel());
+            def.Interruptible, () => Cancel());
         PositionProgress();
         _progressForm.FormClosed += (_, _) => _progressForm = null;
         _progressForm.Show(_anchor);
@@ -216,11 +216,11 @@ public sealed class InteractionService : IDisposable
     public InteractionResult Cancel()
     {
         var def = _active;
-        if (def == null) return InteractionResult.Fail("没有进行中的交互");
+        if (def == null) return InteractionResult.Fail(I18n.T("interaction.none_active"));
         if (!def.Interruptible)
         {
             var remain = Math.Max(0, def.DurationSec - (int)(DateTime.Now - _startedAt).TotalSeconds);
-            var reason = $"无法中断，还差 {remain} 秒";
+            var reason = I18n.T("interaction.cannot_interrupt", remain);
             _bubble.Show(reason);
             return new InteractionResult { Reason = reason };
         }
@@ -229,7 +229,7 @@ public sealed class InteractionService : IDisposable
         var settled = ApplyEffects(def.Effects, ratio);
         var penalty = ApplyEffects(def.InterruptPenalty, 1);
         def.OnInterrupt?.Invoke((int)(DateTime.Now - _startedAt).TotalSeconds);
-        var interruptSay = def.InterruptSay ?? $"{def.Title}被打断了…";
+        var interruptSay = def.InterruptSay ?? I18n.T("interaction.interrupted_default", def.Title);
         _bubble.Show(interruptSay);
         DebugLog.Info("interaction", $"{def.Category}/{def.Id} interrupt text={interruptSay}");
         if (!string.IsNullOrEmpty(def.InterruptEmotion))
@@ -255,7 +255,7 @@ public sealed class InteractionService : IDisposable
         if (def == null) return;
         var elapsed = (DateTime.Now - _startedAt).TotalSeconds;
         var progress = Math.Clamp(elapsed / def.DurationSec, 0, 1);
-        _progressForm?.SetProgress(progress, def.Interruptible);
+        _progressForm?.SetProgress(progress);
         if (elapsed < def.DurationSec) return;
 
         ApplyEffects(def.Effects, 1);
@@ -288,7 +288,7 @@ public sealed class InteractionService : IDisposable
             }
             catch (Exception ex)
             {
-                DebugLog.Error("interaction", $"LLM say 失败: {ex.Message}");
+                DebugLog.Error("interaction", I18n.T("log.interaction.llm_say_failed", ex.Message));
             }
             if (!shown)
             {
@@ -318,21 +318,21 @@ public sealed class InteractionService : IDisposable
     private string? CheckRequires(InteractionDef def)
     {
         if (def.RequireLevel > 0 && _stats.Level < def.RequireLevel)
-            return $"等级不足（需要 Lv.{def.RequireLevel}）";
+            return I18n.T("interaction.req_level", def.RequireLevel);
         if (def.RequireItem != null && _inventory.Count(def.RequireItem) <= 0)
-            return $"缺少道具「{_itemTitle(def.RequireItem) ?? def.RequireItem}」";
+            return I18n.T("interaction.req_item", _itemTitle(def.RequireItem) ?? def.RequireItem);
         if (def.RequireStatus != null &&
             !string.Equals(_animator.CurrentStatus, def.RequireStatus, StringComparison.OrdinalIgnoreCase))
-            return $"当前状态不满足（需要 {def.RequireStatus}）";
+            return I18n.T("interaction.req_status", def.RequireStatus);
         if (def.RequireFlag != null && FlagChecker?.Invoke(def.RequireFlag) != true)
-            return "条件未满足";
+            return I18n.T("interaction.req_flag");
         return null;
     }
 
     public string? GetBlockReason(InteractionDef def)
     {
         if (_active != null)
-            return $"正在{_active.Title}中…";
+            return I18n.T("interaction.busy", _active.Title);
         return CheckRequires(def);
     }
 
@@ -349,7 +349,7 @@ public sealed class InteractionService : IDisposable
         _timer.Stop();
         _active = null;
         _progressForm?.Close();
-        // 交互结束后取消 StateMachine 抑制，让状态机立即切回 action/*，而不是停在 interaction/* 图片上
+        // After an interaction ends, lift the StateMachine suppression so the state machine switches back to action/* immediately instead of sticking on the interaction/* image
         _stateMachine?.SuppressFor(TimeSpan.Zero);
         _stateMachine?.Evaluate();
     }
@@ -361,7 +361,7 @@ public sealed class InteractionService : IDisposable
         var screen = Screen.FromControl(_anchor).WorkingArea;
         var x = Math.Clamp(anchorRect.X + anchorRect.Width / 2 - _progressForm.Width / 2,
             screen.Left, screen.Right - _progressForm.Width);
-        // 优先放在宠物下方，空间不足时贴屏幕底（宁叠底部透明区，不回上方）
+        // Prefer placing it below the pet; if there is not enough space, stick to the screen bottom (rather overlap the transparent area at the bottom than move back above)
         var y = anchorRect.Bottom + 8;
         if (y + _progressForm.Height > screen.Bottom)
             y = Math.Max(screen.Top, screen.Bottom - _progressForm.Height);
@@ -378,28 +378,36 @@ public sealed class InteractionService : IDisposable
     {
         private readonly Ui.Theme _theme;
         private readonly string _title;
+        private readonly string? _hint;
         private readonly Func<object> _onClick;
         private double _progress;
-        private bool _interruptible = true;
 
-        public ProgressForm(Ui.Theme theme, string title, Func<object> onClick)
+        public ProgressForm(Ui.Theme theme, string title, bool interruptible, Func<object> onClick)
         {
             _theme = theme;
             _title = title;
+            _hint = interruptible ? I18n.T("interaction.interrupt_hint") : null;
             _onClick = onClick;
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
-            // 置顶走 CreateParams 的 WS_EX_TOPMOST：TopMost 属性 setter 会抢焦点（见 ISSUE.md）
+            // Topmost via CreateParams WS_EX_TOPMOST: the TopMost property setter steals focus (see ISSUE.md)
             StartPosition = FormStartPosition.Manual;
             DoubleBuffered = true;
-            Size = new Size(180, 56);
+            // Width adapts to content (English titles/hints can be long): measure both text lines, take the wider, clamp [180, 360]
+            // Height: 64 with interrupt hint (title + hint + progress bar), 48 without (title + progress bar)
+            using (var font = theme.CreateFont(".bar", 9f))
+            {
+                var titleW = TextRenderer.MeasureText(title, font).Width;
+                var hintW = _hint != null ? TextRenderer.MeasureText(_hint, font).Width : 0;
+                Size = new Size(Math.Clamp(Math.Max(titleW, hintW) + 24, 180, 360),
+                    _hint != null ? 64 : 48);
+            }
             Click += (_, _) => _onClick();
         }
 
-        public void SetProgress(double progress, bool interruptible)
+        public void SetProgress(double progress)
         {
             _progress = progress;
-            _interruptible = interruptible;
             Invalidate();
         }
 
@@ -439,11 +447,22 @@ public sealed class InteractionService : IDisposable
                 Alignment = StringAlignment.Center,
                 FormatFlags = StringFormatFlags.NoWrap
             };
-            var hint = _interruptible ? $"{_title}（点击打断）" : _title;
-            g.DrawString(hint, font, textBrush, new Rectangle(10, 8, Width - 20, 16), titleFormat);
+            // Two lines: title + interrupt hint (small, faint text); width/height already adapted to content at construction time
+            // Rectangle height uses the font's actual line height + margin (top-aligned), so g/p/y descenders are not clipped
+            g.DrawString(_title, font, textBrush,
+                new Rectangle(8, 2, Width - 16, (int)Math.Ceiling(font.GetHeight(g)) + 6), titleFormat);
+            if (_hint != null)
+            {
+                using var hintFont = _theme.CreateFont(".bar", 7.5f);
+                var hintColor = _theme.GetColor("panel", "hint-color", Color.FromArgb(0xB0, 0x89, 0x68));
+                using var hintBrush = new SolidBrush(hintColor);
+                g.DrawString(_hint, hintFont, hintBrush,
+                    new Rectangle(8, 20, Width - 16, (int)Math.Ceiling(hintFont.GetHeight(g)) + 6), titleFormat);
+            }
 
             var pctWidth = 36;
-            var barRect = new Rectangle(12, 32, Width - 24 - pctWidth, 10);
+            var barY = _hint != null ? 40 : 30;
+            var barRect = new Rectangle(12, barY, Width - 24 - pctWidth, 10);
             var barBg = _theme.GetColor(".bar", "bar-background", Color.FromArgb(0xE8, 0xDC, 0xC0));
             var barColor = _theme.GetColor(".bar.energy", "bar-color", Color.FromArgb(0x7B, 0xC4, 0x7F));
             using (var bgPath = Ui.Gdi.Rounded(barRect, 5))
@@ -465,8 +484,9 @@ public sealed class InteractionService : IDisposable
                 LineAlignment = StringAlignment.Center,
                 FormatFlags = StringFormatFlags.NoWrap
             };
+            // Percentage is vertically centered with the progress bar and does not overlap the hint line above
             g.DrawString(pct, font, textBrush,
-                new Rectangle(barRect.Right + 4, 28, pctWidth - 4, 18), pctFormat);
+                new Rectangle(barRect.Right + 4, barRect.Y - 4, pctWidth - 4, 18), pctFormat);
         }
     }
 }

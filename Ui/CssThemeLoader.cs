@@ -34,7 +34,7 @@ public static class CssThemeLoader
         }
         else
         {
-            Core.DebugLog.Error("theme", $"theme.css 不存在: {cssPath}");
+            Core.DebugLog.Error("theme", Core.I18n.T("log.theme.css_missing", cssPath));
         }
         return new Theme(name, dir, rules);
     }

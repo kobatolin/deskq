@@ -1,12 +1,12 @@
--- 用途：增强事件总线（priority / once / filter）
--- 内容：Events.on / Events.off；对 pet.on 的包装——同一事件只向 C# 注册一次真实 handler，
---       内部按 priority 升序派发（数字小者先执行，默认 100），once 触发后自动注销，
---       filter 返回 false 则跳过该 handler。存量 pet.on 直调不受影响，两套可混用
--- 依赖：pet.on / pet.log；全部用 numeric for 遍历（MoonSharp ipairs/pairs 限制）
+-- Purpose: enhanced event bus (priority / once / filter)
+-- Content: Events.on / Events.off; a wrapper around pet.on -- registers only one real handler per event with C#,
+--       dispatches internally in ascending priority order (smaller number runs first, default 100), auto-unregisters once handlers after firing,
+--       skips a handler when its filter returns false. Existing direct pet.on calls are unaffected; both styles can be mixed
+-- Depends: pet.on / pet.log; numeric for loops only (MoonSharp ipairs/pairs limitations)
 
 Events = {}
 
--- event -> handler 数组 { fn, priority, once, filter }
+-- event -> handler array { fn, priority, once, filter }
 local REGISTRY = {}
 
 local function dispatch(event, ...)
@@ -30,11 +30,11 @@ local function dispatch(event, ...)
     end
 end
 
--- 注册钩子。opts 可选：{ priority = 数字（小者先，默认 100）, once = bool, filter = fn }
--- 返回 handle，供 Events.off 注销
+-- Register a hook. opts optional: { priority = number (smaller runs first, default 100), once = bool, filter = fn }
+-- Returns a handle for Events.off to unregister
 function Events.on(event, fn, opts)
     if type(event) ~= "string" or type(fn) ~= "function" then
-        pet.log("events: 非法注册，跳过")
+        pet.log(pet.t("log.events.invalid"))
         return nil
     end
     opts = opts or {}
@@ -63,7 +63,7 @@ function Events.on(event, fn, opts)
     return h
 end
 
--- 注销（handle 为 Events.on 返回值）。返回是否找到
+-- Unregister (handle is the value returned by Events.on). Returns whether it was found
 function Events.off(event, handle)
     local list = REGISTRY[event]
     if not list or not handle then return false end
@@ -76,7 +76,7 @@ function Events.off(event, handle)
     return false
 end
 
--- 某事件当前注册的 handler 数（调试用）
+-- Number of handlers currently registered for an event (for debugging)
 function Events.count(event)
     local list = REGISTRY[event]
     return list and #list or 0

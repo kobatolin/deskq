@@ -2,6 +2,12 @@
 
 > 格式：`[日期] 标题` → 现象 / 原因 / 解决方案 / 状态
 
+[2026-08-26] i18n 插件 lang 目录被 Animator 当作帧目录，avatar 不可见
+- 现象：i18n 改造后 avatar 本体消失（心情图标/气泡正常），状态停在 Default/Nomal、窗口保持 150×150 不随帧尺寸
+- 原因：插件语言目录 `assets/avatar/<pack>/{action,interaction}/<name>/lang/` 位于动画变体目录内；`Animator.LoadFrames` 把除 `diff` 外的所有子目录当作子动画段（非纯数字命名时随机选一），可能选中 `lang/`（只有 JSON 无 PNG）→ 帧列表为空 → `SetStatus` 失败 → 停在无帧的默认状态。`TrayService` 状态测试菜单同样把 pack 根的 `lang/` 列为伪状态分类
+- 解决方案：Animator 保留目录升级为集合 `ReservedDirs = {diff, lang}`（大小写不敏感）；TrayService 分类扫描跳过 `lang`。**教训：插件机制新增目录约定时必须同步检查 Animator/TrayService 的目录扫描**
+- 状态：已修复（`/api/state` status=action/*、窗口随帧尺寸恢复、菜单无 lang 伪项）
+
 [2026-08-25] 对话窗口焦点被动作/交互/心情气泡/托盘右键切走
 - 现象：在对话窗输入时，状态机气泡、心情图标、交互读条弹出，或托盘右键菜单关闭后，输入焦点丢失
 - 原因：**两层**。①`PetWindow` 缺 `WS_EX_NOACTIVATE`——全项目唯一常驻可激活窗口，点击 avatar 与 ContextMenuStrip 关闭的焦点回落都把焦点钉在它上面。②（更深的主因）所有悬浮窗构造函数里的 **`TopMost = true` 属性**：WinForms 在 `CreateHandle()` 时经 `Form.set_TopMost` → `SetWindowPos(HWND_TOPMOST)` 且**不带 `SWP_NOACTIVATE`**，同步激活窗口——`ShowWithoutActivation + WS_EX_NOACTIVATE` 都挡不住这个内部调用。定位过程：`Core/FocusWatch`（前台窗口切换监视，DebugLog module=focus）抓到现场 `ChatWindow -> BubbleForm`，再给 BubbleForm 挂 `WM_ACTIVATE` 打印托管调用栈，栈顶直指 `Form.set_TopMost`

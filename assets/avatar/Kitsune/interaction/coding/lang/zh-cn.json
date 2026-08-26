@@ -1,0 +1,36 @@
+{
+  "status_desc": "写代码",
+  "title": "写代码",
+  "start_say.default": [
+    "开始搬砖……",
+    "写代码去"
+  ],
+  "start_say.know": [
+    "这功能有点复杂",
+    "DEBUG 到眼花"
+  ],
+  "start_say.friend": [
+    "汝监督我效率更高",
+    "来一起 review 啊~"
+  ],
+  "start_say.love": [
+    "写个 bug 都是想汝的形状",
+    "为了汝的效率加班也甜"
+  ],
+  "end_say.default": [
+    "代码写完了",
+    "又进步了一点"
+  ],
+  "end_say.know": [
+    "这功能终于跑通了",
+    "DEBUG 到眼花"
+  ],
+  "end_say.friend": [
+    "汝看得懂我写的吗？",
+    "来一起 review 啊~"
+  ],
+  "end_say.love": [
+    "写个 bug 都是爱汝的形状",
+    "为了汝的效率加班也甜"
+  ]
+}

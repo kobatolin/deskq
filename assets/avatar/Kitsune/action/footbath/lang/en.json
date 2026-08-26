@@ -1,0 +1,19 @@
+{
+  "status_desc": "foot bath",
+  "say.default": [
+    "A foot bath feels so nice~",
+    "Relaxing my feet"
+  ],
+  "say.know": [
+    "The water's just right~",
+    "My feet are melting..."
+  ],
+  "say.friend": [
+    "You too? Stick your feet in~",
+    "A foot bath is the cheapest happiness"
+  ],
+  "say.love": [
+    "Shoulder rub for you? ...feet first",
+    "Feet all soft and squishy~"
+  ]
+}

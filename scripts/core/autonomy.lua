@@ -1,11 +1,11 @@
--- 用途：桌宠自主决策系统 v3（插件化框架）
--- 内容：冷却/hold 基础设施 + Autonomy API + 3 条通用规则（comfort/work/bored）
--- 依赖：pet.* API；全部用裸 API 调用，避免 MoonSharp 函数内 pcall/ipairs/pairs 问题
+-- Purpose: pet autonomous decision system v3 (pluggable framework)
+-- Content: cooldown/hold infrastructure + Autonomy API + 3 generic rules (comfort/work/bored)
+-- Depends: pet.* API; uses raw API calls only, avoiding MoonSharp pcall/ipairs/pairs issues inside functions
 
 local TICK_INTERVAL = 30
 local WORK_COOLDOWN_SEC = 600
 
--- ========== 工具函数 ==========
+-- ========== Utility functions ==========
 
 local function now()
     return pet.time_now()
@@ -40,7 +40,7 @@ Autonomy = {
     end,
 
     mark_status_cooldown = function(status)
-        -- Lua 直接 set_status 不触发 C# status_changed，get_status 的 _last_<status> 冷却会漏
+        -- Lua-side set_status does not fire the C# status_changed event, so get_status's _last_<status> cooldown would be missed
         pet.set_num("_last_" .. status, now())
     end,
 
@@ -125,7 +125,7 @@ Autonomy = {
                 Autonomy.mark_rule_cooldown(rule)
                 return true
             end
-            -- 交互启动失败则回落
+            -- fall back if interaction fails to start
             if opt.fallback then
                 Autonomy.apply_fallback(opt.fallback, rule, detail, s, hold_sec)
                 Autonomy.mark_rule_cooldown(rule)
@@ -141,14 +141,14 @@ Autonomy = {
     end
 }
 
--- ========== 规则与选项注册表 ==========
+-- ========== Rule and option registries ==========
 
 local RULES = {}
 local OPTIONS = {}
 
 function Autonomy.register_rule(rule)
     if type(rule) ~= "table" or type(rule.id) ~= "string" or type(rule.check) ~= "function" then
-        pet.log("autonomy: 非法规则，跳过")
+        pet.log(pet.t("log.autonomy.invalid_rule"))
         return
     end
     rule.priority = tonumber(rule.priority) or 0
@@ -160,12 +160,12 @@ function Autonomy.register_rule(rule)
         end
     end
     table.insert(RULES, pos, rule)
-    pet.log("autonomy: 注册规则 " .. rule.id .. " priority=" .. rule.priority)
+    pet.log(pet.t("log.autonomy.rule_registered"):gsub("{0}", tostring(rule.id)):gsub("{1}", tostring(rule.priority)))
 end
 
 function Autonomy.register_option(flag, opt)
     if type(flag) ~= "string" or type(opt) ~= "table" then
-        pet.log("autonomy: 非法选项，跳过")
+        pet.log(pet.t("log.autonomy.invalid_option"))
         return
     end
     opt.order = tonumber(opt.order) or 0
@@ -189,7 +189,7 @@ function Autonomy.option_count(flag)
     return list and #list or 0
 end
 
--- ========== 事件钩子 ==========
+-- ========== Event hooks ==========
 
 pet.on("interaction_complete", function(id)
     if pet.get_num("_autonomy_pending") ~= 1 then return end
@@ -201,10 +201,10 @@ end)
 pet.on("startup", function()
     pet.set_num("_autonomy_last_any", now())
     pet.log("autonomy: startup global cooldown started, cd=" .. pet.get_config_num("autonomy_cooldown_sec"))
-    pet.log("autonomy: 已注册 " .. #RULES .. " 条规则")
+    pet.log(pet.t("log.autonomy.rules_registered"):gsub("{0}", tostring(#RULES)))
 end)
 
--- ========== 通用规则 ==========
+-- ========== Generic rules ==========
 
 Autonomy.register_rule({
     id = "P2_comfort",
@@ -316,7 +316,7 @@ Autonomy.register_rule({
     end
 })
 
--- ========== 主循环 ==========
+-- ========== Main loop ==========
 
 local function autonomy_check()
     if pet.get_flag("_fsm_active") then return end

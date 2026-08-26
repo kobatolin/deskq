@@ -19,7 +19,7 @@ public static class InputDialog
         var input = new TextBox { Left = 12, Top = 36, Width = 340 };
         var ok = new Button
         {
-            Text = "确定",
+            Text = I18n.T("dialog.ok"),
             DialogResult = DialogResult.OK,
             Left = 192,
             Top = 72,
@@ -27,7 +27,7 @@ public static class InputDialog
         };
         var cancel = new Button
         {
-            Text = "取消",
+            Text = I18n.T("dialog.cancel"),
             DialogResult = DialogResult.Cancel,
             Left = 280,
             Top = 72,

@@ -1,0 +1,20 @@
+{
+  "status_desc": "standing",
+  "say.default": [
+    "Just standing around",
+    "Zoning out",
+    "..."
+  ],
+  "say.know": [
+    "Tired of standing...",
+    "Pondering fox life"
+  ],
+  "say.friend": [
+    "Wondering what's for lunch~",
+    "Standing by, ready when you are"
+  ],
+  "say.love": [
+    "Waiting for you to talk to me...",
+    "When you're not looking at me... I'm looking at you"
+  ]
+}

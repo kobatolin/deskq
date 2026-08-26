@@ -74,7 +74,7 @@ public sealed class Persistence
             if (s.TryGetValue("energy", out var e)) stats.Energy = e;
             if (s.TryGetValue("mood", out var m)) stats.Mood = m;
             if (s.TryGetValue("favorability", out var f)) stats.Favorability = f;
-            // level 必须先于 exp 恢复：Exp setter 带升级循环，level 还是默认 1 时会误触发
+            // level must be restored before exp: the Exp setter has a level-up loop that would fire wrongly while level is still the default 1
             if (s.TryGetValue("level", out var lv)) stats.Level = (int)lv;
             if (s.TryGetValue("exp", out var exp)) stats.Exp = (int)exp;
             if (s.TryGetValue("money", out var money)) stats.Money = (int)money;
@@ -133,13 +133,13 @@ public sealed class Persistence
         tx.Commit();
     }
 
-    /// <summary>对话日志硬上限（字符）；气泡显示上限（max_bubble_chars）不影响日志全文</summary>
+    /// <summary>Hard cap (chars) for dialogue log entries; the bubble display cap (max_bubble_chars) does not affect the full log text</summary>
     public const int DialogueMaxChars = 65535;
 
-    /// <summary>新增对话日志后触发（AppendDialogue 末尾）</summary>
+    /// <summary>Raised after a dialogue log entry is appended (at the end of AppendDialogue)</summary>
     public event Action? DialogueAppended;
 
-    /// <summary>新增推送记录后触发（AppendPushLog/ClearPushLog 末尾）</summary>
+    /// <summary>Raised after a push log entry is appended (at the end of AppendPushLog/ClearPushLog)</summary>
     public event Action? PushLogAppended;
 
     public void AppendDialogue(string role, string content)
@@ -163,7 +163,7 @@ public sealed class Persistence
         DialogueAppended?.Invoke();
     }
 
-    /// <summary>读对话日志：取最新 limit 条（beforeId 非空时取比它更早的一页），返回按 id 升序</summary>
+    /// <summary>Reads the dialogue log: the latest limit entries (or an earlier page when beforeId is set), returned in ascending id order</summary>
     public List<Dictionary<string, object>> ReadDialogue(int limit = 50, long? beforeId = null)
     {
         using var conn = Open();
@@ -192,7 +192,7 @@ public sealed class Persistence
         return rows;
     }
 
-    /// <summary>记录一条 hermes 推送（text 受 DialogueMaxChars 硬上限约束）</summary>
+    /// <summary>Records one hermes push (text is subject to the DialogueMaxChars hard cap)</summary>
     public void AppendPushLog(string text, string? emotion, bool tts)
     {
         if (text.Length > DialogueMaxChars)
@@ -216,7 +216,7 @@ public sealed class Persistence
         PushLogAppended?.Invoke();
     }
 
-    /// <summary>读推送日志：取最新 limit 条（beforeId 非空时取比它更早的一页），返回按 id 升序</summary>
+    /// <summary>Reads the push log: the latest limit entries (or an earlier page when beforeId is set), returned in ascending id order</summary>
     public List<Dictionary<string, object>> ReadPushLog(int limit = 50, long? beforeId = null)
     {
         using var conn = Open();

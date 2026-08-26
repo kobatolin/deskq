@@ -4,18 +4,18 @@ using desq.Core;
 namespace desq.Ui;
 
 /// <summary>
-/// 日志查看窗口：竖窗聊天气泡风（user 右/其余左），滚动自动分页 + 实时刷新 + 空状态。
-/// 数据源由 LogSource 注入：对话记录（dialogue_log）与推送记录（push_log）共用本实现。
-/// 数据全文渲染（日志不受气泡 max_bubble_chars 显示上限影响，存库硬上限 Persistence.DialogueMaxChars=65535）。
-/// 样式走 theme.css 的 &lt;prefix&gt;.* 选择器（默认 chatlog；ChatWindow 传 chat）。
-/// 布局按当前 Size 动态计算：theme 中 title/close/list 的绝对值解释为「参考尺寸下的边距」，
-/// 派生类（ChatWindow）据此支持拖动缩放，本类默认固定尺寸下行为不变。
+/// Log viewer window: vertical chat-bubble style (user on the right / everything else on the left), auto-pagination on scroll + live refresh + empty state.
+/// Data source is injected via LogSource: dialogue log (dialogue_log) and push log (push_log) share this implementation.
+/// Data is rendered in full (logs are not affected by the bubble max_bubble_chars display limit; storage hard cap is Persistence.DialogueMaxChars=65535).
+/// Styling uses the &lt;prefix&gt;.* selectors in theme.css (default chatlog; ChatWindow passes chat).
+/// Layout is computed dynamically from the current Size: absolute values for title/close/list in the theme are interpreted as "margins at the reference size",
+/// which derived classes (ChatWindow) use to support drag-resizing; this class behaves unchanged at the default fixed size.
 /// </summary>
 public class ChatLogWindow : Form
 {
     private const int PageSize = 50;
 
-    /// <summary>日志数据源配置</summary>
+    /// <summary>Log data source configuration</summary>
     public sealed record LogSource(
         string Title,
         string EmptyHint,
@@ -24,19 +24,19 @@ public class ChatLogWindow : Form
         Action<Action> Subscribe,
         Action<Action> Unsubscribe);
 
-    /// <summary>对话记录数据源（user 右气泡 / assistant 左气泡）</summary>
+    /// <summary>Dialogue log data source (user bubbles on the right / assistant bubbles on the left)</summary>
     public static LogSource DialogueSource(Persistence p) => new(
-        "对话记录",
-        "还没有对话记录",
+        I18n.T("chatlog.title_dialogue"),
+        I18n.T("chatlog.empty_dialogue"),
         p.ReadDialogue,
         row => ((long)row["id"], (string)row["ts"], (string)row["role"], (string)row["content"], ""),
         h => p.DialogueAppended += h,
         h => p.DialogueAppended -= h);
 
-    /// <summary>推送记录数据源（hermes 推送，全部左气泡，时间戳后附 emotion/TTS 标记）</summary>
+    /// <summary>Push log data source (hermes pushes, all left bubbles, emotion/TTS markers appended after the timestamp)</summary>
     public static LogSource PushLogSource(Persistence p) => new(
-        "推送记录",
-        "还没有推送记录",
+        I18n.T("chatlog.title_push"),
+        I18n.T("chatlog.empty_push"),
         p.ReadPushLog,
         row =>
         {
@@ -57,13 +57,13 @@ public class ChatLogWindow : Form
         public string Role = "";
         public string Content = "";
         public string Tag = "";
-        public int BubbleHeight = -1; // 布局缓存（-1 未测量）
+        public int BubbleHeight = -1; // layout cache (-1 = not measured)
         public int BlockHeight = -1;
     }
 
     private readonly LogSource _source;
     private readonly Theme _theme;
-    private readonly List<Msg> _msgs = new(); // id 升序
+    private readonly List<Msg> _msgs = new(); // ascending by id
     private bool _hasOlder;
     private int _scroll;
     private int _contentHeight = -1;
@@ -74,7 +74,7 @@ public class ChatLogWindow : Form
     private Point _dragOffset;
     private bool _hoverClose;
 
-    // 布局（构造时从 theme 解析度量；矩形按当前 Size 动态计算）
+    // Layout (metrics parsed from the theme at construction; rectangles computed dynamically from the current Size)
     private readonly int _corner, _borderWidth;
     private readonly Color _bg, _borderColor, _textColor;
     private readonly int _titleHeight;
@@ -155,7 +155,7 @@ public class ChatLogWindow : Form
         Size = new Size(winW, winH);
         DoubleBuffered = true;
         KeyPreview = true;
-        Text = "desq-" + source.Title; // 无边框窗不渲染标题，供截图/自动化按标题定位
+        Text = "desq-" + source.Title; // borderless window does not render the title; kept for screenshots/automation to locate the window by title
 
         var area = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1920, 1080);
         Location = new Point(area.X + (area.Width - Width) / 2, area.Y + (area.Height - Height) / 2);
@@ -165,39 +165,39 @@ public class ChatLogWindow : Form
         _source.Subscribe(OnLogAppended);
     }
 
-    /// <summary>主题（派生类读取输入区等附加选择器）</summary>
+    /// <summary>Theme (derived classes read additional selectors such as the input area)</summary>
     protected Theme ThemeRef => _theme;
 
-    // ===== 动态布局（theme 绝对值解释为参考尺寸下的边距） =====
+    // ===== Dynamic layout (theme absolute values interpreted as margins at the reference size) =====
 
     private Rectangle TitleRect => new(0, 0, Width, _titleHeight);
     private Rectangle CloseRect => new(Width - _closeMarginRight - _closeSize, _closeY, _closeSize, _closeSize);
 
-    /// <summary>消息列表区（随窗口尺寸伸缩；派生类经 theme 边距预留输入区）</summary>
+    /// <summary>Message list area (stretches with the window size; derived classes reserve the input area via theme margins)</summary>
     protected Rectangle ListRect => new(_listX, _listY,
         Width - _listX - _listMarginRight, Height - _listY - _listMarginBottom);
 
-    // ===== 派生类钩子 =====
+    // ===== Hooks for derived classes =====
 
-    /// <summary>追加在消息列表末尾的伪消息（如「思考中」占位，不入库）</summary>
+    /// <summary>Pseudo messages appended after the message list (e.g. the "thinking" placeholder; not persisted)</summary>
     protected virtual IEnumerable<Msg> ExtraTailMsgs => Enumerable.Empty<Msg>();
 
-    /// <summary>左键按下时优先处理（如发送按钮）；返回 true 则不走窗口拖动</summary>
+    /// <summary>Handle left-button press first (e.g. the send button); returning true skips window dragging</summary>
     protected virtual bool TryHandleMouseDown(Point p) => false;
 
-    /// <summary>日志追加事件处理完后的通知（派生类清理临时提示）</summary>
+    /// <summary>Notification after the log-appended event has been handled (derived classes clean up temporary hints)</summary>
     protected virtual void OnAfterLogAppended()
     {
     }
 
-    /// <summary>标记布局失效（派生类在伪消息增删/内容变化后调用）</summary>
+    /// <summary>Invalidate the layout (called by derived classes after pseudo messages are added/removed or content changes)</summary>
     protected void Relayout()
     {
         foreach (var m in _msgs) m.BlockHeight = -1;
-        _contentHeight = -1; // 下次绘制时重算
+        _contentHeight = -1; // recomputed on next paint
     }
 
-    /// <summary>下次绘制时滚动贴底</summary>
+    /// <summary>Scroll to the bottom on next paint</summary>
     protected void StickToBottom()
     {
         _pendingStickBottom = true;
@@ -205,16 +205,16 @@ public class ChatLogWindow : Form
         Invalidate();
     }
 
-    /// <summary>回到最新一页并贴底（清空已加载的更早分页）</summary>
+    /// <summary>Return to the latest page and stick to the bottom (discards already-loaded older pages)</summary>
     public void StickToLatest() => ReloadInitial();
 
-    // ===== 公开状态（调试 API 用） =====
+    // ===== Public state (for the debug API) =====
 
     public int LoadedCount => _msgs.Count;
     public bool HasOlder => _hasOlder;
     public int ScrollOffset => _scroll;
 
-    /// <summary>滚动 delta 像素（自动 clamp）；滚到顶部且有更早记录时自动翻页</summary>
+    /// <summary>Scroll by delta pixels (auto-clamped); auto-paginates when scrolled to the top with older records available</summary>
     public void ScrollBy(int delta)
     {
         var next = Math.Clamp(_scroll + delta, 0, MaxScroll());
@@ -226,7 +226,7 @@ public class ChatLogWindow : Form
         if (_scroll == 0 && _hasOlder) LoadOlder();
     }
 
-    /// <summary>向前翻一页（更早 50 条），保持滚动位置不跳；返回是否取到</summary>
+    /// <summary>Load one page backward (50 older entries) without jumping the scroll position; returns whether any rows were fetched</summary>
     public bool LoadOlder()
     {
         if (!_hasOlder || _msgs.Count == 0) return false;
@@ -238,17 +238,17 @@ public class ChatLogWindow : Form
         }
         var oldContentHeight = _contentHeight;
         var oldScroll = _scroll;
-        foreach (var row in rows) // rows 已是 id 升序，直接 prepend
+        foreach (var row in rows) // rows are already ascending by id; prepend directly
             _msgs.Insert(0, ToMsg(row));
         _hasOlder = rows.Count == PageSize;
         Relayout();
-        // 布局延迟到 OnPaint 重算，届时保持视口位置（新增高度叠加到 scroll）
+        // Layout recalculation is deferred to OnPaint, which preserves the viewport position then (added height is folded into scroll)
         if (oldContentHeight >= 0) _pendingAdjust = (oldScroll, oldContentHeight);
         Invalidate();
         return true;
     }
 
-    // ===== 数据 =====
+    // ===== Data =====
 
     private Msg ToMsg(Dictionary<string, object> row)
     {
@@ -258,7 +258,7 @@ public class ChatLogWindow : Form
 
     private void ReloadInitial()
     {
-        var rows = _source.Fetch(PageSize, null); // 已是 id 升序
+        var rows = _source.Fetch(PageSize, null); // already ascending by id
         _msgs.Clear();
         foreach (var row in rows)
             _msgs.Add(ToMsg(row));
@@ -276,7 +276,7 @@ public class ChatLogWindow : Form
             BeginInvoke(OnLogAppended);
             return;
         }
-        // 清空日志（条数变 0）或在底部贴底阅读时 → 重载；否则不动（用户在翻历史）
+        // Log cleared (count becomes 0) or user is reading while stuck to the bottom -> reload; otherwise leave as is (user is browsing history)
         var stickBottom = _msgs.Count == 0 || _scroll >= MaxScroll() - 4;
         if (stickBottom) ReloadInitial();
         OnAfterLogAppended();
@@ -284,7 +284,7 @@ public class ChatLogWindow : Form
 
     private int MaxScroll() => Math.Max(0, _contentHeight - ListRect.Height);
 
-    // ===== 交互 =====
+    // ===== Interaction =====
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
@@ -337,7 +337,7 @@ public class ChatLogWindow : Form
     protected override void OnResize(EventArgs e)
     {
         base.OnResize(e);
-        // Region 每 tick 重建：延迟到 ResizeEnd 会导致放大时新区域被旧 Region 裁掉
+        // Region is rebuilt every tick: deferring to ResizeEnd would cause newly grown areas to be clipped by the stale Region while enlarging
         if (Width > 0 && Height > 0) ApplyRegion();
         _scroll = Math.Clamp(_scroll, 0, MaxScroll());
         Invalidate();
@@ -350,7 +350,7 @@ public class ChatLogWindow : Form
         Region = new Region(path);
     }
 
-    // ===== 绘制 =====
+    // ===== Painting =====
 
     private int MeasureBlock(Graphics g, Msg m)
     {
@@ -368,8 +368,8 @@ public class ChatLogWindow : Form
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
 
-        // AllPaintingInWmPaint 下后备缓冲不会被 BackColor 预清，
-        // 先填满整个客户区，避免右/底 1px 露出未初始化像素（缩放时闪白）
+        // With AllPaintingInWmPaint the back buffer is not pre-cleared with BackColor,
+        // so fill the entire client area first to avoid exposing uninitialized pixels in the right/bottom 1px (white flash during resizing)
         g.Clear(_bg);
 
         using (var bgPath = Gdi.Rounded(new Rectangle(0, 0, Width - 1, Height - 1), _corner))
@@ -405,7 +405,7 @@ public class ChatLogWindow : Form
             return;
         }
 
-        // 先重算总高度（含布局缓存与派生类伪消息）
+        // Recompute the total height first (includes the layout cache and derived-class pseudo messages)
         if (_contentHeight < 0)
         {
             var total = 0;

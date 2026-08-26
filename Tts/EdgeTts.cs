@@ -22,6 +22,10 @@ public sealed class EdgeTts : ITtsEngine
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) " +
         $"Chrome/{ChromiumMajor}.0.0.0 Safari/537.36 Edg/{ChromiumMajor}.0.0.0";
     private static readonly string[] MenuLocales = { "zh", "en" };
+    /// <summary>Default voice chosen by UI language (when tts_voice is not configured)</summary>
+    private static string DefaultShortName =>
+        Core.I18n.Culture.TwoLetterISOLanguageName.Equals("zh", StringComparison.OrdinalIgnoreCase)
+            ? "zh-CN-XiaoxiaoNeural" : "en-US-AriaNeural";
 
     private readonly HttpClient _http = new();
     private readonly SynchronizationContext _sync;
@@ -43,6 +47,13 @@ public sealed class EdgeTts : ITtsEngine
     public IReadOnlyList<string> GetVoices()
     {
         EnsureVoices();
+        // filter by UI language (zh-cn→zh, en→en, patch languages→their prefix); fall back to the original whitelist when nothing matches
+        var lang = Core.I18n.Culture.TwoLetterISOLanguageName;
+        var filtered = _voices
+            .Where(v => v.Locale.StartsWith(lang, StringComparison.OrdinalIgnoreCase))
+            .Select(v => v.Friendly)
+            .ToList();
+        if (filtered.Count > 0) return filtered;
         return _voices
             .Where(v => MenuLocales.Any(l =>
                 v.Locale.StartsWith(l, StringComparison.OrdinalIgnoreCase)))
@@ -64,7 +75,7 @@ public sealed class EdgeTts : ITtsEngine
             v.Short.Equals(name, StringComparison.OrdinalIgnoreCase));
         if (match.Friendly == null)
         {
-            Core.DebugLog.Error("tts", $"Edge 音色不存在 [{name}]");
+            Core.DebugLog.Error("tts", Core.I18n.T("log.tts.edge_voice_missing", name));
             return false;
         }
         _voiceShort = match.Short;
@@ -81,9 +92,9 @@ public sealed class EdgeTts : ITtsEngine
         {
             try
             {
-                var mp3 = await SynthesizeAsync(text, _voiceShort ?? "zh-CN-XiaoxiaoNeural", ct);
+                var mp3 = await SynthesizeAsync(text, _voiceShort ?? DefaultShortName, ct);
                 if (mp3.Length == 0 || ct.IsCancellationRequested) return;
-                Core.DebugLog.Info("tts", $"Edge 合成 {mp3.Length} 字节");
+                Core.DebugLog.Info("tts", Core.I18n.T("log.tts.edge_synth", mp3.Length));
                 PlayMp3(mp3);
             }
             catch (OperationCanceledException)
@@ -91,7 +102,7 @@ public sealed class EdgeTts : ITtsEngine
             }
             catch (Exception ex)
             {
-                Core.DebugLog.Error("tts", $"Edge 合成失败: {ex.Message}");
+                Core.DebugLog.Error("tts", Core.I18n.T("log.tts.edge_synth_failed", ex.Message));
             }
         }, ct);
     }
@@ -114,7 +125,7 @@ public sealed class EdgeTts : ITtsEngine
         }
         catch (Exception ex)
         {
-            Core.DebugLog.Error("tts", $"Edge 音色列表获取失败: {ex.Message}");
+            Core.DebugLog.Error("tts", Core.I18n.T("log.tts.edge_voices_failed", ex.Message));
         }
     }
 
@@ -208,7 +219,7 @@ public sealed class EdgeTts : ITtsEngine
             }
             catch (Exception ex)
             {
-                Core.DebugLog.Error("tts", $"Edge 播放失败: {ex.Message}");
+                Core.DebugLog.Error("tts", Core.I18n.T("log.tts.edge_play_failed", ex.Message));
             }
         }, null);
     }

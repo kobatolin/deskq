@@ -1,4 +1,5 @@
 using System.Drawing.Drawing2D;
+using desq.Core;
 
 namespace desq.Ui;
 
@@ -42,10 +43,10 @@ public sealed class StickyNoteRenderer : IStatusCardRenderer
             g.DrawString($"Lv.{data.Level}", titleFont, titleBrush, titleRect, titleFormat);
 
         var y = padding.Top + titleHeight;
-        DrawBar(g, theme, ".bar.energy", "体力", data.Energy, 100, textColor, size, padding, ref y);
-        DrawBar(g, theme, ".bar.mood", "心情", data.Mood, 100, textColor, size, padding, ref y);
-        DrawBar(g, theme, ".bar.favorability", "好感", data.Favorability, 100, textColor, size, padding, ref y);
-        DrawBar(g, theme, ".bar.exp", "经验", data.Exp, data.ExpToNext, textColor, size, padding, ref y);
+        DrawBar(g, theme, ".bar.energy", I18n.T("stat.energy"), data.Energy, 100, textColor, size, padding, ref y);
+        DrawBar(g, theme, ".bar.mood", I18n.T("stat.mood"), data.Mood, 100, textColor, size, padding, ref y);
+        DrawBar(g, theme, ".bar.favorability", I18n.T("stat.favorability"), data.Favorability, 100, textColor, size, padding, ref y);
+        DrawBar(g, theme, ".bar.exp", I18n.T("stat.exp"), data.Exp, data.ExpToNext, textColor, size, padding, ref y);
         DrawMoneyRow(g, theme, data.Money, textColor, size, padding, ref y);
     }
 
@@ -65,7 +66,7 @@ public sealed class StickyNoteRenderer : IStatusCardRenderer
             LineAlignment = StringAlignment.Center,
             FormatFlags = StringFormatFlags.NoWrap
         };
-        g.DrawString("金钱", font, textBrush,
+        g.DrawString(I18n.T("stat.money"), font, textBrush,
             new Rectangle(padding.Left, y, labelWidth, rowHeight), labelFormat);
 
         using var moneyBrush = new SolidBrush(moneyColor);
@@ -75,7 +76,7 @@ public sealed class StickyNoteRenderer : IStatusCardRenderer
             LineAlignment = StringAlignment.Center,
             FormatFlags = StringFormatFlags.NoWrap
         };
-        g.DrawString($"{money} 金", font, moneyBrush,
+        g.DrawString(I18n.T("fmt.gold", money), font, moneyBrush,
             new Rectangle(padding.Left + labelWidth, y,
                 size.Width - padding.Left - padding.Right - labelWidth, rowHeight), valueFormat);
         y += rowHeight;

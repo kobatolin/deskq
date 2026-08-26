@@ -7,11 +7,15 @@ internal static class Program
     [STAThread]
     static void Main()
     {
-        // 单实例检查：双开会抢 Debug API 端口并双写同一个 SQLite，直接拦截
+        // i18n first: the single-instance prompt must also follow the language; LlmConfig.Load has no side effects (no disk write)
+        var earlyCfg = Llm.LlmConfig.Load(Path.Combine(AppContext.BaseDirectory, "config.json"));
+        Core.I18n.Init(earlyCfg.UiLanguage, AppContext.BaseDirectory);
+
+        // single-instance check: a second instance would fight over the Debug API port and double-write the same SQLite, so block it outright
         using var mutex = new Mutex(true, "desq-single-instance", out var createdNew);
         if (!createdNew)
         {
-            MessageBox.Show("desq 已在运行", "desq",
+            MessageBox.Show(Core.I18n.T("app.already_running"), "desq",
                 MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }

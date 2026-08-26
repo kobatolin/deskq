@@ -1,0 +1,19 @@
+{
+  "status_desc": "drinking tea",
+  "say.default": [
+    "Brewing some tea and taking a break~",
+    "Relaxing with tea"
+  ],
+  "say.know": [
+    "This tea looks pretty good",
+    "Gulp gulp..."
+  ],
+  "say.friend": [
+    "Want some too?",
+    "tea time~"
+  ],
+  "say.love": [
+    "This one's for you... psych, it's mine~",
+    "You've got tea leaves on your lips"
+  ]
+}

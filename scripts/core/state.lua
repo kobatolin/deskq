@@ -1,8 +1,8 @@
--- 用途：桌宠核心状态机 v3（插件化框架）
--- 内容：提供 register_action_candidate / time_slot 等全局 API；get_status 遍历插件注册的状态候选
--- 依赖：pet.* API；全部用裸 API 调用，避免 MoonSharp 函数内 pcall 解析为 nil 的问题
+-- Purpose: pet core state machine v3 (pluggable framework)
+-- Content: provides global APIs such as register_action_candidate / time_slot; get_status iterates the state candidates registered by plugins
+-- Depends: pet.* API; uses raw API calls only, avoiding the MoonSharp issue where pcall resolves to nil inside functions
 
--- ========== 工具函数 ==========
+-- ========== Utility functions ==========
 
 function time_slot(h)
     h = h or pet.time_hour()
@@ -12,7 +12,7 @@ function time_slot(h)
     return "night"
 end
 
--- 冷却检查：如果该状态上次切换在 N 秒内，大幅降权
+-- Cooldown check: if this state was last switched to within N seconds, apply a heavy score penalty
 local function cooldown_penalty(status, seconds)
     seconds = seconds or 60
     local last = pet.get_num("_last_" .. status)
@@ -25,7 +25,7 @@ local function cooldown_penalty(status, seconds)
     return 0
 end
 
--- 台词选择：按好感度分层 > 默认，并用 numeric for 遍历（避免 MoonSharp ipairs/pairs 问题）
+-- Say selection: layered by favorability tier > default, using numeric for loops (avoiding MoonSharp ipairs/pairs issues)
 local TIER_ORDER = { "default", "know", "friend", "love" }
 local function pick_say(pool, favorability)
     favorability = favorability or 0
@@ -55,41 +55,41 @@ local function pick_say(pool, favorability)
     return candidates[math.random(n)]
 end
 
--- ========== 候选注册表 ==========
+-- ========== Candidate registry ==========
 
 local CANDIDATES = {}
 
 function register_action_candidate(def)
     if type(def) ~= "table" then
-        pet.log("state: 无效的候选定义")
+        pet.log(pet.t("log.state.invalid_candidate"))
         return
     end
     if type(def.status) ~= "string" then
-        pet.log("state: 候选缺少 status 字段，跳过")
+        pet.log(pet.t("log.state.missing_status"))
         return
     end
     if type(def.score) ~= "function" then
-        pet.log("state: 候选 " .. def.status .. " 缺少 score 函数，跳过")
+        pet.log(pet.t("log.state.missing_score"):gsub("{0}", tostring(def.status)))
         return
     end
     CANDIDATES[#CANDIDATES + 1] = def
 end
 
--- ========== 主函数 ==========
+-- ========== Main function ==========
 
 function get_status(stats, flags, current, opts)
-    -- 自定义 FSM 接管：候选框架休眠，状态由 Fsm 框架经 pet.set_status 驱动
+    -- Custom FSM takeover: candidate framework sleeps, state is driven by the Fsm framework via pet.set_status
     if pet.get_flag("_fsm_active") then
         return { status = current ~= "" and current or "action/standing" }
     end
 
-    -- 自主决策 hold 锁：autonomy 执行后锁定一段时间，防止 StateMachine 立即覆盖
+    -- Autonomy hold lock: after autonomy acts, lock for a period to prevent StateMachine from immediately overriding
     local hold_until = pet.get_num("_autonomy_hold_until")
     if type(hold_until) == "number" and pet.time_now() < hold_until then
         return { status = current ~= "" and current or "action/standing" }
     end
 
-    -- 自主交互完成后强制回到 idle（只执行一次）
+    -- Force back to idle after an autonomous interaction completes (runs only once)
     if pet.get_flag("_autonomy_return_idle") then
         pet.set_flag("_autonomy_return_idle", false)
         return { status = "action/standing" }
@@ -137,19 +137,13 @@ function get_status(stats, flags, current, opts)
     return result
 end
 
--- ========== 事件钩子 ==========
+-- ========== Event hooks ==========
 
 pet.on("startup", function()
-    pet.log("state: 已注册 " .. #CANDIDATES .. " 个 action 候选")
+    pet.log(pet.t("log.state.registered"):gsub("{0}", tostring(#CANDIDATES)))
 
     local slot = time_slot()
-    local greetings = {
-        morning = { "早安~", "新的一天开始了", "早上好，今天也要加油~" },
-        afternoon = { "下午好~", "午后的阳光刚好", "下午也要元气满满~" },
-        evening = { "晚上好~", "晚饭吃了吗？", "夜晚才是狐狸的时间~" },
-        night = { "还没睡吗？", "深夜的狐火……", "晚安前的问候~" }
-    }
-    local pool = greetings[slot] or greetings.morning
+    local pool = pet.t_list("state.greeting." .. slot) or pet.t_list("state.greeting.morning")
     pet.say(pool[math.random(#pool)])
 end)
 

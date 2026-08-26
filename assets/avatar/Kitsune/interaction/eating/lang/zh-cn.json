@@ -1,0 +1,41 @@
+{
+  "status_desc": "开心吃东西",
+  "title": "吃东西",
+  "start_say.default": [
+    "吃饭饭~",
+    "啊呜啊呜~"
+  ],
+  "start_say.know": [
+    "正好饿了",
+    "这顿不错~"
+  ],
+  "start_say.friend": [
+    "不给汝吃~",
+    "好吃到摇尾巴~"
+  ],
+  "start_say.love": [
+    "啊——张嘴~骗汝的",
+    "汝喂的才最好吃"
+  ],
+  "end_say.default": [
+    "好吃的！",
+    "补充能量~"
+  ],
+  "end_say.know": [
+    "这顿不错~",
+    "肚子终于不叫了"
+  ],
+  "end_say.friend": [
+    "分汝一口？……不",
+    "好吃到摇尾巴~"
+  ],
+  "end_say.love": [
+    "啊——张嘴~……骗汝的",
+    "汝喂的才最好吃"
+  ],
+  "interrupt_say": "饭被打翻了……",
+  "starving_say": "饿了……但是仓库里没有吃的了……",
+  "food_say.onigiri": "自己拿了个饭团吃~",
+  "food_say.cake": "偷偷吃了块蛋糕……",
+  "food_say.chocolate": "巧克力不能放太久，我先吃了~"
+}

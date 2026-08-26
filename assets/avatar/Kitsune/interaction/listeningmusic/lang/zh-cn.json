@@ -1,0 +1,37 @@
+{
+  "status_desc": "听音乐",
+  "title": "听音乐",
+  "start_say.default": [
+    "放首歌听~",
+    "来点音乐"
+  ],
+  "start_say.know": [
+    "这首旋律应该不错"
+  ],
+  "start_say.friend": [
+    "汝也听听？"
+  ],
+  "start_say.love": [
+    "这首歌像汝一样温柔",
+    "汝的声音比歌好听"
+  ],
+  "end_say.default": [
+    "听首歌~",
+    "音乐时间"
+  ],
+  "end_say.know": [
+    "这首旋律不错",
+    "节奏感~"
+  ],
+  "end_say.friend": [
+    "汝歌单借我~",
+    "一起听？戴耳机~"
+  ],
+  "end_say.love": [
+    "这首歌像汝……",
+    "汝的声音比歌好听"
+  ],
+  "interrupt_say": "歌被打断了……",
+  "comfort_say": "自己放了首歌听……",
+  "bored_say": "听首歌~"
+}

@@ -20,36 +20,38 @@ public sealed class TrayService : IDisposable
         _animator = animator;
 
         var menu = new ContextMenuStrip();
-        // 菜单弹出前记住焦点是否在对话窗，关闭后还给它（见 PetWindow.RestoreMenuFocus）
+        // remember whether focus was on the chat window before the menu opens, and give it back after close (see PetWindow.RestoreMenuFocus)
         menu.Opening += (_, _) => window.CaptureMenuFocus();
         menu.Closed += (_, _) => window.RestoreMenuFocus();
 
-        _visibilityItem = new ToolStripMenuItem("隐藏", null, (_, _) => ToggleVisibility());
+        _visibilityItem = new ToolStripMenuItem(I18n.T("tray.hide"), null, (_, _) => ToggleVisibility());
         menu.Items.Add(_visibilityItem);
 
-        _topMostItem = new ToolStripMenuItem("置顶", null, (_, _) => ToggleTopMost())
+        _topMostItem = new ToolStripMenuItem(I18n.T("tray.topmost"), null, (_, _) => ToggleTopMost())
         {
             Checked = window.TopMostCurrent
         };
         menu.Items.Add(_topMostItem);
 
-        menu.Items.Add("重置位置", null, (_, _) => _window.ResetPosition());
-        menu.Items.Add("位置记录", null, (_, _) => _window.RecordPosition());
+        menu.Items.Add(I18n.T("tray.reset_position"), null, (_, _) => _window.ResetPosition());
+        menu.Items.Add(I18n.T("tray.record_position"), null, (_, _) => _window.RecordPosition());
 
-        var statusMenu = new ToolStripMenuItem("状态(测试)");
+        var statusMenu = new ToolStripMenuItem(I18n.T("tray.status_test"));
         if (Directory.Exists(avatarRoot))
         {
             foreach (var categoryDir in Directory.GetDirectories(avatarRoot).OrderBy(d => d))
             {
                 var category = Path.GetFileName(categoryDir)!;
                 if (string.Equals(category, "expression", StringComparison.OrdinalIgnoreCase))
-                    continue; // 心情图标目录，非动画状态
+                    continue; // mood icon directory, not an animation state
+                if (string.Equals(category, "lang", StringComparison.OrdinalIgnoreCase))
+                    continue; // i18n plugin language directory, not an animation state
                 var categoryItem = new ToolStripMenuItem(category);
                 foreach (var variantDir in Directory.GetDirectories(categoryDir).OrderBy(d => d))
                 {
                     var variant = Path.GetFileName(variantDir)!;
                     if (string.Equals(variant, "diff", StringComparison.OrdinalIgnoreCase))
-                        continue; // 表情差分叠加层，非独立动画
+                        continue; // expression diff overlay, not a standalone animation
                     categoryItem.DropDownItems.Add($"{category}/{variant}", null,
                         (_, _) => _animator.SetStatus($"{category}/{variant}"));
                 }
@@ -63,7 +65,7 @@ public sealed class TrayService : IDisposable
 
         _separator = new ToolStripSeparator();
         menu.Items.Add(_separator);
-        menu.Items.Add("退出", null, (_, _) => Application.Exit());
+        menu.Items.Add(I18n.T("tray.exit"), null, (_, _) => Application.Exit());
 
         _icon = new NotifyIcon
         {
@@ -78,7 +80,7 @@ public sealed class TrayService : IDisposable
     private void ToggleVisibility()
     {
         _window.ToggleVisibility();
-        _visibilityItem.Text = _window.Visible ? "隐藏" : "显示";
+        _visibilityItem.Text = _window.Visible ? I18n.T("tray.hide") : I18n.T("tray.show");
     }
 
     private void ToggleTopMost()
@@ -119,21 +121,21 @@ public sealed class TrayService : IDisposable
     {
         var menu = _icon.ContextMenuStrip!;
         var index = menu.Items.IndexOf(_separator);
-        menu.Items.Insert(index, new ToolStripMenuItem("设置 API Key", null, (_, _) => onSetApiKey()));
-        menu.Items.Insert(index, new ToolStripMenuItem("推送记录", null, (_, _) => onShowPushLog()));
-        menu.Items.Insert(index, new ToolStripMenuItem("对话", null, (_, _) => onChat()));
+        menu.Items.Insert(index, new ToolStripMenuItem(I18n.T("tray.set_apikey"), null, (_, _) => onSetApiKey()));
+        menu.Items.Insert(index, new ToolStripMenuItem(I18n.T("tray.pushlog"), null, (_, _) => onShowPushLog()));
+        menu.Items.Insert(index, new ToolStripMenuItem(I18n.T("tray.chat"), null, (_, _) => onChat()));
     }
 
     public void AddDataMenu(Action onExport, Action onImport, Action onResetStats, Action onClearLog,
         Action onClearPushLog)
     {
-        var dataMenu = new ToolStripMenuItem("数据");
-        dataMenu.DropDownItems.Add("导出数据", null, (_, _) => onExport());
-        dataMenu.DropDownItems.Add("导入数据", null, (_, _) => onImport());
+        var dataMenu = new ToolStripMenuItem(I18n.T("tray.data"));
+        dataMenu.DropDownItems.Add(I18n.T("tray.data.export"), null, (_, _) => onExport());
+        dataMenu.DropDownItems.Add(I18n.T("tray.data.import"), null, (_, _) => onImport());
         dataMenu.DropDownItems.Add(new ToolStripSeparator());
-        dataMenu.DropDownItems.Add("重置数值", null, (_, _) => onResetStats());
-        dataMenu.DropDownItems.Add("清空对话日志", null, (_, _) => onClearLog());
-        dataMenu.DropDownItems.Add("清空推送记录", null, (_, _) => onClearPushLog());
+        dataMenu.DropDownItems.Add(I18n.T("tray.data.reset_stats"), null, (_, _) => onResetStats());
+        dataMenu.DropDownItems.Add(I18n.T("tray.data.clear_dialogue"), null, (_, _) => onClearLog());
+        dataMenu.DropDownItems.Add(I18n.T("tray.data.clear_pushlog"), null, (_, _) => onClearPushLog());
 
         var menu = _icon.ContextMenuStrip!;
         menu.Items.Insert(menu.Items.IndexOf(_separator), dataMenu);
@@ -141,7 +143,7 @@ public sealed class TrayService : IDisposable
 
     public void AddVoiceMenu(IReadOnlyList<string> voices, Func<string?> getCurrent, Action<string?> onSelect)
     {
-        var voiceMenu = new ToolStripMenuItem("TTS 音色");
+        var voiceMenu = new ToolStripMenuItem(I18n.T("tray.tts_voice"));
         var items = new List<ToolStripMenuItem>();
 
         void Refresh()
@@ -151,7 +153,7 @@ public sealed class TrayService : IDisposable
                 item.Checked = string.Equals(item.Tag as string, current, StringComparison.Ordinal);
         }
 
-        var defaultItem = new ToolStripMenuItem("默认", null, (_, _) => { onSelect(null); Refresh(); });
+        var defaultItem = new ToolStripMenuItem(I18n.T("tray.tts_default"), null, (_, _) => { onSelect(null); Refresh(); });
         items.Add(defaultItem);
         voiceMenu.DropDownItems.Add(defaultItem);
 

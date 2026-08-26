@@ -1,0 +1,38 @@
+{
+  "status_desc": "洗澡",
+  "title": "洗澡",
+  "start_say.default": [
+    "我去冲一下……",
+    "先放点热水~"
+  ],
+  "start_say.know": [
+    "今天想洗久一点",
+    "水温别太热……"
+  ],
+  "start_say.friend": [
+    "汝等我一下哦",
+    "不许偷看！"
+  ],
+  "start_say.love": [
+    "洗香香再来找汝",
+    "想跟汝一起洗……才、才没有！"
+  ],
+  "end_say.default": [
+    "泡泡脚真舒服~",
+    "放松一下jiojio"
+  ],
+  "end_say.know": [
+    "水温刚刚好~",
+    "jiojio 酥了……"
+  ],
+  "end_say.friend": [
+    "汝也来泡？脚伸过来~",
+    "泡脚是最廉价的幸福"
+  ],
+  "end_say.love": [
+    "帮汝捏捏肩？……先泡脚",
+    "jiojio 泡软了好捏~"
+  ],
+  "interrupt_say": "泡泡都还没冲掉……",
+  "comfort_say": "自己泡个脚放松下……"
+}

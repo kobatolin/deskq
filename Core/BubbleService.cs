@@ -5,11 +5,11 @@ public sealed class BubbleService
     private readonly Form _anchor;
     private BubbleForm? _current;
 
-    /// <summary>气泡时长：clamp(字数/5 × Scale, Min, Max) 秒，由 config 注入</summary>
+    /// <summary>Bubble duration: clamp(chars/5 × Scale, Min, Max) seconds, injected from config</summary>
     public double DurationScale { get; set; } = 1.0;
     public int DurationMinSec { get; set; } = 3;
     public int DurationMaxSec { get; set; } = 12;
-    /// <summary>气泡文字最大字符数，超长自动截断并记日志</summary>
+    /// <summary>Max characters of bubble text; longer text is truncated automatically and logged</summary>
     public int MaxTextChars { get; set; } = 200;
 
     public BubbleService(Form anchor)
@@ -31,7 +31,7 @@ public sealed class BubbleService
         if (displayText.Length > MaxTextChars)
         {
             displayText = displayText[..(MaxTextChars - 1)] + "…";
-            DebugLog.Warn("bubble", $"文字过长，已截断至 {MaxTextChars} 字符: {displayText[..Math.Min(displayText.Length, 30)]}…");
+            DebugLog.Warn("bubble", I18n.T("log.bubble.truncated", MaxTextChars, displayText[..Math.Min(displayText.Length, 30)]));
         }
         _current?.Close();
         var seconds = durationSec.HasValue
@@ -71,7 +71,7 @@ public sealed class BubbleService
             _font = new Font("Microsoft YaHei UI", 9f);
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
-            // 置顶走 CreateParams 的 WS_EX_TOPMOST：TopMost 属性 setter 会抢焦点（见 ISSUE.md）
+            // topmost goes through CreateParams' WS_EX_TOPMOST: the TopMost property setter steals focus (see ISSUE.md)
             BackColor = Color.White;
             Opacity = 0.95;
             StartPosition = FormStartPosition.Manual;

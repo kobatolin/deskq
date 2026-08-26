@@ -1,0 +1,19 @@
+{
+  "status_desc": "reading",
+  "say.default": [
+    "Time for some reading",
+    "Learning something new~"
+  ],
+  "say.know": [
+    "This book's interesting",
+    "Taking notes..."
+  ],
+  "say.friend": [
+    "Finished the book you recommended",
+    "Knowledge is power~"
+  ],
+  "say.love": [
+    "Read you a passage? ...nah, you'd fall asleep",
+    "This book's less interesting than you"
+  ]
+}

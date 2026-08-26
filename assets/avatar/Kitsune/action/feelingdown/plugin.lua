@@ -1,18 +1,22 @@
 -- 用途：插件 - action/feelingdown
--- 内容：状态描述、表情偏移、状态机候选
+-- Purpose: plugin - action/feelingdown
+-- 内容：状态描述（lang/ status_desc）、表情偏移、状态机候选（say 走 lang/ say.<tier>）
+-- Content: status description (lang/ status_desc), expression offset, state machine candidate (say via lang/ say.<tier>)
 
-pet.register_status_desc("action/feelingdown", "情绪低落")
+pet.register_status_desc("action/feelingdown")
 pet.register_expression_offset("action/feelingdown", -104, 50)
+
+local SAY = {
+    default = pet.t_list(".say.default"),
+    know = pet.t_list(".say.know"),
+    friend = pet.t_list(".say.friend"),
+    love = pet.t_list(".say.love")
+}
 
 register_action_candidate({
     status = "action/feelingdown", mood = "boredom",
     cooldown_sec = 60,
-    say = {
-        default = { "有点没精神……", "唉……", "无聊透顶" },
-        know = { "今天提不起劲……", "什么都不想做" },
-        friend = { "想找人聊聊天……", "发呆中，勿扰" },
-        love = { "汝不陪我的话……会更低落的", "想被汝摸摸……" }
-    },
+    say = SAY,
     score = function(s, f)
         return math.max(0, 40 - s.mood) * 3.5
     end

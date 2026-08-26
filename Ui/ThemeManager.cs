@@ -23,7 +23,7 @@ public sealed class ThemeManager
     {
         if (!Exists(name))
         {
-            Core.DebugLog.Error("theme", $"主题 [{name}] 不存在，回落 default");
+            Core.DebugLog.Error("theme", Core.I18n.T("log.theme.not_found", name));
             name = "default";
         }
         return CssThemeLoader.Load(Path.Combine(_root, name), name);

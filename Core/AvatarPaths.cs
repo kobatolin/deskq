@@ -1,8 +1,8 @@
 namespace desq.Core;
 
 /// <summary>
-/// 头像资源根目录解析。pack 模式（avatar_pack 非空）使用 assets/avatar/&lt;pack&gt;，
-/// 目录不存在时回落 legacy 根（assets/avatar，Default/IDEL/MOVE 旧约定）。
+/// Avatar asset root resolution. Pack mode (avatar_pack non-empty) uses assets/avatar/&lt;pack&gt;,
+/// falling back to the legacy root (assets/avatar, old Default/IDEL/MOVE convention) when the directory does not exist.
 /// </summary>
 public static class AvatarPaths
 {
@@ -15,7 +15,7 @@ public static class AvatarPaths
         {
             var candidate = Path.Combine(BaseRoot, pack.Trim());
             if (Directory.Exists(candidate)) return (candidate, true);
-            DebugLog.Warn("avatar", $"avatar_pack [{pack}] 目录不存在，回落 legacy 根");
+            DebugLog.Warn("avatar", I18n.T("log.avatar.pack_missing", pack));
         }
         return (BaseRoot, false);
     }

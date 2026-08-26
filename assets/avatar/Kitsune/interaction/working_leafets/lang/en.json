@@ -1,0 +1,36 @@
+{
+  "status_desc": "handing out flyers",
+  "title": "Handing Out Flyers",
+  "start_say.default": [
+    "Off to hand out flyers...",
+    "Earning pocket money"
+  ],
+  "start_say.know": [
+    "Money for just standing around",
+    "The wind chills my ears"
+  ],
+  "start_say.friend": [
+    "This buys you bubble tea~",
+    "Pocket money~"
+  ],
+  "start_say.love": [
+    "For you, I'll stand as long as it takes",
+    "Earning money to buy you treats"
+  ],
+  "end_say.default": [
+    "Flyers all handed out",
+    "Legs sore from standing"
+  ],
+  "end_say.know": [
+    "Decent pay today",
+    "The wind chills my ears"
+  ],
+  "end_say.friend": [
+    "Buy you a bubble tea too?",
+    "Pocket money~"
+  ],
+  "end_say.love": [
+    "Earning money to buy you treats",
+    "Tired, but thinking of you fixes that"
+  ]
+}

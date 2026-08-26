@@ -59,7 +59,7 @@ public sealed class StateMachine : IDisposable
         }
         else if (string.IsNullOrEmpty(mood))
         {
-            _lastMood = null; // 情绪恢复，下次触发可再次弹出
+            _lastMood = null; // mood recovered; it can pop up again next time
         }
 
         if (string.IsNullOrEmpty(status)) return;

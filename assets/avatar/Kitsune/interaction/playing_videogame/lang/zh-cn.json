@@ -1,0 +1,38 @@
+{
+  "status_desc": "玩游戏",
+  "title": "玩游戏",
+  "start_say.default": [
+    "来一局！",
+    "手柄就位"
+  ],
+  "start_say.know": [
+    "这把我 carry",
+    "操作拉满~"
+  ],
+  "start_say.friend": [
+    "带汝飞~",
+    "这局输了就睡觉"
+  ],
+  "start_say.love": [
+    "双人模式~汝当2P",
+    "输了的人亲赢家一口~"
+  ],
+  "end_say.default": [
+    "来一局！",
+    "这把稳了"
+  ],
+  "end_say.know": [
+    "操作拉满~",
+    "速通！",
+    "Rage quit……才怪"
+  ],
+  "end_say.friend": [
+    "带汝飞？手柄借我",
+    "这局输了就睡觉"
+  ],
+  "end_say.love": [
+    "双人模式~汝当2P",
+    "输了的人亲赢家一口~"
+  ],
+  "bored_say": "来一局！"
+}

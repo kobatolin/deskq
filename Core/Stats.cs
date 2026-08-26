@@ -63,7 +63,7 @@ public sealed class Stats : IDisposable
     public int ExpToNext => Level * 100;
 
     public event Action? Changed;
-    /// <summary>每 TickInterval 触发一次，C# 侧不再硬编码衰减，由 Lua tick_enhanced 接管</summary>
+    /// <summary>Raised once per TickInterval; decay is no longer hardcoded on the C# side, Lua tick_enhanced takes over</summary>
     public event Action? Ticked;
 
     public Stats()
@@ -101,7 +101,7 @@ public sealed class Stats : IDisposable
         }
     }
 
-    /// <summary>返回 floor 后的整数值，供 LLM/显示/HTTP 等消费侧使用</summary>
+    /// <summary>Returns floored integer values for consumers such as LLM/display/HTTP</summary>
     public IReadOnlyDictionary<string, int> Snapshot() => new Dictionary<string, int>
     {
         ["energy"] = (int)Energy,
@@ -112,7 +112,7 @@ public sealed class Stats : IDisposable
         ["money"] = Money,
     };
 
-    /// <summary>返回原始 double，供 Lua 计算（衰减/评分）使用</summary>
+    /// <summary>Returns raw doubles for Lua computations (decay/scoring)</summary>
     public IReadOnlyDictionary<string, double> SnapshotRaw() => new Dictionary<string, double>
     {
         ["energy"] = Energy,

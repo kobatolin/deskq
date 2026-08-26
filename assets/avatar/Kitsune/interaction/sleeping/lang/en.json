@@ -1,0 +1,40 @@
+{
+  "status_desc": "sleeping",
+  "title": "Sleeping",
+  "start_say.default": [
+    "Gonna nap...",
+    "Good night... zzz"
+  ],
+  "start_say.know": [
+    "Good work today, off to bed",
+    "My eyelids are so heavy..."
+  ],
+  "start_say.friend": [
+    "Sleeping with my tail hugged tight~",
+    "Maybe you'll be in my dreams~"
+  ],
+  "start_say.love": [
+    "Can we sleep together...",
+    "Sleeping on your lap..."
+  ],
+  "end_say.default": [
+    "Can't stay up... night",
+    "Good night...",
+    "So tired, quick rest"
+  ],
+  "end_say.know": [
+    "Good work today, off to bed",
+    "My eyelids are so heavy..."
+  ],
+  "end_say.friend": [
+    "Hugging... my pillow... zzz",
+    "See you in dreams~"
+  ],
+  "end_say.love": [
+    "Can we sleep together...",
+    "Sleeping on my tail is the comfiest... zzz"
+  ],
+  "interrupt_say": "Woken up mid-sleep, awful...",
+  "force_sleep_say": "Can't hold on... crashing out...",
+  "nap_say": "Gonna lie down a bit..."
+}

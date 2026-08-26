@@ -1,18 +1,22 @@
 -- 用途：插件 - action/standing
--- 内容：状态描述、表情偏移、状态机候选
+-- Purpose: plugin - action/standing
+-- 内容：状态描述（lang/ status_desc）、表情偏移、状态机候选（say 走 lang/ say.<tier>）
+-- Content: status description (lang/ status_desc), expression offset, state machine candidate (say via lang/ say.<tier>)
 
-pet.register_status_desc("action/standing", "站立")
+pet.register_status_desc("action/standing")
 pet.register_expression_offset("action/standing", -104, 50)
+
+local SAY = {
+    default = pet.t_list(".say.default"),
+    know = pet.t_list(".say.know"),
+    friend = pet.t_list(".say.friend"),
+    love = pet.t_list(".say.love")
+}
 
 register_action_candidate({
     status = "action/standing",
     cooldown_sec = 15,
-    say = {
-        default = { "随便站站", "发呆中", "……" },
-        know = { "站累了……", "思考狐生" },
-        friend = { "在想中午吃什么~", "待机中，可随时唤醒" },
-        love = { "在等汝跟我说话……", "汝不看我的时候……我也在看汝" }
-    },
+    say = SAY,
     score = function(s, f)
         return 18
     end

@@ -37,10 +37,16 @@ card {
 .bar.exp { bar-color: #5B8DEF; }
 .bar.money { bar-color: #C9A227; }
 
+/* ===== 仓库窗口 InventoryWindow（仅差异项，其余回落 shop.*） ===== */
+inventory {
+  width: 1280;
+  height: 664;
+}
+
 /* ===== 商店窗口 ShopWindow ===== */
 shop {
   width: 1280;
-  height: 640;
+  height: 664;
   background-color: #FBF3E4;
   border-color: #8B6B3D;
   border-width: 4;
@@ -50,7 +56,6 @@ shop {
 }
 
 .shop.logo {
-  image: shop_logo.png;
   x: 36;
   y: 24;
   width: 300;
@@ -126,7 +131,7 @@ shop {
   x: 980;
   y: 150;
   width: 260;
-  height: 452;
+  height: 476;
   background-color: #FFF8EC;
   border-color: #E0CFA8;
   corner-radius: 16;
@@ -150,9 +155,8 @@ shop {
 }
 
 .shop.buy {
-  image: shop_buy.png;
-  width: 220;
-  height: 81;
+  width: 160;
+  height: 48;
   margin-bottom: 12;
   pressed-offset: 2;
   pressed-brightness: 1.15;

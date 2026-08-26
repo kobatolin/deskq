@@ -1,0 +1,41 @@
+{
+  "status_desc": "eating happily",
+  "title": "Eating",
+  "start_say.default": [
+    "Food time~",
+    "Nom nom~"
+  ],
+  "start_say.know": [
+    "Just in time, I'm hungry",
+    "Not a bad meal~"
+  ],
+  "start_say.friend": [
+    "Not sharing~",
+    "So good my tail's wagging~"
+  ],
+  "start_say.love": [
+    "Say ahh~ ...psych",
+    "Food tastes best when you feed me"
+  ],
+  "end_say.default": [
+    "Yummy!",
+    "Energy restored~"
+  ],
+  "end_say.know": [
+    "That was good~",
+    "My stomach finally stopped growling"
+  ],
+  "end_say.friend": [
+    "A bite for you? ...nah",
+    "So good my tail's wagging~"
+  ],
+  "end_say.love": [
+    "Say ahh~ ...psych",
+    "Food tastes best when you feed me"
+  ],
+  "interrupt_say": "My food got knocked over...",
+  "starving_say": "Hungry... but there's no food left in storage...",
+  "food_say.onigiri": "Grabbed an onigiri myself~",
+  "food_say.cake": "Sneaked a piece of cake...",
+  "food_say.chocolate": "Chocolate doesn't keep, so I ate it~"
+}

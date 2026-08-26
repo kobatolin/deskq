@@ -1,0 +1,37 @@
+{
+  "status_desc": "listening to music",
+  "title": "Listening to Music",
+  "start_say.default": [
+    "Playing a song~",
+    "Some music please"
+  ],
+  "start_say.know": [
+    "This melody sounds nice"
+  ],
+  "start_say.friend": [
+    "Want a listen?"
+  ],
+  "start_say.love": [
+    "This song is as gentle as you",
+    "Your voice sounds better than songs"
+  ],
+  "end_say.default": [
+    "A song~",
+    "Music time"
+  ],
+  "end_say.know": [
+    "Nice melody",
+    "Great rhythm~"
+  ],
+  "end_say.friend": [
+    "Lend me your playlist~",
+    "Listen together? Earbuds~"
+  ],
+  "end_say.love": [
+    "This song reminds me of you...",
+    "Your voice sounds better than songs"
+  ],
+  "interrupt_say": "My song got interrupted...",
+  "comfort_say": "Put on a song by myself...",
+  "bored_say": "A song~"
+}

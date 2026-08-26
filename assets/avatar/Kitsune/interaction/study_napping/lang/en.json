@@ -1,0 +1,37 @@
+{
+  "status_desc": "napping over books",
+  "title": "Napping",
+  "start_say.default": [
+    "Lying down a bit...",
+    "A quick nap"
+  ],
+  "start_say.know": [
+    "My head's so heavy, quick rest first"
+  ],
+  "start_say.friend": [
+    "Slacking off~",
+    "Can't read anymore..."
+  ],
+  "start_say.love": [
+    "I'm not sleepy when you're here... not",
+    "Can't slack off with you watching..."
+  ],
+  "end_say.default": [
+    "Tired from studying, quick nap",
+    "Pretending to study"
+  ],
+  "end_say.know": [
+    "Knowledge won't stick...",
+    "Reading made me sleepy"
+  ],
+  "end_say.friend": [
+    "I know this one... zzz",
+    "Study five minutes, sleep two hours"
+  ],
+  "end_say.love": [
+    "If you taught me... I might actually learn",
+    "Can't slack off with you watching..."
+  ],
+  "interrupt_say": "Mmm... woken up, still sleepy",
+  "nap_say": "Gonna lie down a bit..."
+}

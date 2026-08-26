@@ -1,11 +1,14 @@
 -- 用途：物品插件 - tool/gamepad（游戏手柄）
 -- 内容：100 金，tool 类入仓库；是交互「玩游戏」的前置道具
--- 依赖：pet.register_shop_item
+-- 依赖：pet.register_shop_item；icon.png 为商店 UI 素材
+-- i18n：title/desc/say 走 lang/ 目录 bare key（item.tool.gamepad.*）
+-- Purpose: item plugin - tool/gamepad (gamepad)
+-- Content: 100 gold, tool type goes to inventory; prerequisite item for the "play games" interaction
+-- Depends: pet.register_shop_item; icon.png is the shop UI asset
+-- i18n: title/desc/say use lang/ bare keys (item.tool.gamepad.*)
 
 pet.register_shop_item({
-    id = "gamepad", title = "游戏手柄", kind = "tool", price = 100,
-    desc = "手感一流的游戏手柄，按键清脆，开黑上分的好伙伴",
-    say = "有了手柄就可以一起玩游戏了",
+    id = "gamepad", kind = "tool", price = 100,
     on_buy = function()
         pet.log("item/gamepad: on_buy")
     end

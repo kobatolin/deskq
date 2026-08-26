@@ -1,0 +1,36 @@
+{
+  "status_desc": "coding",
+  "title": "Coding",
+  "start_say.default": [
+    "Time to grind...",
+    "Off to code"
+  ],
+  "start_say.know": [
+    "This feature's tricky",
+    "Debugging till my eyes blur"
+  ],
+  "start_say.friend": [
+    "I work faster with you watching",
+    "Come review with me~"
+  ],
+  "start_say.love": [
+    "Even my bugs are shaped like missing you",
+    "Overtime is sweet if it's for you"
+  ],
+  "end_say.default": [
+    "Code's done",
+    "Improved a little more"
+  ],
+  "end_say.know": [
+    "Finally works",
+    "Debugged till my eyes blurred"
+  ],
+  "end_say.friend": [
+    "Can you read my code?",
+    "Come review with me~"
+  ],
+  "end_say.love": [
+    "Even my bugs spell love for you",
+    "Overtime is sweet if it's for you"
+  ]
+}

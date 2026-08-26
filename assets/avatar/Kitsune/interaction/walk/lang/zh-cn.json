@@ -1,0 +1,36 @@
+{
+  "status_desc": "散步",
+  "title": "散步",
+  "start_say.default": [
+    "出去透透气~",
+    "看看窗外"
+  ],
+  "start_say.know": [
+    "外面好像有动静"
+  ],
+  "start_say.friend": [
+    "汝要一起散步吗？"
+  ],
+  "start_say.love": [
+    "牵着汝的手出去……咦？",
+    "发现汝偷看我~"
+  ],
+  "end_say.default": [
+    "咦？那是什么？",
+    "看看那边~"
+  ],
+  "end_say.know": [
+    "那边有动静……",
+    "什么东西在发光？"
+  ],
+  "end_say.friend": [
+    "汝在看什么？让我也看看~",
+    "好奇宝宝上线"
+  ],
+  "end_say.love": [
+    "汝在看别的？……吃醋了",
+    "发现汝偷看我~"
+  ],
+  "comfort_say": "看看窗外转移心情……",
+  "bored_say": "咦？外面有什么？"
+}

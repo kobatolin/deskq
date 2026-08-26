@@ -14,11 +14,19 @@ public sealed class SapiTts : ITtsEngine
 
     public string? CurrentVoice => _synth.Voice.Name;
 
-    public IReadOnlyList<string> GetVoices() =>
-        _synth.GetInstalledVoices()
-            .Where(v => v.Enabled)
+    public IReadOnlyList<string> GetVoices()
+    {
+        // filter by UI language; fall back to the full list when nothing matches (avoids an empty menu)
+        var all = _synth.GetInstalledVoices().Where(v => v.Enabled).ToList();
+        var lang = Core.I18n.Culture.TwoLetterISOLanguageName;
+        var filtered = all
+            .Where(v => v.VoiceInfo.Culture.TwoLetterISOLanguageName
+                .Equals(lang, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        return (filtered.Count > 0 ? filtered : all)
             .Select(v => v.VoiceInfo.Name)
             .ToList();
+    }
 
     public bool SetVoice(string? name)
     {
@@ -34,7 +42,7 @@ public sealed class SapiTts : ITtsEngine
         }
         catch (Exception ex)
         {
-            Core.DebugLog.Error("tts", $"切换音色失败 [{name}]: {ex.Message}");
+            Core.DebugLog.Error("tts", Core.I18n.T("log.tts.set_voice_failed", name, ex.Message));
             return false;
         }
     }

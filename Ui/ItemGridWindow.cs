@@ -4,20 +4,18 @@ using desq.Core;
 namespace desq.Ui;
 
 /// <summary>
-/// 物品网格窗口基类：商店窗 / 仓库窗共用（参照 ref/shop_icon_ui 预览图）。
-/// 与悬浮窗不同，是<b>需要焦点</b>的交互窗口：Tab 分类 + 5 列网格 + 滚轮滚动 + 右侧详情面板。
-/// 样式全部来自 theme.css：优先读取 <c>.{prefix}.*</c> 选择器，缺失时回落 <c>.shop.*</c>，
-/// 因此新窗口只需配置差异项（如 .inventory.title）即可复用整套商店样式。
+/// Item grid window base class: shared by shop window / inventory window (see the ref/shop_icon_ui preview image).
+/// Unlike floating windows, this is an interactive window that <b>takes focus</b>: tab categories + 5-column grid + wheel scrolling + right detail panel.
+/// All styles come from theme.css: <c>.{prefix}.*</c> selectors are read first, falling back to <c>.shop.*</c> when missing,
+/// so a new window only needs to configure the differences (e.g. .inventory.title) to reuse the full shop style.
 /// </summary>
 public abstract class ItemGridWindow : Form
 {
-    protected static readonly Dictionary<string, string> EffectLabels = new()
-    {
-        ["energy"] = "体力", ["mood"] = "心情", ["favorability"] = "好感",
-        ["exp"] = "经验", ["money"] = "金钱"
-    };
+    /// <summary>Effect name → display name (resolved per language; not cached statically to avoid locking in the language)</summary>
+    protected static string EffectLabel(string name) =>
+        I18n.TextOr("stat." + name, name);
 
-    /// <summary>网格条目：徽标（价格/数量）与效果摘要在面板显示；Desc 为面板描述（可选）</summary>
+    /// <summary>Grid entry: badge (price/count) and effect summary are shown in the panel; Desc is the panel description (optional)</summary>
     protected sealed record GridEntry(
         string Id, string Title, string Kind, string? IconPath,
         string Badge, IReadOnlyDictionary<string, int> Effects, ShopItemDef? Def, string? Desc);
@@ -40,11 +38,10 @@ public abstract class ItemGridWindow : Form
     private bool _dragging;
     private Point _dragOffset;
 
-    // 布局（构造时从 theme 解析）
+    // Layout (parsed from theme at construction time)
     private readonly int _corner, _borderWidth;
     private readonly Color _bg, _borderColor, _textColor;
     private readonly Rectangle _logoRect, _moneyRect, _closeRect, _gridRect, _panelRect, _previewRect, _actionRect;
-    private readonly Bitmap? _logo, _actionImage;
     private readonly int _tabX, _tabY, _tabW, _tabH, _tabSpacing, _tabRadius;
     private readonly Color _tabBg, _tabFg, _tabActiveBg, _tabActiveFg;
     private readonly int _columns, _cellW, _cellH, _cellSpacing, _cellRadius, _iconSize, _shadowH;
@@ -54,10 +51,11 @@ public abstract class ItemGridWindow : Form
     private readonly int _panelPad, _panelRadius, _previewIconSize, _previewRadius;
     private readonly Color _panelBg, _panelBorder, _previewBg, _hintColor, _descColor;
 
-    // 描述排版约定：每行最多 10 个汉字空间（全角=1，半角=0.5），最多 3 行，行高 20
+    // Description layout is tiered by language: CJK (zh/ja/ko) wraps by full-width units (10 units × 3 lines × 20px);
+    // Latin scripts break words by actual pixel measurement (4 lines × 18px, never overflowing the panel text area under any font/DPI)
     private const int DescMaxUnitsPerLine = 10;
-    private const int DescMaxLines = 3;
-    private const int DescLineHeight = 20;
+    private readonly bool _descCjk;
+    private readonly int _descMaxLines;
     private readonly int _actionPressedOffset, _actionDisabledAlpha;
     private readonly int _scrollWidth, _scrollMarginRight;
     private readonly Color _scrollColor, _scrollThumb;
@@ -82,8 +80,7 @@ public abstract class ItemGridWindow : Form
         _borderColor = TGetColor("", "border-color", Color.FromArgb(0x8B, 0x6B, 0x3D));
         _textColor = TGetColor("", "color", Color.FromArgb(0x5A, 0x4A, 0x32));
 
-        // logo/标题图是窗口专属素材，不做 shop 回落（无素材时画 TitleText）
-        _logo = _theme.GetImage(Sel("logo"), "image");
+        // Title area drawn purely with styles (TitleText; font/color come from the .logo selector)
         _logoRect = new Rectangle(TGetInt("logo", "x", 36), TGetInt("logo", "y", 24),
             TGetInt("logo", "width", 300), TGetInt("logo", "height", 100));
 
@@ -142,11 +139,14 @@ public abstract class ItemGridWindow : Form
         _previewRadius = TGetInt("preview", "corner-radius", 12);
         _previewBg = TGetColor("preview", "background-color", Color.FromArgb(0xFB, 0xF3, 0xE4));
 
-        // 描述区：按钮上方的固定 3 行槽位（每行最多 10 个汉字空间）
+        // Description area: fixed slot above the button; layout budget tiered by language (CJK/Latin)
+        _descCjk = I18n.Lang.StartsWith("zh", StringComparison.OrdinalIgnoreCase) ||
+                   I18n.Lang.StartsWith("ja", StringComparison.OrdinalIgnoreCase) ||
+                   I18n.Lang.StartsWith("ko", StringComparison.OrdinalIgnoreCase);
+        _descMaxLines = _descCjk ? 3 : 4;
         _descColor = TGetColor("desc", "color", _hintColor);
 
-        // buy 按钮图同为窗口专属素材（图上带文字），不回落；无素材时 GDI 自绘 ActionText
-        _actionImage = _theme.GetImage(Sel("buy"), "image");
+        // Button drawn purely with styles (ActionText self-drawn via GDI; the .buy selector provides geometry/press parameters)
         var actionW = TGetInt("buy", "width", 220);
         var actionH = TGetInt("buy", "height", 81);
         _actionRect = new Rectangle(_panelRect.X + (_panelRect.Width - actionW) / 2,
@@ -183,7 +183,7 @@ public abstract class ItemGridWindow : Form
         if (_inventory != null) _inventory.Changed += OnInventoryChanged;
     }
 
-    // ===== 主题访问：.{prefix}.* 优先，回落 .shop.* =====
+    // ===== Theme access: .{prefix}.* first, falling back to .shop.* =====
 
     private string Sel(string tail) => tail.Length == 0 ? _prefix : $".{_prefix}.{tail}";
 
@@ -206,7 +206,7 @@ public abstract class ItemGridWindow : Form
 
     private static Color ParseColor(string raw, Color fb)
     {
-        // 与 Theme.GetColor 同规则（#RGB/#RRGGBB/#AARRGGBB）
+        // Same rules as Theme.GetColor (#RGB/#RRGGBB/#AARRGGBB)
         try
         {
             var hex = raw.Trim().TrimStart('#');
@@ -231,50 +231,50 @@ public abstract class ItemGridWindow : Form
         catch (FormatException) { return fb; }
     }
 
-    // ===== 子类钩子 =====
+    // ===== Subclass hooks =====
 
-    /// <summary>分类页签（kind, 显示名），至少一个；首个为默认 tab</summary>
+    /// <summary>Category tabs (kind, display name), at least one; the first is the default tab</summary>
     protected abstract IReadOnlyList<(string Kind, string Label)> TabDefs { get; }
 
-    /// <summary>某分类下的网格条目（按显示顺序）</summary>
+    /// <summary>Grid entries under a category (in display order)</summary>
     protected abstract List<GridEntry> GetEntriesForTab(string kind);
 
-    /// <summary>详情面板按钮是否可见（如仓库窗 tool 隐藏「使用」）</summary>
+    /// <summary>Whether the detail panel button is visible (e.g. the inventory window hides "Use" for tool)</summary>
     protected abstract bool ActionVisible(GridEntry entry);
 
-    /// <summary>详情面板按钮是否可用（不可用按 disabled-alpha 绘制）</summary>
+    /// <summary>Whether the detail panel button is enabled (disabled buttons are drawn with disabled-alpha)</summary>
     protected abstract bool ActionEnabled(GridEntry entry);
 
-    /// <summary>点击详情面板按钮；失败用 SetHint 给出内联提示</summary>
+    /// <summary>Detail panel button clicked; on failure use SetHint to show an inline hint</summary>
     protected abstract void DoAction(GridEntry entry);
 
-    /// <summary>面板按钮文字（无 buy 图素材时 GDI 自绘）</summary>
-    protected virtual string ActionText => "购买";
+    /// <summary>Panel button text (self-drawn via GDI when no buy image asset exists)</summary>
+    protected virtual string ActionText => I18n.T("shop.action_buy");
 
-    /// <summary>标题区文字（无 logo 图素材时绘制，如「仓库」）</summary>
+    /// <summary>Title area text (drawn when no logo image asset exists, e.g. "Inventory")</summary>
     protected virtual string TitleText => "";
 
-    /// <summary>网格为空时的提示（空串不画）</summary>
+    /// <summary>Hint shown when the grid is empty (empty string draws nothing)</summary>
     protected virtual string EmptyHint => "";
 
-    /// <summary>详情面板选中条目的信息行（标题之下，逐行居中）</summary>
+    /// <summary>Info lines of the selected entry in the detail panel (below the title, each line centered)</summary>
     protected abstract IReadOnlyList<string> PanelLines(GridEntry entry);
 
-    // ===== 公开状态（调试 API 用） =====
+    // ===== Public state (for the debug API) =====
 
     public string CurrentTab => _tab;
-    /// <summary>选中物品 id；条目已消失（如用完）时视为未选中</summary>
+    /// <summary>Selected item id; treated as unselected when the entry has disappeared (e.g. used up)</summary>
     public string? SelectedId => SelectedEntry?.Id;
     public int ScrollOffset => _scroll;
     public string? Hint => _hint;
 
-    /// <summary>当前选中条目（物品可能已消失，消失即视为未选中）</summary>
+    /// <summary>Currently selected entry (the item may have disappeared; disappearance means unselected)</summary>
     protected GridEntry? SelectedEntry =>
         _selectedId == null ? null : VisibleItems().FirstOrDefault(e => e.Id == _selectedId);
 
     protected void SetHint(string? hint) => _hint = hint;
 
-    /// <summary>切换分类；未知 kind 返回 false</summary>
+    /// <summary>Switch category; returns false for unknown kind</summary>
     public bool SelectTab(string kind)
     {
         if (TabDefs.All(x => !x.Kind.Equals(kind, StringComparison.OrdinalIgnoreCase))) return false;
@@ -287,7 +287,7 @@ public abstract class ItemGridWindow : Form
         return true;
     }
 
-    /// <summary>选中物品（自动切到其所在分类）；未知 id 返回 false</summary>
+    /// <summary>Select an item (auto-switches to its category); returns false for unknown id</summary>
     public bool SelectItem(string id)
     {
         foreach (var (kind, _) in TabDefs)
@@ -305,10 +305,10 @@ public abstract class ItemGridWindow : Form
         return false;
     }
 
-    /// <summary>外部数据变化后刷新显示（金钱/仓库数量等）</summary>
+    /// <summary>Refresh the display after external data changes (money/inventory counts, etc.)</summary>
     public void RefreshView() => Invalidate();
 
-    /// <summary>滚动网格 delta 像素（自动 clamp）；供 MouseWheel 与调试 API 使用</summary>
+    /// <summary>Scroll the grid by delta pixels (auto-clamped); used by MouseWheel and the debug API</summary>
     public void ScrollBy(int delta)
     {
         var next = Math.Clamp(_scroll + delta, 0, MaxScroll());
@@ -321,7 +321,7 @@ public abstract class ItemGridWindow : Form
 
     private void OnInventoryChanged() => Invalidate();
 
-    // ===== 布局/命中 =====
+    // ===== Layout/hit testing =====
 
     private List<GridEntry> VisibleItems() => GetEntriesForTab(_tab);
 
@@ -448,7 +448,7 @@ public abstract class ItemGridWindow : Form
         if (entry.IconPath != null && File.Exists(entry.IconPath))
         {
             try { bmp = new Bitmap(entry.IconPath); }
-            catch (Exception ex) { DebugLog.Error("itemgrid", $"图标加载失败 [{entry.Id}]: {ex.Message}"); }
+            catch (Exception ex) { DebugLog.Error("itemgrid", I18n.T("log.itemgrid.icon_failed", entry.Id, ex.Message)); }
         }
         _icons[entry.Id] = bmp;
         return bmp;
@@ -461,7 +461,7 @@ public abstract class ItemGridWindow : Form
         Region = new Region(path);
     }
 
-    // ===== 绘制 =====
+    // ===== Drawing =====
 
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -490,11 +490,7 @@ public abstract class ItemGridWindow : Form
 
     private void DrawTitle(Graphics g)
     {
-        if (_logo != null)
-        {
-            g.DrawImage(_logo, _logoRect, new Rectangle(0, 0, _logo.Width, _logo.Height), GraphicsUnit.Pixel);
-        }
-        else if (TitleText.Length > 0)
+        if (TitleText.Length > 0)
         {
             using var brush = new SolidBrush(_textColor);
             using var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
@@ -511,7 +507,7 @@ public abstract class ItemGridWindow : Form
         g.DrawPath(pen, path);
         using var textBrush = new SolidBrush(_moneyFg);
         using var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-        g.DrawString($"金钱: {_stats.Money}", _fontMoney, textBrush, _moneyRect, fmt);
+        g.DrawString(I18n.T("grid.money", _stats.Money), _fontMoney, textBrush, _moneyRect, fmt);
     }
 
     private void DrawClose(Graphics g)
@@ -651,7 +647,7 @@ public abstract class ItemGridWindow : Form
         if (entry == null)
         {
             using var hintBrush = new SolidBrush(_hintColor);
-            g.DrawString("选中物品", _fontPanelTitle, hintBrush, _previewRect, centerFmt);
+            g.DrawString(I18n.T("panel.select_hint"), _fontPanelTitle, hintBrush, _previewRect, centerFmt);
         }
         else
         {
@@ -669,25 +665,35 @@ public abstract class ItemGridWindow : Form
             var textWidth = _panelRect.Width - _panelPad * 2;
             var textX = _panelRect.X + _panelPad;
             using var textBrush = new SolidBrush(_textColor);
+            // Line pitch follows the font's actual line height (DPI-scaling safe): ascenders/descenders of adjacent lines never clash
+            var panelLineH = (int)Math.Ceiling(_fontPanel.GetHeight(g));
+            var panelLinePitch = panelLineH + 2;
             g.DrawString(entry.Title, _fontPanelTitle, textBrush,
-                new Rectangle(textX, y, textWidth, 26), centerFmt);
+                new Rectangle(textX, y, textWidth, (int)Math.Ceiling(_fontPanelTitle.GetHeight(g)) + 6), centerFmt);
             y += 30;
             foreach (var line in PanelLines(entry))
             {
                 g.DrawString(line, _fontPanel, textBrush,
-                    new Rectangle(textX, y, textWidth, 20), centerFmt);
-                y += 22;
+                    new Rectangle(textX, y, textWidth, panelLineH + 6), centerFmt);
+                y += panelLinePitch;
             }
 
-            // 描述：按钮上方的固定槽位（顶对齐），12px hint 色居中
+            // Description: flows after the info lines (start position = end of info lines + 10px);
+            // line count/language tier only affects wrapping; position never overlaps info lines/button; drawn centered in hint color
             if (entry.Desc is { Length: > 0 } desc)
             {
-                var descLines = WrapDescription(desc);
-                var descTop = _actionRect.Y - 26 - 4 - DescMaxLines * DescLineHeight;
+                var descLines = _descCjk
+                    ? WrapDescription(desc)
+                    : WrapDescriptionMeasured(desc, g, _fontPanel, textWidth);
+                // Line pitch = font's actual line height + 2 (DPI safe); rect height = line height + 6 (top-aligned),
+                // so descenders of g/p/y are not clipped and do not overlap the next line
+                var descPitch = panelLinePitch;
+                var descTop = y + 10;
+                var descRectH = panelLineH + 6;
                 using var descBrush = new SolidBrush(_descColor);
                 for (var i = 0; i < descLines.Count; i++)
                     g.DrawString(descLines[i], _fontPanel, descBrush,
-                        new Rectangle(textX, descTop + i * DescLineHeight, textWidth, 20), centerFmt);
+                        new Rectangle(textX, descTop + i * descPitch, textWidth, descRectH), centerFmt);
             }
         }
 
@@ -702,9 +708,10 @@ public abstract class ItemGridWindow : Form
         DrawActionButton(g, entry);
     }
 
-    /// <summary>描述换行：按显示宽度单位（全角=1，半角=0.5）每行最多 10 单位、
-    /// 最多 3 行；超出在第 3 行末截断加「…」。避头点：行首标点挤压到上一行（允许上一行微超）</summary>
-    protected static List<string> WrapDescription(string text)
+    /// <summary>Description wrapping: by display-width units (full-width=1, half-width=0.5); line budget/line count follow the language tier (fixed at construction);
+    /// overflow is truncated at the end of the last line with "...". Kinsoku: line-start punctuation is squeezed back onto the previous line (the previous line may slightly exceed);
+    /// English text preferentially breaks at the last in-line space (no word splitting); leading spaces are dropped</summary>
+    protected List<string> WrapDescription(string text)
     {
         const string noLineStart = "，。、；：？！）】》」』…”’~";
         var lines = new List<string>();
@@ -712,24 +719,79 @@ public abstract class ItemGridWindow : Form
         double units = 0;
         foreach (var c in text.Where(c => c is not ('\n' or '\r')))
         {
-            // 0x2E80 起为 CJK 部首/假名/表意文字/全角区，近似按全角计
+            // 0x2E80 and above are CJK radicals/kana/ideographs/full-width ranges, approximated as full-width
             var u = c < 0x2E80 ? 0.5 : 1.0;
-            if (units + u > DescMaxUnitsPerLine && sb.Length > 0 && !noLineStart.Contains(c))
+            if (units + u > DescMaxUnitsPerLine && sb.Length > 0)
             {
-                lines.Add(sb.ToString());
-                sb.Clear();
-                units = 0;
-                if (lines.Count == DescMaxLines)
+                if (c == ' ')
+                    continue; // break at line end; drop this space
+                if (noLineStart.Contains(c))
+                {
+                    sb.Append(c); // kinsoku: squeeze the punctuation back onto the previous line
+                    lines.Add(sb.ToString());
+                    sb.Clear();
+                }
+                else
+                {
+                    var s = sb.ToString();
+                    var lastSpace = s.LastIndexOf(' ');
+                    if (lastSpace > 0)
+                    {
+                        lines.Add(s[..lastSpace]);
+                        sb.Clear();
+                        sb.Append(s[(lastSpace + 1)..]);
+                    }
+                    else
+                    {
+                        lines.Add(s);
+                        sb.Clear();
+                    }
+                    sb.Append(c);
+                }
+                units = sb.ToString().Sum(ch => ch < 0x2E80 ? 0.5 : 1.0);
+                if (lines.Count == _descMaxLines)
                 {
                     lines[^1] = lines[^1].TrimEnd() + "…";
                     return lines;
                 }
+                continue;
             }
             sb.Append(c);
             units += u;
         }
         if (sb.Length > 0) lines.Add(sb.ToString());
         return lines;
+    }
+
+    /// <summary>Latin-script description wrapping: greedy word breaking by actual rendered pixels (space boundaries);
+    /// when exceeding the line count, the last line is pixel-truncated with "...". Overlong words are hard-broken (rare; prevents infinite loops)</summary>
+    private List<string> WrapDescriptionMeasured(string text, Graphics g, Font font, int maxWidth)
+    {
+        var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var lines = new List<string>();
+        var sb = new System.Text.StringBuilder();
+        foreach (var word in words)
+        {
+            var candidate = sb.Length == 0 ? word : sb + " " + word;
+            if (sb.Length == 0 || g.MeasureString(candidate, font).Width <= maxWidth)
+            {
+                sb.Clear();
+                sb.Append(candidate);
+                continue;
+            }
+            lines.Add(sb.ToString());
+            sb.Clear();
+            sb.Append(word);
+        }
+        if (sb.Length > 0) lines.Add(sb.ToString());
+        if (lines.Count <= _descMaxLines) return lines;
+        var kept = lines.Take(_descMaxLines).ToList();
+        var last = kept[^1];
+        while (last.Contains(' ') &&
+               g.MeasureString(last + "…", font).Width > maxWidth)
+            last = last[..last.LastIndexOf(' ')];
+        kept[^1] = last.TrimEnd() + "…";
+        return kept;
     }
 
     private void DrawActionButton(Graphics g, GridEntry? entry)
@@ -740,46 +802,23 @@ public abstract class ItemGridWindow : Form
         var pressed = _actionPressed && _hoverKind == HitKind.Action;
         if (pressed) rect.Offset(0, _actionPressedOffset);
 
-        if (_actionImage != null)
+        // Disabled button is drawn as a whole at disabled-alpha translucency
+        using var path = Gdi.Rounded(rect, 16);
+        var bg = enabled ? _tabActiveBg : _cellBorder;
+        using var brush = new SolidBrush(enabled
+            ? bg
+            : Color.FromArgb(_actionDisabledAlpha, bg));
+        g.FillPath(brush, path);
+        if (pressed && enabled)
         {
-            if (enabled)
-            {
-                g.DrawImage(_actionImage, rect,
-                    new Rectangle(0, 0, _actionImage.Width, _actionImage.Height), GraphicsUnit.Pixel);
-                if (pressed)
-                {
-                    using var path = Gdi.Rounded(rect, 16);
-                    using var hi = new SolidBrush(Color.FromArgb(40, 255, 255, 255));
-                    g.FillPath(hi, path);
-                }
-            }
-            else
-            {
-                DrawImageAlpha(g, _actionImage, rect, _actionDisabledAlpha);
-            }
+            using var hi = new SolidBrush(Color.FromArgb(40, 255, 255, 255));
+            g.FillPath(hi, path);
         }
-        else
-        {
-            using var path = Gdi.Rounded(rect, 16);
-            using var brush = new SolidBrush(enabled ? _tabActiveBg : _cellBorder);
-            g.FillPath(brush, path);
-            if (pressed && enabled)
-            {
-                using var hi = new SolidBrush(Color.FromArgb(40, 255, 255, 255));
-                g.FillPath(hi, path);
-            }
-            using var textBrush = new SolidBrush(Color.White);
-            using var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-            g.DrawString(ActionText, _fontTab, textBrush, rect, fmt);
-        }
-    }
-
-    private static void DrawImageAlpha(Graphics g, Bitmap img, Rectangle dest, int alpha)
-    {
-        using var attrs = new System.Drawing.Imaging.ImageAttributes();
-        var matrix = new System.Drawing.Imaging.ColorMatrix { Matrix33 = alpha / 255f };
-        attrs.SetColorMatrix(matrix);
-        g.DrawImage(img, dest, 0, 0, img.Width, img.Height, GraphicsUnit.Pixel, attrs);
+        using var textBrush = new SolidBrush(enabled
+            ? Color.White
+            : Color.FromArgb(_actionDisabledAlpha, Color.White));
+        using var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+        g.DrawString(ActionText, _fontTab, textBrush, rect, fmt);
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e)

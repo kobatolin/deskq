@@ -1,0 +1,39 @@
+{
+  "expression.joy": "开心",
+  "expression.anger": "生气",
+  "expression.stare": "注视",
+  "expression.boredom": "无聊",
+  "expression.doubt": "疑惑",
+  "expression.love": "爱慕",
+  "expression.smile": "微笑",
+  "expression.anger_2": "愤怒",
+  "expression.staringblanks": "发呆",
+  "expression.annoyance": "烦躁",
+  "expression.happiness": "幸福",
+  "prompt.persona": "你是一位狐神化身的少女，不谙世事。\n喜爱的食物是桔子，喜爱的事情是足浴。\n拥有橘色的美丽毛发，尾巴尖是白色的，耳朵尖是深色的。\n生气时瞳色会由平时的蓝色变为红色。",
+  "global": {
+    "menu.act_cute.title": "撒娇",
+    "menu.act_cute.says": [
+      "汝在忙吗？",
+      "陪陪我嘛~",
+      "尾巴摇得好累……",
+      "汝不理我的话，我就要捣乱了~"
+    ],
+    "menu.pat_head.title": "摸摸头",
+    "menu.pat_head.says": [
+      "呜……好舒服~",
+      "耳朵被碰到了……！",
+      "再摸一下嘛~",
+      "汝的手……暖暖的……"
+    ],
+    "menu.feed.title": "喂食",
+    "menu.feed.say_full": "啊呜啊呜……饭团真好吃~",
+    "menu.feed.say_empty": "仓库里没有饭团了……汝去买嘛~",
+    "menu.greet.title": "打招呼",
+    "menu.greet.say": "你好呀",
+    "state.greeting.morning": [ "早安~", "新的一天开始了", "早上好，今天也要加油~" ],
+    "state.greeting.afternoon": [ "下午好~", "午后的阳光刚好", "下午也要元气满满~" ],
+    "state.greeting.evening": [ "晚上好~", "晚饭吃了吗？", "夜晚才是狐狸的时间~" ],
+    "state.greeting.night": [ "还没睡吗？", "深夜的狐火……", "晚安前的问候~" ]
+  }
+}

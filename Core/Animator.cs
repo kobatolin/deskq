@@ -17,8 +17,9 @@ public sealed class Animator : IDisposable
 
     private const int DefaultFrameMs = 125;
 
-    /// <summary>保留子目录名：diff 为表情差分叠加层，不参与帧加载</summary>
-    private const string ReservedDiffDir = "diff";
+    /// <summary>Reserved subdirectory names: diff is the expression diff overlay, lang is the i18n plugin language directory; neither participates in frame loading</summary>
+    private static readonly HashSet<string> ReservedDirs =
+        new(StringComparer.OrdinalIgnoreCase) { "diff", "lang" };
 
     private readonly string _avatarRoot;
     private readonly int _displaySize;
@@ -49,7 +50,7 @@ public sealed class Animator : IDisposable
     public event Action<Bitmap>? FrameChanged;
     public event Action<string>? StatusChanged;
 
-    /// <summary>displaySize &lt;= 0 时按原始分辨率解码（pack 模式），窗口尺寸随帧</summary>
+    /// <summary>With displaySize &lt;= 0 frames are decoded at native resolution (pack mode) and the window size follows the frames</summary>
     public Animator(string avatarRoot, int displaySize = 150)
     {
         _avatarRoot = avatarRoot;
@@ -58,7 +59,7 @@ public sealed class Animator : IDisposable
         _timer.Tick += (_, _) => Advance();
     }
 
-    /// <summary>立即补发当前帧并启动计时（ctor 阶段句柄未创建时首帧事件会被丢弃）</summary>
+    /// <summary>Re-emits the current frame immediately and starts timing (during the ctor phase the first frame event is dropped because the handle is not yet created)</summary>
     public void Start()
     {
         if (_frames.Count == 0) return;
@@ -133,8 +134,7 @@ public sealed class Animator : IDisposable
         if (!Directory.Exists(dir)) return new List<Frame>();
 
         var subDirs = Directory.GetDirectories(dir)
-            .Where(d => !string.Equals(Path.GetFileName(d), ReservedDiffDir,
-                StringComparison.OrdinalIgnoreCase))
+            .Where(d => !ReservedDirs.Contains(Path.GetFileName(d)!))
             .ToArray();
         if (subDirs.Length > 0)
         {
