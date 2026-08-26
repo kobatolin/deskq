@@ -92,7 +92,7 @@
   "log.autonomy.invalid_rule": "autonomy: 非法规则，跳过",
   "log.autonomy.rule_registered": "autonomy: 注册规则 {0} priority={1}",
   "log.autonomy.rules_registered": "autonomy: 已注册 {0} 条规则",
-  "log.avatar.pack_missing": "avatar_pack [{0}] 目录不存在，回落 legacy 根",
+  "log.avatar.pack_missing": "avatar_pack [{0}] 目录不存在，尝试回落到其他 pack",
   "log.bubble.truncated": "文字过长，已截断至 {0} 字符: {1}…",
   "log.debugapi.listening": "监听 {0}",
   "log.events.invalid": "events: 非法注册，跳过",
@@ -209,14 +209,6 @@
   "stat.favorability": "好感",
   "stat.money": "金钱",
   "stat.mood": "心情",
-  "status_desc.Default/Happy": "开心",
-  "status_desc.Default/Ill": "不舒服",
-  "status_desc.Default/Nomal": "平常",
-  "status_desc.Default/PoorCondition": "体力不支",
-  "status_desc.IDEL/Boring": "无聊",
-  "status_desc.IDEL/Squat": "蹲着休息",
-  "status_desc.MOVE/walk.left": "向左走动",
-  "status_desc.MOVE/walk.right": "向右走动",
   "tray.chat": "对话",
   "tray.data": "数据",
   "tray.data.clear_dialogue": "清空对话日志",
@@ -238,5 +230,8 @@
   "tray.status_test": "状态(测试)",
   "tray.topmost": "置顶",
   "tray.tts_default": "默认",
-  "tray.tts_voice": "TTS 音色"
+  "tray.tts_voice": "TTS 音色",
+  "log.avatar.pack_fallback": "avatar_pack 未配置或无效，已使用 pack [{0}]",
+  "log.avatar.no_pack": "assets/avatar 下没有任何 avatar pack：{0}",
+  "log.avatar.no_status": "avatar pack 下没有可用状态：{0}"
 }

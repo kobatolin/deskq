@@ -20,13 +20,14 @@ Windows 平台桌面宠物，支持 TTS 语音、接入 OpenAI 兼容 LLM endpoi
 - 脚本组织：`scripts/` 按目录分域（`core/` 框架、`shop/` 商品）；每个动作/交互是一个插件包，放在 `assets/avatar/<pack>/action/<name>/plugin.lua` 或 `assets/avatar/<pack>/interaction/<name>/plugin.lua`，与美术资源同目录；一行为一文件，**每个脚本文件头部必须有注释块**（用途/内容/依赖）
 - 状态机：数值 + flag 组合驱动不同 status；每个 `action/<name>/plugin.lua` 通过 `register_action_candidate` 向核心状态机注册候选（score/mood/say/cooldown）；`get_status` 只从 `action/*` 中按 sticky+jitter+冷却 选最高分；mood 变化弹心情图标，say 由 C# StateMachine 在状态切换/停留闲聊时按配置概率弹气泡
 - tick 衰减：C# 每 30s 触发 `tick` 事件，Lua `tick_enhanced.lua` 接管非线性衰减、时段倍率、当前状态活动修正、好感度自然增长；避免与 C# 硬编码衰减叠加
-- 动画：两段式状态 `<category>/<variant>`（如 `Default/Nomal`），直接映射 avatar 目录结构
-- Avatar pack：config.json `avatar_pack`（默认 Kitsune，空值回落 legacy 根 assets/avatar）。pack 根约定：`action/<动作>/` 状态机可随机选择的主体帧 + `plugin.lua`（注册该动作的状态描述/心情图标偏移/状态机候选/comfort 等 autonomy 选项），`interaction/<动作>/` 只能由交互/商店/autonomy 显式触发的主体帧 + `plugin.lua`（注册 `register_interaction`、状态描述/偏移、autonomy 规则/选项），`action/<动作>/diff/<表情>/` 面部表情差分（预留），`expression/*.png` 心情图标（`序号_名字.png`），`avatar_rule.lua` pack 级资源清单/hook（仅注册默认状态与表情清单）
-- 显示尺寸：pack 模式不缩放（窗口随帧原大，如 386×386）；legacy 模式缩放到 150
+- 动画：两段式状态 `<category>/<variant>`（如 `action/standing`），直接映射 avatar pack 目录结构
+- Avatar pack：config.json `avatar_pack`（默认 Kitsune，空值/无效值自动回落到 `assets/avatar` 下第一个可用 pack）。legacy 模式（Default/IDEL/MOVE 缩放到 150）已移除
+- 显示尺寸：原图尺寸解码，窗口随帧原大（如 386×386）
 - 心情图标：原始尺寸直绘独立小窗（无气泡壳），默认锚宠物右上角外侧，按 `pet.register_expression_offset(action, dx, dy)` 逐动作补偿（主体在帧内偏移时收敛间距），3s 自动消失；来源：状态机 mood / LLM emotion 字段 / Lua `pet.show_expression` / `POST /api/expression`
 - 资源：VPet 风格 PNG 序列帧（1000×1000 RGBA），帧时长编码在文件名 `名字_序号_时长ms.png`
 - 帧加载：按需加载当前动画（全量预载约需 11GB 内存，不可行），解码缩放至显示尺寸缓存，切换动画释放旧帧
 - Lua 扩展：递归加载 `scripts/` 核心框架 + pack 根 `avatar_rule.lua` + `assets/avatar/<pack>/action/**/*.lua` + `assets/avatar/<pack>/interaction/**/*.lua`；`register_action_candidate` / `Autonomy.register_rule` / `Autonomy.register_option` 提供插件化扩展点
+- 帧加载：按需加载当前动画（全量预载约需 11GB 内存，不可行），切换动画释放旧帧
 - Lua 扩展：递归加载 `scripts/` 核心框架 + pack 根 `avatar_rule.lua` + `assets/avatar/<pack>/action/**/*.lua` + `assets/avatar/<pack>/interaction/**/*.lua`；`register_action_candidate` / `Autonomy.register_rule` / `Autonomy.register_option` 提供插件化扩展点
 - 持久化：SQLite，可清理、可导入导出（带 schema 版本）
 - LLM 对话：JSON 格式输出（reply/emotion/status_hint/action），字数限制，本地 JSON 缓存对话；系统提示人设段可由 config.json `user_prompt` 自定义
@@ -80,8 +81,8 @@ desq/
 ```
 
 ## 资源说明
-- 占位资源来自 `ref/0000_core/pet/vup`（VPet 风格），拷贝子集：Default / IDEL / MOVE(walk.left, walk.right)
-- 目录约定：`<category>/<variant>/[数字子目录/]名字_序号_时长ms.png`
+- 默认 pack：Kitsune（位于 `assets/avatar/Kitsune`）
+- 目录约定（pack）：`action/<动作>/[数字子目录/]名字_序号_时长ms.png`，`interaction/<动作>/...` 用于不可由状态机随机触发的读条行为，`expression/*.png` 为心情图标
 - info.lps（VPet 分层动画描述）暂不解析，预留
 
 ## 里程碑

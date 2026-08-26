@@ -4,9 +4,17 @@
 
 ## 进行中
 
+## 已完成（M26 legacy 模式移除）
+- [x] 删除 assets/avatar/{Default,IDEL,MOVE} 目录与 bin 副本
+- [x] AvatarPaths.Resolve 改为 pack-only（无效/空配置自动回落首个可用 pack）
+- [x] PetWindow/Animator 去 `_isPackMode` 与 `displaySize=150` 缩放
+- [x] Animator 回落链精简为 `variant → category/Nomal`
+- [x] 删除 scripts/core/status_desc.lua 与对应 16 个 lang key
+- [x] 构建与冒烟通过，代码中无 Default/Nomal/IDEL/MOVE/legacy 残留（ISSUE 历史记录除外）
+
+
 - [ ] 气泡字体、大小 config.json
 - [ ] 交互->读条如sleeping->打断 后，似乎状态机立马切走了，看不到被打断之后的动作
-- [ ] 准备移除对legacy模式（vup）的支持，包括`assets/avatar/[Default/IDEL/MOVIE]`以及相应的代码
 
 ## 已完成（M25.1 Lua 位置/屏幕/系统接口暴露）
 - [x] pet.get_pos/set_pos/screen/screens/is_dragging/foreground_window/sys_info（C# 只暴露原始能力，行为逻辑留 Lua）

@@ -239,3 +239,11 @@
 ## M25 Lua 侧位置/系统信息/自动避让
 - M25.1（已完成）：C# 暴露 pet.get_pos/set_pos/screen/screens/is_dragging/foreground_window/sys_info；Core/SystemProbe（cpu=GetSystemTimes 差值、ram=GlobalMemoryStatusEx，缓存快照）；POST /api/lua/eval + GET /api/sysinfo 调试端点；温度传感器明确搁置（WMI 台式机常无数据、LHM 需提权）
 - M25.2（待做）：scripts/core/avoid.lua 自动避让前台窗口（pet.every 轮询 + 最小脱离位移 + 冷却 + 拖拽让位），avoid_* 配置键随之落地
+
+## M26 移除 legacy vup 模式
+- 删除 `assets/avatar/{Default,IDEL,MOVE}` 资源与 bin 输出副本；不再追踪 PNG 资源
+- AvatarPaths.Resolve 改为 pack-only：配置 pack 缺失/为空时自动使用 `assets/avatar` 下第一个 pack；无 pack 时报错
+- PetWindow 与 Animator 删去 `_isPackMode`/`displaySize=150` 分支；pack 加载无条件化；窗口尺寸永远跟随帧原大
+- Animator 回落链 `variant → category/Nomal`，移除全局 `Default/Nomal` 终值
+- 删除 `scripts/core/status_desc.lua`，清除 lang 中 legacy status_desc key
+- 文档 GUIDE/AGENTS 同步为 pack-only 描述

@@ -22,14 +22,13 @@ public sealed class Animator : IDisposable
         new(StringComparer.OrdinalIgnoreCase) { "diff", "lang" };
 
     private readonly string _avatarRoot;
-    private readonly int _displaySize;
     private readonly System.Windows.Forms.Timer _timer;
     private readonly Random _rng = new();
 
     private List<Frame> _frames = new();
     private int _frameIndex;
 
-    public string CurrentStatus { get; private set; } = "Default/Nomal";
+    public string CurrentStatus { get; private set; } = "";
 
     public IReadOnlyList<string> AvailableStatuses
     {
@@ -50,11 +49,10 @@ public sealed class Animator : IDisposable
     public event Action<Bitmap>? FrameChanged;
     public event Action<string>? StatusChanged;
 
-    /// <summary>With displaySize &lt;= 0 frames are decoded at native resolution (pack mode) and the window size follows the frames</summary>
-    public Animator(string avatarRoot, int displaySize = 150)
+    /// <summary>Decodes frames at native resolution and the window size follows the frames</summary>
+    public Animator(string avatarRoot)
     {
         _avatarRoot = avatarRoot;
-        _displaySize = displaySize;
         _timer = new System.Windows.Forms.Timer();
         _timer.Tick += (_, _) => Advance();
     }
@@ -70,15 +68,11 @@ public sealed class Animator : IDisposable
     public bool SetStatus(string status)
     {
         var frames = LoadFrames(status);
+        // Fallback from variant to category default, e.g. action/sitting.reading -> action/sitting
         if (frames.Count == 0 && !status.EndsWith("/Nomal", StringComparison.OrdinalIgnoreCase))
         {
             var category = status.Split('/')[0];
             frames = LoadFrames(category + "/Nomal");
-        }
-        if (frames.Count == 0 &&
-            !string.Equals(status, "Default/Nomal", StringComparison.OrdinalIgnoreCase))
-        {
-            frames = LoadFrames("Default/Nomal");
         }
         if (frames.Count == 0) return false;
 
@@ -117,13 +111,11 @@ public sealed class Animator : IDisposable
     private Bitmap Decode(string path)
     {
         using var src = Image.FromFile(path);
-        var w = _displaySize > 0 ? _displaySize : src.Width;
-        var h = _displaySize > 0 ? _displaySize : src.Height;
-        var bmp = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        var bmp = new Bitmap(src.Width, src.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
         using var g = Graphics.FromImage(bmp);
         g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
         g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
-        g.DrawImage(src, 0, 0, w, h);
+        g.DrawImage(src, 0, 0, src.Width, src.Height);
         return bmp;
     }
 

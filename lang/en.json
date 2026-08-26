@@ -92,7 +92,7 @@
   "log.autonomy.invalid_rule": "autonomy: invalid rule, skipped",
   "log.autonomy.rule_registered": "autonomy: rule {0} registered priority={1}",
   "log.autonomy.rules_registered": "autonomy: {0} rules registered",
-  "log.avatar.pack_missing": "avatar_pack [{0}] directory not found, falling back to legacy root",
+  "log.avatar.pack_missing": "avatar_pack [{0}] directory not found, trying another pack",
   "log.bubble.truncated": "text too long, truncated to {0} chars: {1}...",
   "log.debugapi.listening": "listening on {0}",
   "log.events.invalid": "events: invalid registration, skipped",
@@ -209,14 +209,6 @@
   "stat.favorability": "Favor",
   "stat.money": "Money",
   "stat.mood": "Mood",
-  "status_desc.Default/Happy": "happy",
-  "status_desc.Default/Ill": "unwell",
-  "status_desc.Default/Nomal": "normal",
-  "status_desc.Default/PoorCondition": "exhausted",
-  "status_desc.IDEL/Boring": "bored",
-  "status_desc.IDEL/Squat": "squatting rest",
-  "status_desc.MOVE/walk.left": "walking left",
-  "status_desc.MOVE/walk.right": "walking right",
   "tray.chat": "Chat",
   "tray.data": "Data",
   "tray.data.clear_dialogue": "Clear Dialogue Log",
@@ -238,5 +230,8 @@
   "tray.status_test": "States (Test)",
   "tray.topmost": "Top Most",
   "tray.tts_default": "Default",
-  "tray.tts_voice": "TTS Voice"
+  "tray.tts_voice": "TTS Voice",
+  "log.avatar.pack_fallback": "avatar_pack unset/invalid, using pack [{0}]",
+  "log.avatar.no_pack": "no avatar pack found in assets/avatar: {0}",
+  "log.avatar.no_status": "no usable animation status under avatar pack: {0}"
 }

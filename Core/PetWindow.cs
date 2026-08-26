@@ -29,7 +29,6 @@ public sealed class PetWindow : Form
     private readonly ThemeManager _themeManager;
     private readonly StatusCardService _statusCard;
     private readonly ExpressionService _expressions;
-    private readonly bool _isPackMode;
     private readonly System.Windows.Forms.Timer _hoverTimer;
     private bool _chatBusy;
     private bool _dragging;
@@ -124,7 +123,7 @@ public sealed class PetWindow : Form
             strict: false, BuildStatusContext());
 
     private PetStatusContext BuildStatusContext() =>
-        new(_animator.CurrentStatus ?? "Default/Nomal",
+        new(_animator.CurrentStatus,
             _stats.Snapshot(),
             _stats.ExpToNext,
             _lua.StatusDescriptions,
@@ -205,9 +204,9 @@ public sealed class PetWindow : Form
             Location = new Point(savedX, savedY);
         }
 
-        var (avatarRoot, isPack) = AvatarPaths.Resolve(_llmConfig.AvatarPack);
-        _isPackMode = isPack;
-        _animator = new Animator(avatarRoot, isPack ? 0 : 150);
+        var avatarRoot = AvatarPaths.Resolve(_llmConfig.AvatarPack);
+        var packName = Path.GetFileName(avatarRoot)!;
+        _animator = new Animator(avatarRoot);
         _animator.FrameChanged += OnFrame;
 
         _stats = new Stats();
@@ -238,10 +237,9 @@ public sealed class PetWindow : Form
         _interactions.EmotionShower = key => _expressions.Show(key);
 
         _llmClient = new LlmClient(_llmConfig);
-        // avatar persona segment: in pack mode, look up avatar.<pack>.prompt.persona (takes effect after LuaHost loads the pack lang)
-        if (_isPackMode && !string.IsNullOrEmpty(_llmConfig.AvatarPack))
-            _llmClient.PersonaProvider = () =>
-                I18n.TextOrDefault($"avatar.{_llmConfig.AvatarPack}.prompt.persona");
+        // pack persona segment: look up avatar.<pack>.prompt.persona after LuaHost loads the pack lang
+        _llmClient.PersonaProvider = () =>
+            I18n.TextOrDefault($"avatar.{packName}.prompt.persona");
         _chatCache = new ChatCache(Path.Combine(AppContext.BaseDirectory, "data", "chat_cache.json"));
         _tts = string.Equals(_llmConfig.TtsEngine, "edge", StringComparison.OrdinalIgnoreCase)
             ? new EdgeTts()
@@ -253,24 +251,22 @@ public sealed class PetWindow : Form
         _lua = new LuaHost(ctx);
         // pack lang goes first: core scripts (menus.lua etc.) consume the pack "global" persona lines during their own loading
         var packRuleFile = Path.Combine(avatarRoot, "avatar_rule.lua");
-        if (isPack && File.Exists(packRuleFile))
-            LuaHost.PreloadPluginLang(packRuleFile);
+        LuaHost.PreloadPluginLang(packRuleFile);
         _lua.LoadDirectory(Path.Combine(AppContext.BaseDirectory, "scripts"));
         _lua.LoadDirectory(Path.Combine(AppContext.BaseDirectory, "assets", "item"));
-        if (isPack && File.Exists(packRuleFile))
+        if (File.Exists(packRuleFile))
             _lua.LoadFile(packRuleFile);
-        if (isPack)
-        {
-            _lua.LoadDirectory(Path.Combine(avatarRoot, "action"));
-            _lua.LoadDirectory(Path.Combine(avatarRoot, "interaction"));
-        }
+        _lua.LoadDirectory(Path.Combine(avatarRoot, "action"));
+        _lua.LoadDirectory(Path.Combine(avatarRoot, "interaction"));
         _expressions.Registered = _lua.ExpressionDescriptions;
         _expressions.StatusProvider = () => _animator.CurrentStatus;
         _expressions.Offsets = _lua.ExpressionOffsets;
         _animator.StatusChanged += _ => _expressions.RefreshPosition();
-        _animator.SetStatus(_lua.DefaultStatus
-            ?? _animator.AvailableStatuses.FirstOrDefault()
-            ?? "Default/Nomal");
+        var initialStatus = _lua.DefaultStatus ?? _animator.AvailableStatuses.FirstOrDefault();
+        if (initialStatus == null)
+            DebugLog.Error("avatar", I18n.T("log.avatar.no_status", avatarRoot));
+        else
+            _animator.SetStatus(initialStatus);
         _stateMachine = new StateMachine(_lua, _animator, _stats, _expressions, _bubble, _llmConfig);
         _interactions.StateMachineRef = _stateMachine;
         _interactions.FlagChecker = name => ctx.Flags.TryGetValue(name, out var v) && v;
@@ -429,7 +425,7 @@ public sealed class PetWindow : Form
                 try
                 {
                     if (IsDisposed) return;
-                    if (_isPackMode && (Width != clone.Width || Height != clone.Height))
+                    if (Width != clone.Width || Height != clone.Height)
                         ResizeToFrame(clone);
                     NativeMethods.SetLayeredBitmap(Handle, clone);
                 }
