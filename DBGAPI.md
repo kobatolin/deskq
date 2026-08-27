@@ -41,7 +41,7 @@
 | 方法 | 路径 | 请求体 | 说明 |
 |---|---|---|---|
 | GET | `/api/animations` | - | 可用 status 列表（两段式 category/variant；包含 action/* 与 interaction/*） |
-| POST | `/api/animation` | `{"status":"IDEL/Boring"}` | 切换动画，返回 `{applied, current}`（验证回落链） |
+| POST | `/api/animation` | `{"status":"action/standing"}` | 切换动画，返回 `{applied, current}`（验证回落链） |
 | POST | `/api/say` | `{"text":"..."}` | 气泡显示 |
 | POST | `/api/notify` | `{"text":"...","emotion":"joy","emotion_duration":5,"duration":8,"tts":true}` | 推送统一管线（入 push_log + 气泡/表情/TTS/Lua hermes 事件），与 hermes `/notify` 同语义；loopback 免 token，供 MCP sidecar 使用 |
 | POST | `/api/tts` | `{"text":"..."}` | TTS 朗读（先经过滤管线：`tts_strip_pattern` 正则 → Lua `filter_tts`） |

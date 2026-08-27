@@ -24,7 +24,7 @@ Windows 平台桌面宠物，支持 TTS 语音、接入 OpenAI 兼容 LLM endpoi
 - Avatar pack：config.json `avatar_pack`（默认 Kitsune，空值/无效值自动回落到 `assets/avatar` 下第一个可用 pack）。legacy 模式（Default/IDEL/MOVE 缩放到 150）已移除
 - 显示尺寸：原图尺寸解码，窗口随帧原大（如 386×386）
 - 心情图标：原始尺寸直绘独立小窗（无气泡壳），默认锚宠物右上角外侧，按 `pet.register_expression_offset(action, dx, dy)` 逐动作补偿（主体在帧内偏移时收敛间距），3s 自动消失；来源：状态机 mood / LLM emotion 字段 / Lua `pet.show_expression` / `POST /api/expression`
-- 资源：VPet 风格 PNG 序列帧（1000×1000 RGBA），帧时长编码在文件名 `名字_序号_时长ms.png`
+- 资源：PNG 序列帧（RGBA），帧时长编码在文件名 `名字_序号_时长ms.png`
 - 帧加载：按需加载当前动画（全量预载约需 11GB 内存，不可行），解码缩放至显示尺寸缓存，切换动画释放旧帧
 - Lua 扩展：递归加载 `scripts/` 核心框架 + pack 根 `avatar_rule.lua` + `assets/avatar/<pack>/action/**/*.lua` + `assets/avatar/<pack>/interaction/**/*.lua`；`register_action_candidate` / `Autonomy.register_rule` / `Autonomy.register_option` 提供插件化扩展点
 - 帧加载：按需加载当前动画（全量预载约需 11GB 内存，不可行），切换动画释放旧帧
@@ -43,7 +43,7 @@ Windows 平台桌面宠物，支持 TTS 语音、接入 OpenAI 兼容 LLM endpoi
 - 右下角系统托盘
 
 ## 关键设计决策
-1. 状态机规则在 Lua 中，输出两段式 status `category/variant`；回落链：`variant → Nomal → Default/Nomal`
+1. 状态机规则在 Lua 中，输出两段式 status `category/variant`；回落链：`variant → category/Nomal`
 2. LLM 输出强制 JSON schema，解析失败重试 1 次，再失败正则兜底提取纯文本（hermes agent 实测可严格遵守 JSON 指令）
 3. API key 使用 Windows DPAPI (ProtectedData) 加密存储
 4. 动画帧时长逐帧解析自文件名（默认 125ms），数字子目录按序拼接为单段动画
@@ -83,7 +83,6 @@ desq/
 ## 资源说明
 - 默认 pack：Kitsune（位于 `assets/avatar/Kitsune`）
 - 目录约定（pack）：`action/<动作>/[数字子目录/]名字_序号_时长ms.png`，`interaction/<动作>/...` 用于不可由状态机随机触发的读条行为，`expression/*.png` 为心情图标
-- info.lps（VPet 分层动画描述）暂不解析，预留
 
 ## 里程碑
 - M1 骨架：透明窗 + PNG 动画 + 拖动/置顶/托盘

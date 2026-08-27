@@ -25,9 +25,9 @@ Windows 桌宠（C# WinForms, net10.0-windows）。工作流：改代码 → 构
 
 ## 架构要点（易错）
 
-- 动画资源：avatar pack 内 VPet 风格序列帧，`assets/avatar/<pack>/action/<name>/` 与 `interaction/<name>/`，帧时长编码在文件名 `名字_序号_时长ms.png`（解析要宽松，存在 `从右边爬上000_125.png` 这类无前缀下划线命名）。数字子目录拼接为一段动画，命名子目录随机选一个
-- **绝不预加载全部帧**（2909 张 1000×1000 解码约 11GB）——Animator 按需加载、切换释放，已在 ISSUE.md 记录
-- 状态机规则由 `assets/avatar/<pack>/action/<name>/plugin.lua` 通过 `register_action_candidate` 注册，`scripts/core/state.lua` 提供 `get_status(stats, flags)` 框架（MoonSharp 沙箱）；回落链 `variant → Nomal` 在 Animator 内（legacy 的 `Default/Nomal` 全局回落已移除）
+- 动画资源：avatar pack 内 PNG 序列帧，`assets/avatar/<pack>/action/<name>/` 与 `interaction/<name>/`，帧时长编码在文件名 `名字_序号_时长ms.png`（解析要宽松，存在 `从右边爬上000_125.png` 这类无前缀下划线命名）。数字子目录拼接为一段动画，命名子目录随机选一个
+- **绝不预加载全部帧**（全量预载整包帧解码内存不可控；历史 vup 资源 2909 张 1000×1000 约 11GB，见 ISSUE.md）——Animator 按需加载、切换释放，已在 ISSUE.md 记录
+- 状态机规则由 `assets/avatar/<pack>/action/<name>/plugin.lua` 通过 `register_action_candidate` 注册，`scripts/core/state.lua` 提供 `get_status(stats, flags)` 框架（MoonSharp 沙箱）；回落链 `variant → category/Nomal` 在 Animator 内（legacy 的 `Default/Nomal` 全局回落已移除）
 - 历史 bug 勿回退：`UpdateLayeredWindow` 的 `pptDst` 必须传 NULL（否则窗口跳回左上角）；Microsoft.Data.Sqlite 连接串必须 `Pooling=False`，导出用 `VACUUM INTO`（否则文件锁 IOException）
 - UI 线程：DebugApi / HermesListener 收到的请求一律 `Form.Invoke` 封送后再碰 stats/animator/tray
 - 悬浮窗焦点：`BubbleForm` / `IconForm` / `StatusCardForm` / `ProgressForm` 统一设置 `ShowWithoutActivation` + `WS_EX_NOACTIVATE`，避免在输入对话框/其他应用前抢焦点；**`PetWindow` 也带 `WS_EX_NOACTIVATE`**（常驻窗不吃焦点，拖动靠 mouse capture 不受影响），avatar/托盘菜单经 `CaptureMenuFocus/RestoreMenuFocus`（Opening 记录前台是否对话窗、Closed 按记录 Activate 还给它）防止菜单关闭后焦点回落丢失。**绝不使用 `Form.TopMost` 属性**（setter 的 `SetWindowPos(HWND_TOPMOST)` 不带 `SWP_NOACTIVATE`，CreateHandle 时同步激活窗口，NOACTIVATE 也挡不住）：置顶一律走 `CreateParams` 的 `WS_EX_TOPMOST`，运行时切换用 `NativeMethods.SetTopMostNoActivate`；PetWindow 置顶状态为 `TopMostCurrent`/`SetTopMost`。排查焦点问题用 `Core/FocusWatch`（随 debug API 启停，前台切换写 DebugLog `focus` 模块，本进程窗体映射出类型名）
