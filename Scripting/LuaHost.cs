@@ -116,6 +116,22 @@ public sealed class LuaHost
             else _ctx.Tray.ShowBalloon(text);
         });
         t["set_status"] = (Func<string, bool>)(status => _ctx.Animator.SetStatus(status));
+        t["set_flip"] = (Action<bool, DynValue>)((flipX, flipY) =>
+        {
+            _ctx.Animator.SetFlip(flipX, flipY.Type == DataType.Boolean ? flipY.Boolean : false);
+        });
+        t["set_rotate"] = (Action<double>)(deg => _ctx.Animator.SetRotate(deg));
+        t["set_scale"] = (Action<double>)(s => _ctx.Animator.SetScale(s));
+        t["reset_transform"] = (Action)(() => _ctx.Animator.ResetTransform());
+        t["get_transform"] = (Func<DynValue>)(() =>
+        {
+            var tbl = DynValue.NewTable(_script).Table;
+            tbl.Set("flip_x", DynValue.NewBoolean(_ctx.Animator.FlipX));
+            tbl.Set("flip_y", DynValue.NewBoolean(_ctx.Animator.FlipY));
+            tbl.Set("rotate", DynValue.NewNumber(_ctx.Animator.RotationDeg));
+            tbl.Set("scale", DynValue.NewNumber(_ctx.Animator.Scale));
+            return DynValue.NewTable(tbl);
+        });
         t["set_flag"] = (Action<string, bool>)((name, value) =>
         {
             _ctx.Flags[name] = value;

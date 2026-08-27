@@ -141,6 +141,13 @@ public sealed class DebugApi : IDisposable
                 stats = _host.StatsRef.Snapshot(),
                 flags = _host.FlagsRef,
                 status = _host.AnimatorRef.CurrentStatus,
+                transform = new
+                {
+                    flip_x = _host.AnimatorRef.FlipX,
+                    flip_y = _host.AnimatorRef.FlipY,
+                    rotate = _host.AnimatorRef.RotationDeg,
+                    scale = _host.AnimatorRef.Scale
+                },
                 tts = new
                 {
                     enabled = _host.LlmConfigRef.TtsEnabled,

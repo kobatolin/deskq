@@ -4,6 +4,14 @@
 
 ## 进行中
 
+## 已完成（M25.2 avatar 镜像/旋转/缩放 + Lua 暴露）
+- [x] `Core/Animator` 新增运行时变换：`FlipX`/`FlipY`、`RotationDeg`（任意角度绕中心）、`Scale`（clamp 0.05~10），`Decode` 按需合成，包围盒自动扩大，窗口尺寸跟随
+- [x] `SetStatus` 成功切动作时自动复位恒等变换，避免残留变换污染新动画
+- [x] `Scripting/LuaHost` 暴露 `pet.set_flip(flip_x[, flip_y])` / `pet.set_rotate(deg)` / `pet.set_scale(factor)` / `pet.reset_transform()` / `pet.get_transform()`
+- [x] `Core/DebugApi` `/api/state` 增加 `transform` 字段，便于无 GUI 自动化验证
+- [x] 文档同步：LUA-API.md、DBGAPI.md、AGENTS.md
+- [x] 构建 0 警告 0 错误；冒烟：health → /api/lua/eval scale/rotate/flip/clamp/normalization → /api/state 尺寸与 transform 核对 → /api/animation 切动作自动复位 → taskkill
+
 ## 已完成（M26 legacy 模式移除）
 - [x] 删除 assets/avatar/{Default,IDEL,MOVE} 目录与 bin 副本
 - [x] AvatarPaths.Resolve 改为 pack-only（无效/空配置自动回落首个可用 pack）

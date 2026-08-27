@@ -1,6 +1,12 @@
 # PLAN - 开发步骤计划
 
-> 当前阶段：**M25.1 Lua 位置/系统接口已完成（avoid.lua 待做）**
+> 当前阶段：**M25.2 avatar 镜像/旋转/缩放 + Lua 暴露已完成（avoid.lua 待做）**
+
+## M25.2 avatar 运行时变换（镜像/旋转/缩放）
+- [x] `Animator` 新增 `FlipX`/`FlipY`、`RotationDeg`（任意角度）、`Scale`（0.05~10），`Decode` 按需合成；`SetStatus` 自动复位恒等变换
+- [x] LuaHost 暴露 `pet.set_flip` / `pet.set_rotate` / `pet.set_scale` / `pet.reset_transform` / `pet.get_transform`
+- [x] `/api/state` 加 `transform` 字段；文档同步 LUA-API.md / DBGAPI.md / AGENTS.md
+- **验收**：构建 0 警告；health → lua eval scale/rotate/flip/clamp → state 尺寸与 transform 核对 → 切动作自动复位 → taskkill
 
 ## M1 骨架（透明窗 + 动画 + 托盘）
 - [x] 初始化 .NET WinForms 项目（desq.csproj，net10.0-windows）
