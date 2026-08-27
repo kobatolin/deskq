@@ -8,7 +8,7 @@
 
 一个 Windows 桌面宠物，使用 C# WinForms 编写，由 Lua 脚本驱动的状态机控制行为，并采用 PNG 序列帧动画。
 
-它可以在桌面上待命，根据数值和时段自动切换状态，接入 OpenAI 兼容的 LLM 进行对话，通过 SAPI 或 Edge-TTS 朗读回复，并通过 Hermes/MCP 接收本地 agent 的推送通知。
+它可以在桌面上待命，根据数值和时段自动切换状态，接入 OpenAI 兼容的 LLM 进行对话，通过 SAPI 或 Edge-TTS 朗读回复，并通过面向 agent 的推送 API（随 Hermes 开发，OpenClaw 等 agent 同样可用）或 MCP 接收本地 agent 的推送通知。
 
 ## Vibe Coding 说明
 
@@ -27,7 +27,7 @@
 - Lua 扩展框架：定时器、持久 KV、自定义 FSM、位置/屏幕/系统信息探测、菜单/动作/交互/物品注册。
 - 国际化：内置 `zh-cn` 与 `en`，可通过输出目录下的 `lang/<code>.json` 补丁语言包扩展。
 - 主题换肤：`themes/<name>/theme.css` + PNG 九宫格素材。
-- Hermes 消息推送：默认监听 `127.0.0.1:12640`。
+- Agent 推送 API：默认监听 `127.0.0.1:12640`；随 Hermes 开发，OpenClaw 等其他 agent 同样适用。
 - MCP Streamable HTTP 侧载：默认监听 `127.0.0.1:12641`。
 - Debug HTTP API：默认监听 `127.0.0.1:12580`，用于自动化测试与 agent 集成。
 
@@ -60,6 +60,8 @@
 ## 构建与运行
 
 ```powershell
+git clone https://github.com/kobatolin/deskq.git
+cd deskq
 dotnet build desq.csproj
 dotnet run --project desq.csproj
 ```
@@ -114,4 +116,4 @@ dotnet publish desq.csproj -r win-x64 -c Release --self-contained
 
 源代码采用 [MIT 许可证](LICENSE)。
 
-默认 avatar pack "Kitsune" 的角色形象为作者原创人设，PNG 序列帧由该人设经 img2img AI 生成。仓库中的 item icon、主题素材等亦为作者原创作品。
+默认 avatar pack "Kitsune" 的角色形象为作者原创人设，PNG 序列帧由该人设经 img2img AI 生成。仓库中的 item icon 用 txt2img AI 生成。

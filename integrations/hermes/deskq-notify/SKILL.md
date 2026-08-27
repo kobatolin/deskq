@@ -1,8 +1,8 @@
 # deskq-notify
 
-> **注意**：若 Hermes 支持 MCP client（推荐），请改用标准 MCP 服务 `integrations/mcp/desq-pet/`（双向：可读桌宠状态、可操作动作/交互）。本 skill 仍适用于 cron/脚本等哑客户端的纯推送场景。
+> **注意**：若你的 agent（如 Hermes）支持 MCP client（推荐），请改用标准 MCP 服务 `integrations/mcp/desq-pet/`（双向：可读桌宠状态、可操作动作/交互）。本 skill 仍适用于 cron/脚本等哑客户端的纯推送场景。
 
-让 Hermes Agent 把需要通知你的消息推送到桌宠（desq）。桌宠会弹出气泡、显示表情、朗读文字，并触发 Lua 事件 `hermes`。
+让 agent（例如 Hermes 或 OpenClaw）把需要通知你的消息推送到桌宠（desq）。桌宠会弹出气泡、显示表情、朗读文字，并触发 Lua 事件 `hermes`。
 
 ## 版本协商
 
@@ -48,7 +48,7 @@ curl -s http://<desq-host>:12640/manifest -H "X-Deskq-Token: <token>"
 
 ## 网络暴露
 
-默认只监听 `127.0.0.1`。若 Hermes 位于局域网其他机器，需把 desq 的 `config.json` 改为：
+默认只监听 `127.0.0.1`。若 agent（如 Hermes）位于局域网其他机器，需把 desq 的 `config.json` 改为：
 
 ```json
 {
@@ -120,9 +120,9 @@ Windows 用户用 PowerShell 复制后可粘贴到 skill 配置中；token 本�
 
 ## 安装
 
-1. 确保 desq 正在运行，并已启用 Hermes 推送（默认开启，端口 12640）。
+1. 确保 desq 正在运行，并已启用 agent 推送（默认开启，端口 12640）。
 2. 右键托盘图标 → 选择「复制 Hermes Token」菜单，把 token 粘贴进本 skill 的 `X-Deskq-Token` 位置。
-3. 若 Hermes 在局域网其他机器，按上文修改 `hermes_bind` 并添加 URL ACL。
+3. 若 agent 在局域网其他机器，按上文修改 `hermes_bind` 并添加 URL ACL。
 4. 将本 skill 目录复制到 `~/.hermes/skills/deskq-notify/`。
 5. 在任意聊天输入 `/reload` 或重启 gateway。
 

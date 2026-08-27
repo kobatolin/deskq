@@ -8,7 +8,7 @@
 
 A Windows desktop pet written in C# WinForms, driven by a Lua-scripted state machine and animated with PNG sprite sequences.
 
-It can sit on the desktop, react to stats and time of day, chat through an OpenAI-compatible LLM endpoint, speak via SAPI or Edge-TTS, and receive push notifications from local agents through a Hermes/MCP listener.
+It can sit on the desktop, react to stats and time of day, chat through an OpenAI-compatible LLM endpoint, speak via SAPI or Edge-TTS, and receive push notifications from local agents through an agent push API (developed with Hermes; other agents such as OpenClaw work as well) or MCP.
 
 ## Vibe Coding Disclosure
 
@@ -27,7 +27,7 @@ This project is developed with AI-assisted "vibe coding". Requirements, testing 
 - Lua extension framework: timers, persistent KV store, custom FSM, position/screen/system probes, menu/action/interaction/item registration.
 - Internationalization: embedded `zh-cn` and `en`, with patch language packs under `lang/`.
 - Theming: `themes/<name>/theme.css` plus PNG nine-patch assets.
-- Hermes push listener on `127.0.0.1:12640` by default.
+- Agent push API on `127.0.0.1:12640` by default (built with Hermes; usable by other agents like OpenClaw).
 - MCP Streamable HTTP sidecar on `127.0.0.1:12641` by default.
 - Debug HTTP API on `127.0.0.1:12580` for automation and smoke tests.
 
@@ -60,6 +60,8 @@ Everything else is the .NET 10 runtime or Windows BCL. Edge-TTS is a Microsoft o
 ## Build and Run
 
 ```powershell
+git clone https://github.com/kobatolin/deskq.git
+cd deskq
 dotnet build desq.csproj
 dotnet run --project desq.csproj
 ```
@@ -104,6 +106,8 @@ See [LUA-API.md](LUA-API.md) for the full plugin API contract.
 
 ## Documentation
 
+These documents are in Chinese.
+
 - [GUIDE.md](GUIDE.md): project goals and design decisions.
 - [LUA-API.md](LUA-API.md): Lua plugin API and event contracts.
 - [DBGAPI.md](DBGAPI.md): Debug HTTP endpoints for automation and smoke tests.
@@ -114,4 +118,4 @@ See [LUA-API.md](LUA-API.md) for the full plugin API contract.
 
 The source code is released under the [MIT License](LICENSE).
 
-The default avatar pack "Kitsune" uses an original character design created by the author; the PNG sprite frames are generated from that design via img2img AI tools. Item icons and theme assets bundled in this repository are also original works by the author.
+The default avatar pack "Kitsune" uses an original character design created by the author; the PNG sprite frames are generated from that design via img2img AI tools. Item icons and theme assets bundled in this repository are generated via txt2img AI tools.

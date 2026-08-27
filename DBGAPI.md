@@ -17,7 +17,7 @@
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/health` | 探活，返回 version / uptime_sec |
-| GET | `/api/state` | 总览：stats、flags、当前动画 status、当前 expression、tts（enabled/voice/configured_voice/strip_pattern）、窗口位置/尺寸/可见/置顶、hermes（enabled/bind/port/listening/requests）、mcp（enabled/bind/port/running/pid）、shop_window（open/tab/selected/selected_inventory/scroll/hint）、inventory_window（open/tab/selected/selected_count/scroll/hint）、chat_window（open/loaded/has_older/scroll/thinking/input_chars/width/height）与 push_window（open/loaded/has_older/scroll） |
+| GET | `/api/state` | 总览：stats、flags、当前动画 status、**transform={flip_x, flip_y, rotate, scale}**、当前 expression、tts（enabled/voice/configured_voice/strip_pattern）、窗口位置/尺寸/可见/置顶、hermes（enabled/bind/port/listening/requests）、mcp（enabled/bind/port/running/pid）、shop_window（open/tab/selected/selected_inventory/scroll/hint）、inventory_window（open/tab/selected/selected_count/scroll/hint）、chat_window（open/loaded/has_older/scroll/thinking/input_chars/width/height）与 push_window（open/loaded/has_older/scroll） |
 | POST | `/api/state/eval` | 立即执行一次 Lua `get_status` 求值，返回 `{evaluated, current, mood, say}` |
 | GET | `/api/i18n` | i18n 状态：`lang`（生效语言）/ `configured`（config ui_language）/ `available`（已加载语言层）/ `missing_keys`（查找链全 miss 的 key，空=无漏翻） |
 | GET | `/api/logs?limit=N` | 内存环形日志（Lua/LLM/API 错误均在此，容量 200）；debug API 开启时 `focus` 模块记录前台窗口切换（FocusWatch 焦点诊断，排查抢焦点问题） |
@@ -43,7 +43,7 @@
 | GET | `/api/animations` | - | 可用 status 列表（两段式 category/variant；包含 action/* 与 interaction/*） |
 | POST | `/api/animation` | `{"status":"action/standing"}` | 切换动画，返回 `{applied, current}`（验证回落链） |
 | POST | `/api/say` | `{"text":"..."}` | 气泡显示 |
-| POST | `/api/notify` | `{"text":"...","emotion":"joy","emotion_duration":5,"duration":8,"tts":true}` | 推送统一管线（入 push_log + 气泡/表情/TTS/Lua hermes 事件），与 hermes `/notify` 同语义；loopback 免 token，供 MCP sidecar 使用 |
+| POST | `/api/notify` | `{"text":"...","emotion":"joy","emotion_duration":5,"duration":8,"tts":true}` | 推送统一管线（入 push_log + 气泡/表情/TTS/Lua hermes 事件），与推送接收端 `/notify` 同语义；loopback 免 token，供 MCP sidecar 使用 |
 | POST | `/api/tts` | `{"text":"..."}` | TTS 朗读（先经过滤管线：`tts_strip_pattern` 正则 → Lua `filter_tts`） |
 | GET | `/api/tts/voices` | - | 当前引擎音色列表 + 当前音色 + 配置音色（edge 引擎返回 zh/en 子集 FriendlyName） |
 | POST | `/api/tts/voice` | `{"voice":"Microsoft Zira Desktop"}` | 切换音色并写入 config.json `tts_voice`；`null`/省略恢复系统默认；未知名称 400 |
@@ -80,7 +80,7 @@ dry 模式走完整后续管线：缓存 + dialogue_log 落库 + 好感/经验 +
 | POST | `/api/shop-window` | `{"action":"open"}` | 商店窗口控制：open/close/tab/select/scroll/move；tab 需 `tab`，select 需 `id`，scroll 需 `delta`，move 需 `x`+`y`；返回窗口状态 |
 | POST | `/api/inventory-window` | `{"action":"open"}` | 仓库窗口控制：open/close/tab/select/scroll/move（参数同 shop-window）；返回窗口状态（含 selected_count） |
 | POST | `/api/chat-window` | `{"action":"open"}` | 对话窗口（含输入区）控制：open/close/scroll/older/move/resize/input/send；scroll 需 `delta`，older 向前翻页，move 需 `x`+`y`，resize 需 `width`+`height`，input 需 `text`（写入输入框），send 发送当前输入（可选 `text` 先写入、`mode` dry/real，默认 real）；返回窗口状态（loaded/has_older/scroll/thinking/input_chars/width/height；send 返回 sent/thinking/input_chars） |
-| GET | `/api/pushlog?limit=N&before_id=ID` | - | SQLite push_log（hermes 推送记录，字段 id/ts/text/emotion/tts，返回 id 升序） |
+| GET | `/api/pushlog?limit=N&before_id=ID` | - | SQLite push_log（agent 推送记录，字段 id/ts/text/emotion/tts，返回 id 升序） |
 | POST | `/api/push-window` | `{"action":"open"}` | 推送记录窗口控制（action 同 chat-window） |
 | POST | `/api/shop/buy` | `{"id":"onigiri"}` | 购买；金钱不足/未知商品 400 |
 | GET | `/api/interactions` | - | 已注册交互（按分类）+ 当前进行中项（elapsed/duration/interruptible/progress_position 进度窗位置） |
@@ -127,9 +127,9 @@ curl -s "$B/logs?limit=50"
 - `404` 路径不存在
 - `500` 内部异常（同时写入 `/api/logs`）
 
-## Hermes 消息网关推送接收端
+## Agent 推送接收端（Hermes）
 
-独立监听 `http://127.0.0.1:12640`，用于接收 Hermes agent / cron / 后台任务推送。
+独立监听 `http://127.0.0.1:12640`，面向 agent 的通用推送 API：接收任意 agent / cron / 后台任务的文字通知推送。
 
 ### 端点
 

@@ -31,6 +31,13 @@
 | `pet.set_status(status) → bool` | 强制切换动画状态（如 `"action/standing"`）。**不触发 C# `status_changed` 事件**，需要自己记冷却（见 §6 配方） |
 | `pet.get_status() → string` | 当前动画状态 |
 | `pet.show_expression(key, duration_sec?)` | 弹心情图标；不传时长用 config `expression_duration_sec`（默认 3s） |
+| `pet.set_flip(flip_x[, flip_y])` | 水平/垂直翻转当前 avatar 帧。`flip_y` 省略时只改水平轴 |
+| `pet.set_rotate(degrees)` | 按任意角度（0~360，支持负值，自动归一化）绕中心旋转当前帧；窗口尺寸跟随包围盒扩大 |
+| `pet.set_scale(factor)` | 等比缩放当前帧，factor clamp 到 `[0.05, 10]` |
+| `pet.reset_transform()` | 重置翻转/旋转/缩放回恒等状态 |
+| `pet.get_transform() → table` | 返回 `{flip_x=bool, flip_y=bool, rotate=number, scale=number}` |
+
+**变换生命周期**：所有变换是运行时状态，**不落盘**。`pet.set_status` 成功切换动作时会自动复位到恒等变换，防止旧变换污染新动画；同一动作内部持续有效，可用于 Lua 自定义动画/FSM 临时特效。
 
 ### 3.2 数值系统
 
@@ -136,7 +143,7 @@
 | `flag_changed` | `pet.set_flag` 调用后 | `name, value` |
 | `interaction_complete` | 交互正常结束（打断不触发） | `id` |
 | `chat` | LLM 回复落地入库后 | `input, reply` |
-| `hermes` | 收到 `/notify` 推送（气泡/表情/TTS 已由 C# 处理） | `text, emotion, tts` |
+| `hermes` | 收到推送 API `/notify` 推送（气泡/表情/TTS 已由 C# 处理） | `text, emotion, tts` |
 | 任意自定义 | `POST /api/lua/event {"name":..., "args":[...]}` 注入 | 按 args 展开 |
 
 ## 5. 注册点详解
@@ -403,7 +410,7 @@ end
 
 | 想要的能力 | 缺的 core API | 现状绕行 |
 |---|---|---|
-| 主动 TTS 朗读 | `pet.speak(text)` | 只有 `pet.say` 气泡；TTS 只跟随 LLM 回复 / hermes 推送（tts=true）/ 交互 LLM 结束台词自动触发 |
+| 主动 TTS 朗读 | `pet.speak(text)` | 只有 `pet.say` 气泡；TTS 只跟随 LLM 回复 / agent 推送（tts=true）/ 交互 LLM 结束台词自动触发 |
 | 主动调 LLM | `pet.ask_llm(...)` | 无；LLM 只能由用户对话/交互 end_say 触发 |
 | 开/关 UI 窗口 | `pet.open_window(...)` | 无 Lua 入口 |
 | 读任意 config 键 | 白名单只有 §3.9 列的 11 个 | 无 |
