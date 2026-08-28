@@ -2,6 +2,13 @@
 
 > 阶段：M25.1 Lua 位置/系统接口已完成；避让脚本（avoid.lua）待做
 
+## 已完成（每日运势占卜插件）
+- [x] 新建 `assets/avatar/Kitsune/interaction/fortune/` 插件：读条 6s 交互，归入「娱乐」分组，复用 `action/peeking` 动画
+- [x] 每日一次限制：`store_get("fortune_last_day")` + `fortune_daily` flag + `require_flag` 菜单灰显「条件未满足」
+- [x] 抽签概率与奖励：大吉 5% 金钱 +50、中吉 25% 金钱 +20、小吉 40% 心情 +10、凶 25% 饭团 +1、彩蛋「运势：狐狸」5% 金钱 +88/好感 +5
+- [x] 双语 lang（zh-cn/en），start_say 按好感度分层，result 台词池随机
+- [x] 验证：构建 0 警告；`/api/interactions` 注册正确；API 触发多次覆盖小吉/凶/狐狸等档，金钱/心情/物品奖励均正确结算；重复触发被拒；`/api/i18n` missing_keys 空；en 模式下菜单显示 "Daily Fortune"、禁用提示 "Requirement not met"
+
 ## 进行中
 
 - [x] 把 `icon_256x256.ico` / `icon_64x64.ico` 打包进 `desq.exe`

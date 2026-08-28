@@ -2,6 +2,14 @@
 
 > 当前阶段：**M25.2 avatar 镜像/旋转/缩放 + Lua 暴露已完成（avoid.lua 待做）**
 
+## 每日运势占卜插件（已完成）
+- [x] 新建 `assets/avatar/Kitsune/interaction/fortune/`：plugin.lua + `lang/zh-cn.json` + `lang/en.json`
+- [x] 读条交互 `fun/fortune`，duration=6s，复用 `action/peeking` 动画，start_emotion="stare"
+- [x] 每日限制：`fortune_last_day` 持久 KV + `fortune_daily` flag，跨天时 `pet.on("tick")` 重新置 flag，`require_flag` 让菜单项灰显
+- [x] 抽签与奖励：`math.random(100)` 分 5 档，结算走 `pet.add_stat` / `pet.give_item`，台词/表情在 `run` 回调触发
+- [x] 双语文案，start_say 按 default/know/friend/love 分层
+- [x] 验收：构建 0 警告；Debug API 注册/抽签/重复禁用/missing_keys 全过
+
 ## M25.2 avatar 运行时变换（镜像/旋转/缩放）
 - [x] `Animator` 新增 `FlipX`/`FlipY`、`RotationDeg`（任意角度）、`Scale`（0.05~10），`Decode` 按需合成；`SetStatus` 自动复位恒等变换
 - [x] LuaHost 暴露 `pet.set_flip` / `pet.set_rotate` / `pet.set_scale` / `pet.reset_transform` / `pet.get_transform`

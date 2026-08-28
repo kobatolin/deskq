@@ -1,0 +1,45 @@
+{
+  "title": "Daily Fortune",
+  "already_today": "You've already drawn today's fortune. Come back tomorrow~",
+  "start_say.default": [
+    "Let me see what today's fortune looks like~",
+    "Close your eyes and draw a fortune slip"
+  ],
+  "start_say.know": [
+    "I'll take a look at today's fortune for you~",
+    "Just a moment, I'm sensing today's luck"
+  ],
+  "start_say.friend": [
+    "Hehe, let's draw one for you~",
+    "I'm curious about your luck today"
+  ],
+  "start_say.love": [
+    "I'll watch over your fortune today~",
+    "Let's pray and draw a fortune for you"
+  ],
+  "result.daikichi": [
+    "Daikichi! Everything goes well today, money +50~",
+    "Wow, great blessing! Here's a 50 gold gift for you!",
+    "Your luck is soaring! Daikichi, take these 50 gold~"
+  ],
+  "result.chukichi": [
+    "Chukichi~ A modest gain, money +20",
+    "Chukichi. Steady progress, today is still good",
+    "Fortune is gently rising, here's 20 gold~"
+  ],
+  "result.shokichi": [
+    "Shokichi. Your mood will get better~",
+    "Shokichi is still lucky, keep smiling today",
+    "Shokichi delivered: mood +10"
+  ],
+  "result.kyou": [
+    "Kyou... Don't be sad, have an onigiri +1 and try again!",
+    "Today's a bit unlucky, here's an onigiri to warm you up~",
+    "Even Kyou is okay, onigiri +1, luck returns when you're full"
+  ],
+  "result.kitsune": [
+    "Fortune: Fox! A special blessing from the fox spirit~ money +88, favorability +5",
+    "Oh, you drew the hidden slip 'Fortune: Fox'! Take 88 gold and 5 favorability",
+    "Fox power! The easter egg 'Fortune: Fox' descends, money +88, favorability +5"
+  ]
+}
