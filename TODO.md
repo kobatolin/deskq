@@ -4,6 +4,12 @@
 
 ## 进行中
 
+- [x] 把 `icon_256x256.ico` / `icon_64x64.ico` 打包进 `desq.exe`
+  - [x] csproj：`ApplicationIcon` + `EmbeddedResource`
+  - [x] `PetWindow` 加载 256 图标
+  - [x] `TrayService` 加载 64 图标
+  - [x] 构建 0 警告 + Debug API 冒烟通过
+
 ## 已完成（M25.2 avatar 镜像/旋转/缩放 + Lua 暴露）
 - [x] `Core/Animator` 新增运行时变换：`FlipX`/`FlipY`、`RotationDeg`（任意角度绕中心）、`Scale`（clamp 0.05~10），`Decode` 按需合成，包围盒自动扩大，窗口尺寸跟随
 - [x] `SetStatus` 成功切动作时自动复位恒等变换，避免残留变换污染新动画

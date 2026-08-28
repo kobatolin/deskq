@@ -9,7 +9,13 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>desq</RootNamespace>
     <AssemblyName>desq</AssemblyName>
+    <ApplicationIcon>icon\icon_256x256.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="icon\icon_256x256.ico" />
+    <EmbeddedResource Include="icon\icon_64x64.ico" />
+  </ItemGroup>
 
   <ItemGroup>
     <EmbeddedResource Include="lang\*.json" />

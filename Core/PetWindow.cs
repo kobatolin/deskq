@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
@@ -185,6 +186,12 @@ public sealed class PetWindow : Form
         var screen = Screen.PrimaryScreen!.WorkingArea;
         Location = new Point(screen.Right - 200, screen.Bottom - 200);
         Size = new Size(150, 150);
+
+        // Load the embedded 256x256 icon for the window/Alt-Tab; the application icon is set via ApplicationIcon in the project file.
+        using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("desq.icon.icon_256x256.ico")!)
+        {
+            Icon = new Icon(stream);
+        }
 
         _llmConfig = LlmConfig.Load(Path.Combine(AppContext.BaseDirectory, "config.json"));
         _llmConfig.Save();

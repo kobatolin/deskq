@@ -1,3 +1,5 @@
+using System.Reflection;
+
 namespace desq.Core;
 
 public sealed class TrayService : IDisposable
@@ -67,10 +69,11 @@ public sealed class TrayService : IDisposable
         menu.Items.Add(_separator);
         menu.Items.Add(I18n.T("tray.exit"), null, (_, _) => Application.Exit());
 
+        using var iconStream = Assembly.GetExecutingAssembly().GetManifestResourceStream("desq.icon.icon_64x64.ico")!;
         _icon = new NotifyIcon
         {
             Text = "desq",
-            Icon = SystemIcons.Application,
+            Icon = new Icon(iconStream),
             Visible = true,
             ContextMenuStrip = menu
         };
