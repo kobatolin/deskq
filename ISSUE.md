@@ -2,6 +2,12 @@
 
 > 格式：`[日期] 标题` → 现象 / 原因 / 解决方案 / 状态
 
+[2026-08-28] MCP 局域网访问返回 421 Invalid Host
+- 现象：局域网中的 MCP 调用方访问 `http://<deskq-host>:12641/mcp` 时返回 `421 Invalid Host`，提示 Host header must be localhost:12641 or 127.0.0.1:12641
+- 原因：`integrations/mcp/desq-pet/server.py` 调用 `mcp.streamable_http_app(json_response=True, stateless_http=True)` 时未传 `host`，MCP Python SDK 默认使用 `127.0.0.1`，并为 localhost 监听自动开启 DNS rebinding 保护，只允许 `127.0.0.1:*` / `localhost:*` / `[::1]:*` 的 Host 头；虽然 `Core/McpSidecar.cs` 已通过 `DESKQ_MCP_BIND` 把实际监听地址（如 `0.0.0.0` 或具体 LAN IP）注入 sidecar，但 Python 侧未将该地址同步给 SDK
+- 解决方案：在 `server.py` 中调用 `mcp.streamable_http_app(..., host=BIND)`，让 SDK 的 DNS rebinding 保护与 `DESKQ_MCP_BIND` 保持一致；局域网暴露时不再强制 localhost-only 保护
+- 状态：已修复
+
 [2026-08-26] i18n 插件 lang 目录被 Animator 当作帧目录，avatar 不可见
 - 现象：i18n 改造后 avatar 本体消失（心情图标/气泡正常），状态停在 Default/Nomal、窗口保持 150×150 不随帧尺寸
 - 原因：插件语言目录 `assets/avatar/<pack>/{action,interaction}/<name>/lang/` 位于动画变体目录内；`Animator.LoadFrames` 把除 `diff` 外的所有子目录当作子动画段（非纯数字命名时随机选一），可能选中 `lang/`（只有 JSON 无 PNG）→ 帧列表为空 → `SetStatus` 失败 → 停在无帧的默认状态。`TrayService` 状态测试菜单同样把 pack 根的 `lang/` 列为伪状态分类

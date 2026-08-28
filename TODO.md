@@ -30,6 +30,12 @@
 - [ ] 气泡字体、大小 config.json
 - [ ] 交互->读条如sleeping->打断 后，似乎状态机立马切走了，看不到被打断之后的动作
 
+## 已完成（MCP 局域网 421 Invalid Host 修复）
+- [x] `integrations/mcp/desq-pet/server.py`：`streamable_http_app(json_response=True, stateless_http=True, host=BIND)`，使 SDK 的 DNS rebinding 保护与 `DESKQ_MCP_BIND` 一致，避免局域网 IP 触发 127.0.0.1-only 保护而返回 421
+- [x] 更新 `integrations/mcp/desq-pet/README.md` 环境变量说明
+- [x] ISSUE.md 记录本 bug
+- [x] 验证：构建 0 警告；POST /mcp initialize 与 tools/list 在 `Host: 192.168.0.105:12641` 下成功返回；localhost Host 头仍正常
+
 ## 已完成（M25.1 Lua 位置/屏幕/系统接口暴露）
 - [x] pet.get_pos/set_pos/screen/screens/is_dragging/foreground_window/sys_info（C# 只暴露原始能力，行为逻辑留 Lua）
 - [x] Core/SystemProbe：后台线程采样 cpu（GetSystemTimes 差值）/ram（GlobalMemoryStatusEx）缓存快照；config `sys_probe_interval_ms`（默认 2000，下限 500，LlmConfig 解析+Save+get_config_num+/api/config 全链）

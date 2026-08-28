@@ -265,8 +265,14 @@ class BearerAndHealthMiddleware:
 def main() -> None:
     import uvicorn
 
+    # 必须将实际监听地址传给 streamable_http_app(host=...)，
+    # 否则 SDK 默认按 127.0.0.1 开启 DNS rebinding 保护，
+    # 导致局域网 IP 访问时返回 421 Invalid Host。
+    # Pass the real bind address to streamable_http_app(host=...) so the SDK
+    # does not default to 127.0.0.1-only DNS rebinding protection, which would
+    # reject LAN IPs with 421 Invalid Host.
     app = BearerAndHealthMiddleware(
-        mcp.streamable_http_app(json_response=True, stateless_http=True), TOKEN)
+        mcp.streamable_http_app(json_response=True, stateless_http=True, host=BIND), TOKEN)
     print(f"desq-pet MCP server: http://{BIND}:{PORT}/mcp "
           f"(auth={'on' if TOKEN else 'off'}) upstream={API_BASE}", flush=True)
     uvicorn.run(app, host=BIND, port=PORT, log_level="warning")

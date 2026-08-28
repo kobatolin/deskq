@@ -83,7 +83,7 @@ python server.py
 
 | 变量 | 默认 | 说明 |
 |---|---|---|
-| `DESKQ_MCP_BIND` | `127.0.0.1` | 监听地址 |
+| `DESKQ_MCP_BIND` | `127.0.0.1` | 监听地址；同时作为 `streamable_http_app(host=...)` 参数传入 SDK，避免局域网访问时触发 127.0.0.1-only 的 DNS rebinding 保护（421 Invalid Host） |
 | `DESKQ_MCP_PORT` | `12641` | 监听端口 |
 | `DESKQ_API_BASE` | `http://127.0.0.1:12580/api` | deskq Debug API 基地址 |
 | `DESKQ_MCP_TOKEN` | 空 | Bearer token（空则跳过校验，仅限 loopback） |
