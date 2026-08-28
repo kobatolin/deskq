@@ -76,25 +76,30 @@ dotnet publish desq.csproj -r win-x64 -c Release --self-contained
 
 ## 快速配置
 
-首次运行会在 exe 目录生成 `config.json`。常用字段示例：
+发布包附带了一份干净的离线模板 `config.template.json`，与可执行文件在同一目录。将其复制/重命名为 `config.json` 即可使用安全的默认配置：
 
 ```json
 {
-  "base_url": "https://api.openai.com/v1",
-  "model": "gpt-4o-mini",
+  "base_url": "http://localhost:8642/v1",
+  "model": "hermes-agent",
+  "api_mode": "responses",
+  "conversation": "desq",
   "api_key_enc": "",
-  "api_mode": "chat",
   "tts_enabled": true,
   "tts_engine": "sapi",
   "ui_theme": "default",
-  "ui_language": "zh-cn",
-  "avatar_pack": "Kitsune"
+  "ui_language": null,
+  "avatar_pack": "Kitsune",
+  "debug_api_enabled": false,
+  "hermes_enabled": false,
+  "mcp_enabled": false
 }
 ```
 
 - `api_key` 经 Windows DPAPI 加密后存为 `api_key_enc`，请勿直接写入明文 key。
 - `api_mode` 可为 `chat`（无状态）或 `responses`（服务端维护会话，由 Hermes 提供）。
 - `tts_engine` 可为 `sapi`（本地）或 `edge`（在线）。
+- 所有联网监听功能（`debug_api_enabled`、`hermes_enabled`、`mcp_enabled`）默认均为 `false`，需要 Debug API、Agent 推送或 MCP 时再手动开启。
 
 ## 扩展
 

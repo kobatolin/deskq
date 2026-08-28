@@ -76,25 +76,30 @@ The executable is `bin\Debug\net10.0-windows\desq.exe` (or `publish\` after publ
 
 ## Configuration Quick Start
 
-The first run creates `config.json` next to the executable. Common fields:
+The release package includes a clean offline template `config.template.json` next to the executable. Copy or rename it to `config.json` to use the safe default settings:
 
 ```json
 {
-  "base_url": "https://api.openai.com/v1",
-  "model": "gpt-4o-mini",
+  "base_url": "http://localhost:8642/v1",
+  "model": "hermes-agent",
+  "api_mode": "responses",
+  "conversation": "desq",
   "api_key_enc": "",
-  "api_mode": "chat",
   "tts_enabled": true,
   "tts_engine": "sapi",
   "ui_theme": "default",
-  "ui_language": "zh-cn",
-  "avatar_pack": "Kitsune"
+  "ui_language": null,
+  "avatar_pack": "Kitsune",
+  "debug_api_enabled": false,
+  "hermes_enabled": false,
+  "mcp_enabled": false
 }
 ```
 
 - `api_key` is encrypted with Windows DPAPI and stored as `api_key_enc`; never commit plain keys.
 - `api_mode` can be `chat` (stateless) or `responses` (server-side conversation maintained by Hermes).
 - `tts_engine` can be `sapi` (local) or `edge` (online).
+- All network listeners (`debug_api_enabled`, `hermes_enabled`, `mcp_enabled`) are set to `false` by default. Set them to `true` when you want to enable Debug API, agent push, or MCP.
 
 ## Extending
 
