@@ -28,7 +28,7 @@
 | API | 说明 |
 |---|---|
 | `pet.say(text)` | 弹对话气泡；Bubble 服务未就绪时回落托盘气球 |
-| `pet.set_status(status) → bool` | 强制切换动画状态（如 `"action/standing"`）。**不触发 C# `status_changed` 事件**，需要自己记冷却（见 §6 配方） |
+| `pet.set_status(status) → bool` | 强制切换动画状态（如 `"action/standing"`）。成功即触发 `status_changed` 事件（经 `Animator.StatusChanged` 咽喉点），`_last_<status>` 冷却自动记账，无需手动处理 |
 | `pet.get_status() → string` | 当前动画状态 |
 | `pet.show_expression(key, duration_sec?)` | 弹心情图标；不传时长用 config `expression_duration_sec`（默认 3s） |
 | `pet.set_flip(flip_x[, flip_y])` | 水平/垂直翻转当前 avatar 帧。`flip_y` 省略时只改水平轴 |
@@ -139,7 +139,7 @@
 |---|---|---|
 | `startup` | 启动完成（Lua 全部加载后） | - |
 | `tick` | 每 30 秒 | `dt`（=30） |
-| `status_changed` | **状态机**切换状态（Lua `set_status` 不触发） | `status` |
+| `status_changed` | 一切成功的状态切换（状态机自动 / Lua `set_status` / 交互 / 商店 / 托盘 / API） | `status` |
 | `flag_changed` | `pet.set_flag` 调用后 | `name, value` |
 | `interaction_complete` | 交互正常结束（打断不触发） | `id` |
 | `chat` | LLM 回复落地入库后 | `input, reply` |
@@ -297,7 +297,9 @@ Autonomy.register_option("comfort", {   -- flag ∈ comfort/work/bored（内置�
 })
 ```
 
-**辅助函数**（写自定义 rule 时用）：`Autonomy.now()` / `is_holding()` / `hold_for(sec)` / `rule_cooldown_ok(key, sec)` / `mark_rule_cooldown(key)` / `mark_status_cooldown(status)` / `global_cooldown_ok()` / `mark_global_cooldown()` / `random_pick(list)` / `weighted_pick(list, favorability)` / `start_interaction(cat, id, rule, detail, s)` / `apply_fallback(fb, rule, detail, s, hold_sec)` / `try_interaction_or_fallback(opt, rule, detail, s, hold_sec)` / `log_decision(rule, detail, s)` / `option_count(flag)`。
+**辅助函数**（写自定义 rule 时用）：`Autonomy.now()` / `is_holding()` / `decision_blocked()` / `hold_for(sec)` / `rule_cooldown_ok(key, sec)` / `mark_rule_cooldown(key)` / `global_cooldown_ok()` / `mark_global_cooldown()` / `random_pick(list)` / `weighted_pick(list, favorability)` / `start_interaction(cat, id, rule, detail, s)` / `apply_fallback(fb, rule, detail, s, hold_sec)` / `try_interaction_or_fallback(opt, rule, detail, s, hold_sec)` / `log_decision(rule, detail, s)` / `option_count(flag)`。
+
+`decision_blocked()` 是 state.lua 与 autonomy 共用的决策闸门（`_fsm_active` 或 hold 锁生效时为 true）；`fallback.status` 的 `_last_<status>` 冷却由 `pet.set_status` 自动记账，无需手动写。
 
 规则每 tick（30s）评估：交互中、hold 锁中、全局冷却中（`autonomy_cooldown_sec`）都跳过。
 
@@ -357,7 +359,7 @@ Fsm.active("cooking_show")   -- bool
 
 - `ctx = { name, data }`：`data` 是该 FSM 运行期的 scratch 表（内存态），on_enter/on_tick/on_event 之间共享
 - **让位协议**：任一 FSM active 时 `_fsm_active` 置位，`state.lua` 的 `get_status` 直接返回当前状态（候选评分/sticky/jitter/say 全部休眠），autonomy 主循环早退；动画完全由 FSM 的 `status` 字段 + `pet.set_status` 驱动
-- **冷却刷新**：最后一个 FSM stop 时自动把当前状态记入 `_last_<status>` 冷却、重启 autonomy 全局冷却（`_autonomy_last_any`）——FSM 期间的 `set_status` 不触发 `status_changed`，不刷新的话交还后主状态机会按陈旧冷却立即跳变
+- **冷却刷新**：最后一个 FSM stop 时自动重启 autonomy 全局冷却（`_autonomy_last_any`）——FSM 期间 autonomy 未决策，时间戳陈旧，不刷新的话交还后 autonomy 会立即动作。`_last_<status>` 无需刷新：FSM 期间的 `pet.set_status` 经咽喉点自动记账
 - `on_enter` 里允许直接 `Fsm.stop`/`Fsm.transition`（重入安全，后续定时器不再调度）
 - 同名 FSM 同时只能跑一个实例；多个不同名 FSM 可并行（`_fsm_active` 按引用计数语义，最后一个 stop 才交还）
 
@@ -392,7 +394,7 @@ end
 ```lua
 pet.set_status("interaction/eating")
 pet.set_num("_autonomy_hold_until", pet.time_now() + 30)  -- hold 30 秒
-pet.set_num("_last_" .. "interaction/eating", pet.time_now())  -- 记冷却（set_status 不触发 status_changed）
+-- _last_<status> 冷却已由 set_status 自动记账（status_changed 经 Animator.StatusChanged 咽喉点对一切成功切换触发）
 ```
 
 **多阶段任务链**：`quest_x_stage1` → `quest_x_stage2` 用 flag 串联，菜单/交互/on_use 回调里推进：

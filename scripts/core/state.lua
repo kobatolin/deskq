@@ -78,14 +78,9 @@ end
 -- ========== Main function ==========
 
 function get_status(stats, flags, current, opts)
-    -- Custom FSM takeover: candidate framework sleeps, state is driven by the Fsm framework via pet.set_status
-    if pet.get_flag("_fsm_active") then
-        return { status = current ~= "" and current or "action/standing" }
-    end
-
-    -- Autonomy hold lock: after autonomy acts, lock for a period to prevent StateMachine from immediately overriding
-    local hold_until = pet.get_num("_autonomy_hold_until")
-    if type(hold_until) == "number" and pet.time_now() < hold_until then
+    -- Shared decision gate: scripted takeover (FSM) or autonomy hold lock -> candidate framework sleeps,
+    -- state is driven externally (Fsm framework / autonomy fallback via pet.set_status)
+    if Autonomy.decision_blocked() then
         return { status = current ~= "" and current or "action/standing" }
     end
 

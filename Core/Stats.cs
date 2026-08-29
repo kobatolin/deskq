@@ -18,19 +18,37 @@ public sealed class Stats : IDisposable
     public double Energy
     {
         get => _energy;
-        set { _energy = Math.Clamp(value, 0.0, MaxStat); Changed?.Invoke(); }
+        set
+        {
+            var v = Math.Clamp(value, 0.0, MaxStat);
+            if (v == _energy) return;
+            _energy = v;
+            Changed?.Invoke();
+        }
     }
 
     public double Mood
     {
         get => _mood;
-        set { _mood = Math.Clamp(value, 0.0, MaxStat); Changed?.Invoke(); }
+        set
+        {
+            var v = Math.Clamp(value, 0.0, MaxStat);
+            if (v == _mood) return;
+            _mood = v;
+            Changed?.Invoke();
+        }
     }
 
     public double Favorability
     {
         get => _favorability;
-        set { _favorability = Math.Clamp(value, 0.0, MaxStat); Changed?.Invoke(); }
+        set
+        {
+            var v = Math.Clamp(value, 0.0, MaxStat);
+            if (v == _favorability) return;
+            _favorability = v;
+            Changed?.Invoke();
+        }
     }
 
     public int Money
@@ -38,7 +56,9 @@ public sealed class Stats : IDisposable
         get => _money;
         set
         {
-            _money = Math.Max(0, value);
+            var v = Math.Max(0, value);
+            if (v == _money) return;
+            _money = v;
             Changed?.Invoke();
         }
     }
@@ -50,7 +70,9 @@ public sealed class Stats : IDisposable
         get => _exp;
         set
         {
-            _exp = Math.Max(0, value);
+            var v = Math.Max(0, value);
+            if (v == _exp) return;
+            _exp = v;
             while (_exp >= ExpToNext)
             {
                 _exp -= ExpToNext;

@@ -2,6 +2,18 @@
 
 > 格式：`[日期] 标题` → 现象 / 原因 / 解决方案 / 状态
 
+[2026-08-29] 交互结束后桌宠停在 interaction 画面直到全局冷却过期
+- 现象：交互（读条）完成后，桌宠不切换回正常 action，保持交互时的动画最长约 60 秒
+- 原因：`InteractionService.FinishActive` 虽已 `SuppressFor(Zero)` + `Evaluate()` 交还状态机，但 `Evaluate` 内的 C# 全局冷却（`state_switch_cooldown_sec`，默认 60s）会拦截切换（交互开始走手动 `SetStatus`，不刷新 `_lastSwitchAt`，冷却窗口可能仍在）；autonomy 路径下 `_autonomy_return_idle` 还会先在 `get_status` 里被消费、随后切换被冷却拦住，回 idle 机会被白吞
+- 解决方案：`StateMachine.Evaluate(bool ignoreGlobalCooldown = false)`；`FinishActive` 改调 `Evaluate(ignoreGlobalCooldown: true)`——交互本身已独占整个 duration，结束边界是天然决策点，绕过冷却一次；切换成功后 `_lastSwitchAt` 照常刷新，后续冷却语义不变
+- 状态：已修复（构建 0 警告；冷却窗口内完成短交互后立即切回 action/* 验证通过）
+
+[2026-08-29] 决策权分散：状态切换冷却记账多处重复、Stats.Changed 逐次全量评分
+- 现象（静态 review 发现，非线上 bug）：①`_last_<status>` 冷却在 state.lua（status_changed 处理器）、autonomy.lua（`mark_status_cooldown`）、fsm.lua（stop 刷新）三处手写，根因是 Lua 侧 `pet.set_status` 不触发 `status_changed`；②`_fsm_active` 与 `_autonomy_hold_until` 两个让位检查在 state.lua 和 autonomy.lua 各抄一份；③`Stats.Changed` 每次 setter 直接触发 `Evaluate`，`tick_enhanced` 每 30s 的 2~3 次 `add_stat` 造成 2~3 次全量 Lua 评分，且首次评分读到「energy 已更新、mood 未更新」的撕裂快照；④`LuaHost.EvalStatus` 保留已死代码的 string 兼容返回
+- 解决方案：①`status_changed` 发射点下沉到 `Animator.StatusChanged` 咽喉点（一切成功切换——自动/手动/Lua set_status/交互/商店/API——都触发），`mark_status_cooldown` 及 3 个插件调用全删，fsm.lua stop 只保留 `_autonomy_last_any` 重启；②抽出共享闸门 `Autonomy.decision_blocked()`（`_fsm_active` or hold 锁），state.lua 与 autonomy 主循环共用，is_interacting/全局冷却保持 autonomy 独有；③`Stats.Changed` 经 1s 去抖定时器合批后 Evaluate，Stats 五个 setter 加「clamp 后值未变不发 Changed」guard；④EvalStatus 只认 table 返回
+- 语义变化（已确认接受）：手动/交互/API 切换现在也写 `_last_<status>`，带 `cooldown_sec` 的 candidate（eating 120s、sleeping/napping 300s）在手动使用后同样进入冷却；C# 侧 `_lastSwitchAt` 全局冷却语义不变
+- 状态：已修复（构建 0 警告；/api/animation 手动切换后 `_last_action/sitting` 自动记账、`apply_fallback` 自动记账+hold、Fsm start/stop 闸门与 `_autonomy_last_any` 刷新、hold 锁期间 /api/state/eval 早退均验证通过；/api/i18n 无 missing-key）
+
 [2026-08-28] MCP 局域网访问返回 421 Invalid Host
 - 现象：局域网中的 MCP 调用方访问 `http://<deskq-host>:12641/mcp` 时返回 `421 Invalid Host`，提示 Host header must be localhost:12641 or 127.0.0.1:12641
 - 原因：`integrations/mcp/desq-pet/server.py` 调用 `mcp.streamable_http_app(json_response=True, stateless_http=True)` 时未传 `host`，MCP Python SDK 默认使用 `127.0.0.1`，并为 localhost 监听自动开启 DNS rebinding 保护，只允许 `127.0.0.1:*` / `localhost:*` / `[::1]:*` 的 Host 头；虽然 `Core/McpSidecar.cs` 已通过 `DESKQ_MCP_BIND` 把实际监听地址（如 `0.0.0.0` 或具体 LAN IP）注入 sidecar，但 Python 侧未将该地址同步给 SDK

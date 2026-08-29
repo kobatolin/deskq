@@ -44,13 +44,11 @@ Autonomy.register_rule({
             pet.set_status("interaction/sleeping")
             pet.add_stat("energy", 20)
             pet.say(FORCE_SLEEP_SAY)
-            Autonomy.mark_status_cooldown("interaction/sleeping")
         else
             Autonomy.hold_for(120)
             pet.set_status("interaction/study_napping")
             pet.add_stat("energy", 10)
             pet.say(NAP_SAY)
-            Autonomy.mark_status_cooldown("interaction/study_napping")
         end
         Autonomy.mark_rule_cooldown("sleep")
         Autonomy.mark_global_cooldown()

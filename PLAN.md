@@ -2,6 +2,11 @@
 
 > 当前阶段：**M25.2 avatar 镜像/旋转/缩放 + Lua 暴露已完成（avoid.lua 待做）**
 
+## 决策权收敛重构（已完成）
+- [x] 咽喉点：`status_changed` 走 `Animator.StatusChanged`（一切成功切换触发），`mark_status_cooldown` 全删，fsm stop 仅重启 `_autonomy_last_any`
+- [x] 共享闸门 `Autonomy.decision_blocked()`；Stats.Changed 1s 去抖 + setter 无变化 guard；EvalStatus 只认 table
+- [x] 验收：构建 0 警告 + 调试 API 全链路（手动切换记账/fallback 记账+hold/Fsm 交还/eval 早退/missing_keys 空）
+
 ## 每日运势占卜插件（已完成）
 - [x] 新建 `assets/avatar/Kitsune/interaction/fortune/`：plugin.lua + `lang/zh-cn.json` + `lang/en.json`
 - [x] 读条交互 `fun/fortune`，duration=6s，复用 `action/peeking` 动画，start_emotion="stare"

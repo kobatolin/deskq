@@ -75,7 +75,6 @@ Autonomy.register_rule({
         pet.set_flag("_autonomy_starving", false)
         Autonomy.hold_for(50)
         Autonomy.mark_rule_cooldown("eat")
-        Autonomy.mark_status_cooldown("interaction/eating")
         Autonomy.mark_global_cooldown()
         Autonomy.log_decision("P1_eat", "fallback instant item=" .. food.id, s)
         return true

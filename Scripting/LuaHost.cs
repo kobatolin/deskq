@@ -615,7 +615,7 @@ public sealed class LuaHost
     }
 
     /// <summary>
-    /// Evaluate get_status. Accepts two return shapes: string (status only) or table {status=..., mood=..., say=...}.
+    /// Evaluate get_status. The only accepted return shape is a table {status=..., mood=..., say=...}.
     /// The third/fourth arguments are the current status and an options table (sticky/jitter) respectively.
     /// </summary>
     public (string? Status, string? Mood, string? Say) EvalStatus(string? current = null)
@@ -630,7 +630,6 @@ public sealed class LuaHost
 
             var result = _script.Call(fn, BuildStatsTable(), BuildFlagsTable(),
                 current ?? string.Empty, opts);
-            if (result.Type == DataType.String) return (result.String, null, null);
             if (result.Type == DataType.Table)
             {
                 var t = result.Table;

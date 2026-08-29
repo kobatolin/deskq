@@ -349,9 +349,10 @@ public sealed class InteractionService : IDisposable
         _timer.Stop();
         _active = null;
         _progressForm?.Close();
-        // After an interaction ends, lift the StateMachine suppression so the state machine switches back to action/* immediately instead of sticking on the interaction/* image
+        // After an interaction ends, lift the StateMachine suppression so the state machine switches back to action/* immediately instead of sticking on the interaction/* image.
+        // The interaction itself occupied the pet for its full duration, so this boundary bypasses the global switch cooldown once.
         _stateMachine?.SuppressFor(TimeSpan.Zero);
-        _stateMachine?.Evaluate();
+        _stateMachine?.Evaluate(ignoreGlobalCooldown: true);
     }
 
     private void PositionProgress()

@@ -29,6 +29,12 @@ Autonomy = {
     now = now,
     is_holding = is_holding,
 
+    -- Shared decision gate: true while a scripted takeover (FSM) or an autonomy hold lock is active.
+    -- Both state.lua's get_status and the autonomy main loop must yield when this returns true.
+    decision_blocked = function()
+        return pet.get_flag("_fsm_active") or is_holding()
+    end,
+
     hold_for = function(sec)
         pet.set_num("_autonomy_hold_until", now() + sec)
     end,
@@ -37,11 +43,6 @@ Autonomy = {
 
     mark_rule_cooldown = function(key)
         pet.set_num("_autonomy_last_" .. key, now())
-    end,
-
-    mark_status_cooldown = function(status)
-        -- Lua-side set_status does not fire the C# status_changed event, so get_status's _last_<status> cooldown would be missed
-        pet.set_num("_last_" .. status, now())
     end,
 
     mark_global_cooldown = function()
@@ -105,7 +106,6 @@ Autonomy = {
         if fb.status then
             pet.set_status(fb.status)
             if fb.say then pet.say(fb.say) end
-            Autonomy.mark_status_cooldown(fb.status)
         elseif fb.say then
             pet.say(fb.say)
         end
@@ -319,9 +319,8 @@ Autonomy.register_rule({
 -- ========== Main loop ==========
 
 local function autonomy_check()
-    if pet.get_flag("_fsm_active") then return end
+    if Autonomy.decision_blocked() then return end
     if pet.is_interacting() then return end
-    if is_holding() then return end
     if not global_cooldown_ok() then return end
 
     local s = pet.get_stats()

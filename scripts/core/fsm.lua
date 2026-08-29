@@ -2,7 +2,8 @@
 -- Content: Fsm.define/start/stop/transition/current/active; timeout transitions use pet.after,
 --       on_tick uses pet.every; state nodes can be persisted via persist (pet.store) and restored after restart;
 --       while active sets flag _fsm_active so the main state machine (state.lua) and autonomy yield;
---       when all FSMs stop, refreshes the main state machine cooldown (current state's _last_ timestamp + autonomy global cooldown restart)
+--       when all FSMs stop, restarts the autonomy global cooldown (per-state _last_ timestamps are
+--       already recorded automatically: pet.set_status fires status_changed via Animator.StatusChanged)
 -- Depends: pet.* (incl. after/every/cancel_timer/store_*) / Events (scripts/core/events.lua);
 --       numeric for loops only (MoonSharp ipairs/pairs limitations)
 
@@ -175,13 +176,9 @@ function Fsm.stop(name)
     pet.log("fsm: stop " .. name)
     if #ACTIVE == 0 then
         pet.set_flag("_fsm_active", false)
-        -- Refresh main state machine cooldown: set_status during the FSM does not fire status_changed,
-        -- so _last_<status> and the autonomy global cooldown are stale; reset them all here
-        -- to avoid the candidate framework jumping immediately on a stale cooldown and autonomy firing right away
-        local cur = pet.get_status()
-        if cur and cur ~= "" then
-            pet.set_num("_last_" .. cur, pet.time_now())
-        end
+        -- Restart the autonomy global cooldown: no autonomy decisions fired during the FSM, so the
+        -- timestamp is stale and autonomy would act immediately after handover. Per-state _last_
+        -- cooldowns need no refresh: the FSM's own pet.set_status calls fired status_changed.
         pet.set_num("_autonomy_last_any", pet.time_now())
         pet.log(pet.t("log.fsm.all_stopped"))
     end

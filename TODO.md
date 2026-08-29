@@ -2,6 +2,15 @@
 
 > 阶段：M25.1 Lua 位置/系统接口已完成；避让脚本（avoid.lua）待做
 
+## 已完成（决策权收敛重构，2026-08-29）
+- [x] `status_changed` 发射点下沉到 `Animator.StatusChanged` 咽喉点（一切成功切换都触发，`_last_<status>` 自动记账）；删除 `Autonomy.mark_status_cooldown` 及 autonomy/3 插件调用；fsm.lua stop 只保留 `_autonomy_last_any` 重启
+- [x] 共享决策闸门 `Autonomy.decision_blocked()`（`_fsm_active` or hold 锁），state.lua 与 autonomy 主循环接入
+- [x] `Stats.Changed` → 1s 去抖定时器合批后 Evaluate；Stats 五个 setter 加「值未变不发 Changed」guard
+- [x] `LuaHost.EvalStatus` 删除 string 兼容返回，只认 table
+- [x] 交互结束边界修复：`FinishActive` 调 `Evaluate(ignoreGlobalCooldown: true)`，交互完成后立即交还状态机切换回 action/*，不再被 C# 全局冷却拦在 interaction 画面
+- [x] 文档同步：LUA-API.md / AGENTS.md / GUIDE.md / ISSUE.md（语义变化已记录）
+- [x] 验证：构建 0 警告；手动切换/apply_fallback/Fsm 起停/hold 锁早退/missing_keys/chat dry 全过；冷却窗口内完成交互立即切回 action/*（日志证实普通 eval 的 skip 冷却路径不受影响）
+
 ## 已完成（每日运势占卜插件）
 - [x] 新建 `assets/avatar/Kitsune/interaction/fortune/` 插件：读条 6s 交互，归入「娱乐」分组，复用 `action/peeking` 动画
 - [x] 每日一次限制：`store_get("fortune_last_day")` + `fortune_daily` flag + `require_flag` 菜单灰显「条件未满足」

@@ -42,7 +42,6 @@ Autonomy.register_rule({
         pet.add_stat("energy", 10)
         pet.say(NAP_SAY)
         Autonomy.mark_rule_cooldown("sleep")
-        Autonomy.mark_status_cooldown("interaction/study_napping")
         Autonomy.mark_global_cooldown()
         Autonomy.log_decision("P3_nap", "fallback instant", s)
         return true

@@ -13,6 +13,8 @@ public sealed class StateMachine : IDisposable
     private readonly BubbleService? _bubble;
     private readonly LlmConfig _config;
     private readonly System.Windows.Forms.Timer _timer;
+    private readonly System.Windows.Forms.Timer _changedDebounceTimer;
+    private bool _evalPending;
     private readonly Random _rng = new();
     private DateTime _suppressUntil = DateTime.MinValue;
     private DateTime _lastSayAt = DateTime.MinValue;
@@ -20,6 +22,7 @@ public sealed class StateMachine : IDisposable
     private string? _lastMood;
 
     public TimeSpan EvalInterval { get; } = TimeSpan.FromSeconds(5);
+    public TimeSpan ChangedDebounceInterval { get; } = TimeSpan.FromSeconds(1);
 
     public StateMachine(LuaHost lua, Animator animator, Stats stats,
         ExpressionService? expression = null, BubbleService? bubble = null,
@@ -36,7 +39,23 @@ public sealed class StateMachine : IDisposable
             Interval = (int)EvalInterval.TotalMilliseconds
         };
         _timer.Tick += (_, _) => Evaluate();
-        _stats.Changed += Evaluate;
+        // Stat changes coalesce through a short debounce: burst writes (e.g. the Lua tick applying
+        // energy+mood together) trigger a single Evaluate on a settled snapshot instead of one per setter.
+        _changedDebounceTimer = new System.Windows.Forms.Timer
+        {
+            Interval = (int)ChangedDebounceInterval.TotalMilliseconds
+        };
+        _changedDebounceTimer.Tick += (_, _) =>
+        {
+            _changedDebounceTimer.Stop();
+            if (!_evalPending) return;
+            _evalPending = false;
+            Evaluate();
+        };
+        _stats.Changed += OnStatsChanged;
+        // Single chokepoint: every successful status switch (auto/manual/interaction/Lua set_status)
+        // flows through Animator.StatusChanged, so the Lua status_changed event fires for all of them.
+        _animator.StatusChanged += status => _lua.Emit("status_changed", status);
     }
 
     public void Start() => _timer.Start();
@@ -45,9 +64,20 @@ public sealed class StateMachine : IDisposable
     public void SuppressFor(TimeSpan duration) =>
         _suppressUntil = DateTime.Now + duration;
 
+    private void OnStatsChanged()
+    {
+        _evalPending = true;
+        _changedDebounceTimer.Stop();
+        _changedDebounceTimer.Start();
+    }
+
     public (string? Status, string? Mood, string? Say) PeekStatus() => _lua.EvalStatus(_animator.CurrentStatus);
 
-    public void Evaluate()
+    /// <param name="ignoreGlobalCooldown">
+    /// Pass true at natural decision boundaries that already occupied the pet (interaction end):
+    /// the global switch cooldown would otherwise strand the pet on the finished interaction's image.
+    /// </param>
+    public void Evaluate(bool ignoreGlobalCooldown = false)
     {
         if (DateTime.Now < _suppressUntil) return;
         var (status, mood, say) = _lua.EvalStatus(_animator.CurrentStatus);
@@ -68,7 +98,7 @@ public sealed class StateMachine : IDisposable
         if (changed)
         {
             var cooldown = TimeSpan.FromSeconds(_config.StateSwitchCooldownSec);
-            if (cooldown > TimeSpan.Zero && DateTime.Now < _lastSwitchAt + cooldown)
+            if (!ignoreGlobalCooldown && cooldown > TimeSpan.Zero && DateTime.Now < _lastSwitchAt + cooldown)
             {
                 var remain = (int)Math.Ceiling((_lastSwitchAt + cooldown - DateTime.Now).TotalSeconds);
                 DebugLog.Info("state",
@@ -80,7 +110,6 @@ public sealed class StateMachine : IDisposable
             if (_animator.SetStatus(status))
             {
                 _lastSwitchAt = DateTime.Now;
-                _lua.Emit("status_changed", status);
                 LogStateChange(oldStatus, status);
                 if (!string.IsNullOrEmpty(say) && _rng.NextDouble() < _config.StateSayChance)
                 {
@@ -125,5 +154,9 @@ public sealed class StateMachine : IDisposable
         DebugLog.Info("state", sb.ToString().TrimEnd());
     }
 
-    public void Dispose() => _timer.Dispose();
+    public void Dispose()
+    {
+        _timer.Dispose();
+        _changedDebounceTimer.Dispose();
+    }
 }
