@@ -2,6 +2,37 @@
 
 > 阶段：M25.1 Lua 位置/系统接口已完成；避让脚本（avoid.lua）待做
 
+## 计划（PetWindow 清理，三阶段渐进）
+
+> 背景：`Core/PetWindow.cs` 1067 行堆积 13 种职责（组合根接线 ~160 行 / NativeMethods ~140 / 聊天管线 ~180 / 子窗口单例 ~90 / 窗口本体 ~150 / 托盘动态菜单 ~55 / 数据命令 ~55 / XxxRef 定位器 ~35 / 通知管线 / TTS 文本管线 / 配置写操作 / 生命周期 / 交互 LLM 台词）。每阶段独立提交、独立验证（构建 0 警告 + Debug API 冒烟）。
+
+### 阶段 0：零风险机械拆分（纯移动，不改行为）——已完成 2026-08-29
+- [x] `NativeMethods` 移出为独立文件 `Core/NativeMethods.cs`（FocusWatch 等也在用，本就通用）——立即 -140 行
+- [x] 剩余按职责切 partial class：
+  - [x] `PetWindow.cs`：窗口本体行为（OnFrame layered bitmap / 拖拽 / hover 卡片 / CreateParams / TopMost / ResetPosition）+ 字段与 Ref 访问器
+  - [x] `PetWindow.Facade.cs`：HandleNotify 推送管线 / SayViaBubble / SpeakViaTts / TTS 文本管线 / 配置写操作
+  - [x] `PetWindow.Chat.cs`：聊天管线（SubmitChatAsync / ApiChatAsync / ApiChatWindowSendAsync / ApplyAssistantReply / MatchKey / GetActionStatuses / EffectiveSystemPrompt / BuildStatusContext / InteractionLlmSayAsync / SetApiKey）
+  - [x] `PetWindow.Windows.cs`：四个子窗口单例（Open/Close × 4）+ CaptureMenuFocus/RestoreMenuFocus + RecordPosition
+  - [x] `PetWindow.Menus.cs`：RebuildDynamicMenus / RebuildInventoryMenu
+  - [x] `PetWindow.Data.cs`：SaveState / ExportData / ImportData / ResetStats / ClearDialogueLog / ClearPushLog
+  - [x] `PetWindow.Lifecycle.cs`：ctor 组合根接线 + OnShown（debugapi/hermes/mcp 启动）+ OnFormClosing（14 个 Dispose）
+- [x] 顺手按 M24 约定补英文 section 注释（ctor 接线区域补全分段注释）
+- [x] 验证：构建 0 警告 + 冒烟（health/state/chat dry/交互 walk→完成回 action/sitting/missing_keys 空）
+
+### 阶段 1：职责外移（挪到本该归属处，每步独立提交）——已完成 2026-08-29
+- [x] 托盘动态菜单构建（RebuildDynamicMenus/RebuildInventoryMenu）→ `TrayService.BindDynamicMenus` + `RebuildDynamicMenus`（Inventory.Changed 订阅内移）；删除 PetWindow.Menus.cs
+- [x] TTS 文本管线 → `Tts/TtsTextPipeline.Prepare(text, stripPattern, luaFilter, maxChars)`（desq.Tts 本就引用 Core.DebugLog/I18n，方向一致）；PetWindow.Facade 只留 SpeakFiltered 薄壳
+- [x] `MatchKey` → `Llm/LlmReplyKeyMatcher.Match`，PetWindow.Chat 两处调用点直改
+- [x] 数据管理命令 → `Core/DataCommands`（构造注入 Persistence/Stats/flags/store + balloon 回调）；PetWindow.Data.cs 删除，SaveState 调用点（定时器/交互结算/OnFormClosing）改 `_data.SaveState()`
+- [x] 验证：构建 0 警告；回归 health/state/chat dry/shop buy→库存菜单重建/inventory use→eating 交互/walk 交互完成回 action/sitting/missing_keys 空/日志无 WARN
+- [x] 成果：PetWindow 1067 行单文件 → 主文件 177 行 + Chat 207 + Lifecycle 280 + Windows 118 + Facade 58（+ NativeMethods 146 / DataCommands 79 / TtsTextPipeline 38 / LlmReplyKeyMatcher 24）
+
+### 阶段 2（可选，单独评估）：组合根从 Form 剥离
+- [ ] 新建非 Form 的 `Core/AppHost`：构造全部服务 + 回填接线（StateMachineRef/EmotionShower 等 setter 注入改有序构造）+ 只读访问器
+- [ ] `PetWindow` 退化为「窗口本体 + 接收 AppHost」；`XxxRef` 属性群收敛到 AppHost
+- [ ] `DebugApi`/`HermesListener` 从 `(PetWindow host)` 改为 `(AppHost host, Form marshal)`——牵涉 DebugApi 约 50 个 `_host.` 访问点，工作量最大
+- [ ] 目标：新增子系统不再撑爆 PetWindow/DebugApi
+
 ## 已完成（决策权收敛重构，2026-08-29）
 - [x] `status_changed` 发射点下沉到 `Animator.StatusChanged` 咽喉点（一切成功切换都触发，`_last_<status>` 自动记账）；删除 `Autonomy.mark_status_cooldown` 及 autonomy/3 插件调用；fsm.lua stop 只保留 `_autonomy_last_any` 重启
 - [x] 共享决策闸门 `Autonomy.decision_blocked()`（`_fsm_active` or hold 锁），state.lua 与 autonomy 主循环接入

@@ -176,6 +176,81 @@ public sealed class TrayService : IDisposable
         menu.Items.Insert(menu.Items.IndexOf(_separator), voiceMenu);
     }
 
+    // ===== Dynamic menus (interaction categories / shop items / inventory), rebuilt from live data =====
+    private InteractionService? _interactions;
+    private ShopService? _shop;
+    private Inventory? _inventory;
+    private Action? _openInventory;
+
+    /// <summary>Wire the data sources for dynamic menus; subscribes to Inventory.Changed internally.</summary>
+    public void BindDynamicMenus(InteractionService interactions, ShopService shop, Inventory inventory,
+        Action openInventory)
+    {
+        _interactions = interactions;
+        _shop = shop;
+        _inventory = inventory;
+        _openInventory = openInventory;
+        inventory.Changed += RebuildInventoryMenu;
+    }
+
+    public void RebuildDynamicMenus()
+    {
+        if (_interactions == null || _shop == null || _inventory == null || _openInventory == null) return;
+
+        foreach (var (category, defs) in _interactions.All)
+        {
+            var menu = new ToolStripMenuItem(I18n.TextOr("interaction_category." + category, category));
+            foreach (var def in defs)
+            {
+                var id = def.Id;
+                menu.DropDownItems.Add($"{def.Title}（{def.DurationSec}s）", null,
+                    (_, _) => _interactions.Start(category, id));
+            }
+            SetDynamicMenu($"interaction:{category}",
+                menu.DropDownItems.Count > 0 ? menu : null);
+        }
+
+        var shopMenu = new ToolStripMenuItem(I18n.T("tray.shop"));
+        foreach (var (kind, kindTitle) in new[] { ("food", I18n.T("kind.food")), ("gift", I18n.T("kind.gift")), ("tool", I18n.T("kind.tool")) })
+        {
+            var group = new ToolStripMenuItem(kindTitle);
+            foreach (var item in _shop.Items.Where(i => i.Kind == kind))
+            {
+                var id = item.Id;
+                group.DropDownItems.Add(I18n.T("fmt.price_gold", item.Title, item.Price), null,
+                    (_, _) => _shop.Buy(id));
+            }
+            if (group.DropDownItems.Count > 0) shopMenu.DropDownItems.Add(group);
+        }
+        SetDynamicMenu("shop", shopMenu.DropDownItems.Count > 0 ? shopMenu : null);
+
+        RebuildInventoryMenu();
+    }
+
+    private void RebuildInventoryMenu()
+    {
+        if (_shop == null || _inventory == null || _openInventory == null) return;
+
+        var menu = new ToolStripMenuItem(I18n.T("tray.inventory"));
+        menu.DropDownItems.Add(I18n.T("tray.open_inventory"), null, (_, _) => _openInventory());
+        if (_inventory.Items.Count > 0) menu.DropDownItems.Add(new ToolStripSeparator());
+        foreach (var (id, count) in _inventory.Items)
+        {
+            var def = _shop.Find(id);
+            var title = def?.Title ?? id;
+            if (def?.Kind == "food")
+            {
+                var itemId = id;
+                menu.DropDownItems.Add($"{title} ×{count}", null, (_, _) => _shop.UseItem(itemId));
+            }
+            else
+            {
+                menu.DropDownItems.Add(new ToolStripMenuItem($"{title} ×{count}") { Enabled = false });
+            }
+        }
+        SetDynamicMenu("inventory", menu.DropDownItems.Count > 0 ? menu : null);
+    }
+
     public void SetDynamicMenu(string key, ToolStripMenuItem? menu)
     {
         var strip = _icon.ContextMenuStrip!;
