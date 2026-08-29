@@ -5,7 +5,7 @@ namespace desq.Core;
 
 public sealed class AvatarMenuService
 {
-    private readonly PetWindow _anchor;
+    private readonly AppHost _host;
     private readonly Stats _stats;
     private readonly InteractionService _interactions;
     private readonly ShopService _shop;
@@ -18,12 +18,12 @@ public sealed class AvatarMenuService
     private readonly Action _onShowPushLog;
     private readonly ContextMenuStrip _menu;
 
-    public AvatarMenuService(PetWindow anchor, Stats stats, InteractionService interactions,
+    public AvatarMenuService(AppHost host, Stats stats, InteractionService interactions,
         ShopService shop, TrayService tray, Action onChat, Func<bool> chatBusy,
         Action onOpenShop, Inventory inventory, Action onOpenInventory,
         Action onShowPushLog)
     {
-        _anchor = anchor;
+        _host = host;
         _stats = stats;
         _interactions = interactions;
         _shop = shop;
@@ -35,9 +35,9 @@ public sealed class AvatarMenuService
         _onOpenInventory = onOpenInventory;
         _onShowPushLog = onShowPushLog;
         _menu = new ContextMenuStrip();
-        // remember whether focus was on the chat window before the menu opens, and give it back after close (see PetWindow.RestoreMenuFocus)
-        _menu.Opening += (_, _) => _anchor.CaptureMenuFocus();
-        _menu.Closed += (_, _) => _anchor.RestoreMenuFocus();
+        // remember whether focus was on the chat window before the menu opens, and give it back after close (see AppHost.RestoreMenuFocus)
+        _menu.Opening += (_, _) => _host.CaptureMenuFocus();
+        _menu.Closed += (_, _) => _host.RestoreMenuFocus();
     }
 
     public void Show(Control control, Point location)

@@ -2,25 +2,25 @@ namespace desq.Core;
 
 // Singleton management for the four child windows (shop / inventory / chat / push log),
 // plus the menu focus capture/restore pair used by avatar and tray menus.
-public sealed partial class PetWindow
+public sealed partial class AppHost
 {
     private Ui.ShopWindow? _shopWindow;
     private Ui.InventoryWindow? _inventoryWindow;
     private Ui.ChatWindow? _chatWindow;
     private Ui.ChatLogWindow? _pushLogWindow;
 
-    internal Ui.ShopWindow? ShopWindowRef => _shopWindow is { IsDisposed: false } ? _shopWindow : null;
-    internal Ui.InventoryWindow? InventoryWindowRef =>
+    internal Ui.ShopWindow? ShopWindow => _shopWindow is { IsDisposed: false } ? _shopWindow : null;
+    internal Ui.InventoryWindow? InventoryWindow =>
         _inventoryWindow is { IsDisposed: false } ? _inventoryWindow : null;
-    internal Ui.ChatWindow? ChatWindowRef =>
+    internal Ui.ChatWindow? ChatWindow =>
         _chatWindow is { IsDisposed: false } ? _chatWindow : null;
-    internal Ui.ChatLogWindow? PushLogWindowRef =>
+    internal Ui.ChatLogWindow? PushLogWindow =>
         _pushLogWindow is { IsDisposed: false } ? _pushLogWindow : null;
 
     /// <summary>Open the shop window (activate and bring to top if already open); singleton tracked by _shopWindow</summary>
     internal void OpenShopWindow()
     {
-        if (ShopWindowRef is { } open)
+        if (ShopWindow is { } open)
         {
             open.Activate();
             return;
@@ -32,12 +32,12 @@ public sealed partial class PetWindow
     }
 
     /// <summary>Close the shop window (no-op if not open)</summary>
-    internal void CloseShopWindow() => ShopWindowRef?.Close();
+    internal void CloseShopWindow() => ShopWindow?.Close();
 
     /// <summary>Open the inventory window (activate and bring to top if already open); singleton tracked by _inventoryWindow</summary>
     internal void OpenInventoryWindow()
     {
-        if (InventoryWindowRef is { } open)
+        if (InventoryWindow is { } open)
         {
             open.Activate();
             return;
@@ -49,12 +49,12 @@ public sealed partial class PetWindow
     }
 
     /// <summary>Close the inventory window (no-op if not open)</summary>
-    internal void CloseInventoryWindow() => InventoryWindowRef?.Close();
+    internal void CloseInventoryWindow() => InventoryWindow?.Close();
 
     /// <summary>Open the chat window (activate and bring to top if already open); singleton tracked by _chatWindow</summary>
     internal void OpenChatWindow()
     {
-        if (ChatWindowRef is { } open)
+        if (ChatWindow is { } open)
         {
             open.Activate();
             return;
@@ -66,7 +66,7 @@ public sealed partial class PetWindow
     }
 
     /// <summary>Close the chat window (no-op if not open)</summary>
-    internal void CloseChatWindow() => ChatWindowRef?.Close();
+    internal void CloseChatWindow() => ChatWindow?.Close();
 
     // ===== Menu focus capture/restore =====
     // avatar/tray menus are ToolStripDropDown (activatable windows); after a menu closes, Windows returns
@@ -78,7 +78,7 @@ public sealed partial class PetWindow
 
     internal void CaptureMenuFocus()
     {
-        _chatFocusBeforeMenu = ChatWindowRef is { Visible: true } w &&
+        _chatFocusBeforeMenu = ChatWindow is { Visible: true } w &&
                                NativeMethods.GetForegroundWindow() == w.Handle;
     }
 
@@ -86,13 +86,13 @@ public sealed partial class PetWindow
     {
         if (!_chatFocusBeforeMenu) return;
         _chatFocusBeforeMenu = false;
-        if (ChatWindowRef is { Visible: true } w) w.Activate();
+        if (ChatWindow is { Visible: true } w) w.Activate();
     }
 
     /// <summary>Open the push log window (activate and bring to top if already open); singleton tracked by _pushLogWindow</summary>
     internal void OpenPushLogWindow()
     {
-        if (PushLogWindowRef is { } open)
+        if (PushLogWindow is { } open)
         {
             open.Activate();
             return;
@@ -105,14 +105,14 @@ public sealed partial class PetWindow
     }
 
     /// <summary>Close the push log window (no-op if not open)</summary>
-    internal void ClosePushLogWindow() => PushLogWindowRef?.Close();
+    internal void ClosePushLogWindow() => PushLogWindow?.Close();
 
     /// <summary>Tray "record position": save the current position as the default startup position</summary>
-    public void RecordPosition()
+    internal void RecordPosition()
     {
-        _llmConfig.WindowX = Location.X;
-        _llmConfig.WindowY = Location.Y;
+        _llmConfig.WindowX = Window.Location.X;
+        _llmConfig.WindowY = Window.Location.Y;
         _llmConfig.Save();
-        _tray.ShowBalloon(I18n.T("balloon.position_recorded", Location.X, Location.Y));
+        _tray.ShowBalloon(I18n.T("balloon.position_recorded", Window.Location.X, Window.Location.Y));
     }
 }

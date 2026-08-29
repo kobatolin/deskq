@@ -30,7 +30,7 @@ public sealed class ChatWindow : ChatLogWindow
         public POINT Reserved, MaxSize, MaxPosition, MinTrackSize, MaxTrackSize;
     }
 
-    private readonly PetWindow _host;
+    private readonly Core.AppHost _host;
     private readonly LlmConfig _config;
     private readonly TextBox _input;
     private readonly System.Windows.Forms.Timer _dotsTimer;
@@ -51,7 +51,7 @@ public sealed class ChatWindow : ChatLogWindow
     private readonly Color _hintColor;
     private readonly Font _fontInput, _fontSend, _fontHint;
 
-    public ChatWindow(PetWindow host, Persistence persistence, ThemeManager themes, LlmConfig config)
+    public ChatWindow(Core.AppHost host, Persistence persistence, ThemeManager themes, LlmConfig config)
         : base(DialogueSource(persistence) with
         {
             Title = I18n.T("chat.title"),

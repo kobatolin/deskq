@@ -2,7 +2,7 @@ namespace desq.Core;
 
 // Facade surface consumed by DebugApi / HermesListener / TrayService: the unified push pipeline,
 // bubble/TTS helpers, and config write operations.
-public sealed partial class PetWindow
+public sealed partial class AppHost
 {
     internal void SayViaBubble(string text, int? duration = null) => _bubble.Show(text, duration);
     internal void SpeakViaTts(string text) => SpeakFiltered(text);
@@ -12,7 +12,7 @@ public sealed partial class PetWindow
     internal void HandleNotify(string text, string? emotion, int? emotionDuration, int? duration, bool tts)
     {
         _persistence.AppendPushLog(text, emotion, tts);
-        Invoke(() =>
+        Window.Invoke(() =>
         {
             SayViaBubble(text, duration);
             if (!string.IsNullOrWhiteSpace(emotion))

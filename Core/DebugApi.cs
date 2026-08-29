@@ -24,11 +24,11 @@ public sealed class DebugApi : IDisposable
     };
 
     private readonly HttpListener _listener = new();
-    private readonly PetWindow _host;
+    private readonly AppHost _host;
     private readonly CancellationTokenSource _cts = new();
     private Task? _loop;
 
-    public DebugApi(PetWindow host, int port)
+    public DebugApi(AppHost host, int port)
     {
         _host = host;
         _listener.Prefixes.Add($"http://127.0.0.1:{port}/");
@@ -138,48 +138,48 @@ public sealed class DebugApi : IDisposable
         if (method == "GET" && path == "/api/state")
             return Ui(() => new
             {
-                stats = _host.StatsRef.Snapshot(),
-                flags = _host.FlagsRef,
-                status = _host.AnimatorRef.CurrentStatus,
+                stats = _host.Stats.Snapshot(),
+                flags = _host.Flags,
+                status = _host.Animator.CurrentStatus,
                 transform = new
                 {
-                    flip_x = _host.AnimatorRef.FlipX,
-                    flip_y = _host.AnimatorRef.FlipY,
-                    rotate = _host.AnimatorRef.RotationDeg,
-                    scale = _host.AnimatorRef.Scale
+                    flip_x = _host.Animator.FlipX,
+                    flip_y = _host.Animator.FlipY,
+                    rotate = _host.Animator.RotationDeg,
+                    scale = _host.Animator.Scale
                 },
                 tts = new
                 {
-                    enabled = _host.LlmConfigRef.TtsEnabled,
-                    voice = _host.TtsRef.CurrentVoice,
-                    configured_voice = _host.LlmConfigRef.TtsVoice,
-                    strip_pattern = _host.LlmConfigRef.TtsStripPattern
+                    enabled = _host.LlmConfig.TtsEnabled,
+                    voice = _host.Tts.CurrentVoice,
+                    configured_voice = _host.LlmConfig.TtsVoice,
+                    strip_pattern = _host.LlmConfig.TtsStripPattern
                 },
                 window = new
                 {
-                    x = _host.Location.X,
-                    y = _host.Location.Y,
-                    width = _host.Width,
-                    height = _host.Height,
-                    visible = _host.Visible,
-                    topmost = _host.TopMostCurrent
+                    x = _host.Window.Location.X,
+                    y = _host.Window.Location.Y,
+                    width = _host.Window.Width,
+                    height = _host.Window.Height,
+                    visible = _host.Window.Visible,
+                    topmost = _host.Window.TopMostCurrent
                 },
-                expression = _host.ExpressionsRef.Current,
+                expression = _host.Expressions.Current,
                 hermes = new
                 {
-                    enabled = _host.LlmConfigRef.HermesEnabled ?? true,
-                    bind = _host.LlmConfigRef.HermesBind,
-                    port = _host.LlmConfigRef.HermesPort,
-                    listening = _host.HermesListenerRef != null,
-                    requests = _host.HermesListenerRef?.RequestCount ?? 0
+                    enabled = _host.LlmConfig.HermesEnabled ?? true,
+                    bind = _host.LlmConfig.HermesBind,
+                    port = _host.LlmConfig.HermesPort,
+                    listening = _host.HermesListener != null,
+                    requests = _host.HermesListener?.RequestCount ?? 0
                 },
                 mcp = new
                 {
-                    enabled = _host.LlmConfigRef.McpEnabled ?? true,
-                    bind = _host.LlmConfigRef.McpBind,
-                    port = _host.LlmConfigRef.McpPort,
-                    running = _host.McpSidecarRef?.Running ?? false,
-                    pid = _host.McpSidecarRef?.Pid
+                    enabled = _host.LlmConfig.McpEnabled ?? true,
+                    bind = _host.LlmConfig.McpBind,
+                    port = _host.LlmConfig.McpPort,
+                    running = _host.McpSidecar?.Running ?? false,
+                    pid = _host.McpSidecar?.Pid
                 },
                 shop_window = ShopWindowState(),
                 inventory_window = InventoryWindowState(),
@@ -188,11 +188,11 @@ public sealed class DebugApi : IDisposable
             });
 
         if (method == "GET" && path == "/api/expressions")
-            return Ui(() => _host.ExpressionsRef.Available.Select(kv => new
+            return Ui(() => _host.Expressions.Available.Select(kv => new
             {
                 key = kv.Key,
                 desc = kv.Value,
-                has_icon = _host.ExpressionsRef.HasIcon(kv.Key)
+                has_icon = _host.Expressions.HasIcon(kv.Key)
             }).ToList());
 
         if (method == "POST" && path == "/api/expression")
@@ -203,24 +203,24 @@ public sealed class DebugApi : IDisposable
                 d.ValueKind == JsonValueKind.Number ? d.GetInt32() : null;
             return Ui(() =>
             {
-                _host.ExpressionsRef.Show(key, duration);
+                _host.Expressions.Show(key, duration);
                 return new
                 {
-                    shown = _host.ExpressionsRef.Current,
-                    duration = duration ?? _host.ExpressionsRef.DefaultDurationSec
+                    shown = _host.Expressions.Current,
+                    duration = duration ?? _host.Expressions.DefaultDurationSec
                 };
             });
         }
 
         if (method == "GET" && path == "/api/stats")
-            return Ui(() => _host.StatsRef.Snapshot());
+            return Ui(() => _host.Stats.Snapshot());
 
         if (method == "POST" && path == "/api/stats")
         {
             var doc = RequireBody(body);
             return Ui(() =>
             {
-                var s = _host.StatsRef;
+                var s = _host.Stats;
                 if (doc.TryGetProperty("energy", out var e)) s.Energy = e.GetInt32();
                 if (doc.TryGetProperty("mood", out var m)) s.Mood = m.GetInt32();
                 if (doc.TryGetProperty("favorability", out var f)) s.Favorability = f.GetInt32();
@@ -232,7 +232,7 @@ public sealed class DebugApi : IDisposable
         }
 
         if (method == "GET" && path == "/api/flags")
-            return Ui(() => _host.FlagsRef.ToDictionary(kv => kv.Key, kv => kv.Value));
+            return Ui(() => _host.Flags.ToDictionary(kv => kv.Key, kv => kv.Value));
 
         if (method == "POST" && path == "/api/flags")
         {
@@ -241,7 +241,7 @@ public sealed class DebugApi : IDisposable
             var value = doc.TryGetProperty("value", out var v) && v.GetBoolean();
             return Ui(() =>
             {
-                _host.FlagsRef[name] = value;
+                _host.Flags[name] = value;
                 return new { name, value };
             });
         }
@@ -249,11 +249,11 @@ public sealed class DebugApi : IDisposable
         if (method == "DELETE" && path.StartsWith("/api/flags/"))
         {
             var name = path["/api/flags/".Length..];
-            return Ui(() => new { removed = _host.FlagsRef.Remove(name) });
+            return Ui(() => new { removed = _host.Flags.Remove(name) });
         }
 
         if (method == "GET" && path == "/api/store")
-            return Ui(() => _host.StoreRef.ToDictionary(
+            return Ui(() => _host.Store.ToDictionary(
                 kv => kv.Key, kv => Scripting.LuaHost.DecodeStoreRaw(kv.Value)));
 
         if (method == "POST" && path == "/api/store")
@@ -272,7 +272,7 @@ public sealed class DebugApi : IDisposable
                 throw new ApiError(400, I18n.T("api.value_too_long"));
             return Ui(() =>
             {
-                _host.StoreRef[name] = raw;
+                _host.Store[name] = raw;
                 return new { name, value = Scripting.LuaHost.DecodeStoreRaw(raw) };
             });
         }
@@ -280,11 +280,11 @@ public sealed class DebugApi : IDisposable
         if (method == "DELETE" && path.StartsWith("/api/store/"))
         {
             var name = path["/api/store/".Length..];
-            return Ui(() => new { removed = _host.StoreRef.Remove(name) });
+            return Ui(() => new { removed = _host.Store.Remove(name) });
         }
 
         if (method == "GET" && path == "/api/animations")
-            return _host.AnimatorRef.AvailableStatuses;
+            return _host.Animator.AvailableStatuses;
 
         if (method == "POST" && path == "/api/animation")
         {
@@ -292,8 +292,8 @@ public sealed class DebugApi : IDisposable
             var status = RequireString(doc, "status");
             return Ui(() => new
             {
-                applied = _host.AnimatorRef.SetStatus(status),
-                current = _host.AnimatorRef.CurrentStatus
+                applied = _host.Animator.SetStatus(status),
+                current = _host.Animator.CurrentStatus
             });
         }
 
@@ -337,9 +337,9 @@ public sealed class DebugApi : IDisposable
         if (method == "GET" && path == "/api/tts/voices")
             return Ui(() => new
             {
-                voices = _host.TtsRef.GetVoices(),
-                current = _host.TtsRef.CurrentVoice,
-                configured = _host.LlmConfigRef.TtsVoice
+                voices = _host.Tts.GetVoices(),
+                current = _host.Tts.CurrentVoice,
+                configured = _host.LlmConfig.TtsVoice
             });
 
         if (method == "POST" && path == "/api/tts/voice")
@@ -352,10 +352,10 @@ public sealed class DebugApi : IDisposable
             return Ui(() =>
             {
                 if (!string.IsNullOrWhiteSpace(voice) &&
-                    !_host.TtsRef.GetVoices().Contains(voice, StringComparer.OrdinalIgnoreCase))
+                    !_host.Tts.GetVoices().Contains(voice, StringComparer.OrdinalIgnoreCase))
                     throw new ApiError(400, I18n.T("api.unknown_voice", voice));
                 var applied = _host.SetTtsVoice(voice);
-                return new { applied, current = _host.TtsRef.CurrentVoice };
+                return new { applied, current = _host.Tts.CurrentVoice };
             });
         }
 
@@ -370,12 +370,12 @@ public sealed class DebugApi : IDisposable
         }
 
         if (method == "GET" && path == "/api/chat/cache")
-            return _host.ChatCacheRef.Messages;
+            return _host.ChatCache.Messages;
 
         if (method == "GET" && path == "/api/prompt")
             return Ui(() => new
             {
-                user_prompt = _host.LlmConfigRef.UserPrompt,
+                user_prompt = _host.LlmConfig.UserPrompt,
                 effective = _host.EffectiveSystemPrompt()
             });
 
@@ -389,23 +389,23 @@ public sealed class DebugApi : IDisposable
             return Ui(() =>
             {
                 _host.SetUserPrompt(prompt);
-                return new { applied = true, user_prompt = _host.LlmConfigRef.UserPrompt };
+                return new { applied = true, user_prompt = _host.LlmConfig.UserPrompt };
             });
         }
 
         if (method == "GET" && path == "/api/hover-card")
             return Ui(() =>
             {
-                var bounds = _host.StatusCardRef.CardBounds;
+                var bounds = _host.StatusCard.CardBounds;
                 return new
                 {
-                    visible = _host.StatusCardRef.Visible,
+                    visible = _host.StatusCard.Visible,
                     bounds = bounds == null
                         ? null
                         : new { x = bounds.Value.X, y = bounds.Value.Y,
                                 width = bounds.Value.Width, height = bounds.Value.Height },
-                    theme = _host.StatusCardRef.ThemeName,
-                    data = _host.StatusCardRef.CurrentData()
+                    theme = _host.StatusCard.ThemeName,
+                    data = _host.StatusCard.CurrentData()
                 };
             });
 
@@ -415,21 +415,21 @@ public sealed class DebugApi : IDisposable
             var visible = doc.TryGetProperty("visible", out var v) && v.GetBoolean();
             return Ui(() =>
             {
-                if (visible) _host.StatusCardRef.Show();
-                else _host.StatusCardRef.Hide();
-                return new { visible = _host.StatusCardRef.Visible };
+                if (visible) _host.StatusCard.Show();
+                else _host.StatusCard.Hide();
+                return new { visible = _host.StatusCard.Visible };
             });
         }
 
         if (method == "GET" && path == "/api/hover-card/snapshot")
             return new RawResponse("image/png",
-                Ui(() => _host.StatusCardRef.RenderSnapshotPng()));
+                Ui(() => _host.StatusCard.RenderSnapshotPng()));
 
         if (method == "GET" && path == "/api/theme")
             return Ui(() => new
             {
-                themes = _host.StatusCardRef.AvailableThemes,
-                current = _host.StatusCardRef.ThemeName
+                themes = _host.StatusCard.AvailableThemes,
+                current = _host.StatusCard.ThemeName
             });
 
         if (method == "POST" && path == "/api/theme")
@@ -439,12 +439,12 @@ public sealed class DebugApi : IDisposable
             {
                 if (!_host.SetUiTheme(name))
                     throw new ApiError(400, I18n.T("api.unknown_theme", name));
-                return new { applied = true, current = _host.StatusCardRef.ThemeName };
+                return new { applied = true, current = _host.StatusCard.ThemeName };
             });
         }
 
         if (method == "GET" && path == "/api/inventory")
-            return Ui(() => _host.InventoryRef.Items);
+            return Ui(() => _host.Inventory.Items);
 
         if (method == "POST" && path == "/api/inventory")
         {
@@ -453,8 +453,8 @@ public sealed class DebugApi : IDisposable
             var count = doc.TryGetProperty("count", out var c) ? c.GetInt32() : 0;
             return Ui(() =>
             {
-                _host.InventoryRef.Set(item, count);
-                return _host.InventoryRef.Items;
+                _host.Inventory.Set(item, count);
+                return _host.Inventory.Items;
             });
         }
 
@@ -463,10 +463,10 @@ public sealed class DebugApi : IDisposable
             var item = RequireString(RequireBody(body), "item");
             return Ui(() =>
             {
-                var (ok, reason) = _host.ShopRef.UseItem(item);
+                var (ok, reason) = _host.Shop.UseItem(item);
                 if (!ok) throw new ApiError(400, reason!);
-                _host.InventoryWindowRef?.RefreshView();
-                return new { used = item, inventory = _host.InventoryRef.Items };
+                _host.InventoryWindow?.RefreshView();
+                return new { used = item, inventory = _host.Inventory.Items };
             });
         }
 
@@ -517,7 +517,7 @@ public sealed class DebugApi : IDisposable
         }
 
         if (method == "GET" && path == "/api/shop")
-            return Ui(() => _host.ShopRef.Items.Select(i => new
+            return Ui(() => _host.Shop.Items.Select(i => new
             {
                 i.Id,
                 i.Title,
@@ -534,9 +534,9 @@ public sealed class DebugApi : IDisposable
             var id = RequireString(RequireBody(body), "id");
             return Ui(() =>
             {
-                var r = _host.ShopRef.Buy(id);
+                var r = _host.Shop.Buy(id);
                 if (!r.Ok) throw new ApiError(400, r.Reason!);
-                _host.ShopWindowRef?.RefreshView();
+                _host.ShopWindow?.RefreshView();
                 return new { bought = id, r.Price, r.MoneyLeft };
             });
         }
@@ -590,7 +590,7 @@ public sealed class DebugApi : IDisposable
         if (method == "GET" && path == "/api/interactions")
             return Ui(() => new
             {
-                categories = _host.InteractionsRef.All.ToDictionary(
+                categories = _host.Interactions.All.ToDictionary(
                     kv => kv.Key,
                     kv => kv.Value.Select(d => new
                     {
@@ -603,7 +603,7 @@ public sealed class DebugApi : IDisposable
                         require_item = d.RequireItem,
                         require_status = d.RequireStatus
                     }).ToList()),
-                active = _host.InteractionsRef.ActiveInfo
+                active = _host.Interactions.ActiveInfo
             });
 
         if (method == "POST" && path == "/api/interaction")
@@ -613,7 +613,7 @@ public sealed class DebugApi : IDisposable
             var id = RequireString(doc, "id");
             return Ui(() =>
             {
-                var r = _host.InteractionsRef.Start(category, id);
+                var r = _host.Interactions.Start(category, id);
                 if (!r.Ok) throw new ApiError(400, r.Reason!);
                 return new { started = true, duration = r.DurationSec };
             });
@@ -625,9 +625,9 @@ public sealed class DebugApi : IDisposable
             return Ui(() =>
             {
                 // No active interaction → 400; active but not interruptible → 200 with reason (preserves original semantics; do not compare message text)
-                if (!_host.InteractionsRef.IsBusy)
+                if (!_host.Interactions.IsBusy)
                     throw new ApiError(400, I18n.T("interaction.none_active"));
-                var r = _host.InteractionsRef.Cancel();
+                var r = _host.Interactions.Cancel();
                 return new
                 {
                     cancelled = r.Cancelled,
@@ -642,7 +642,7 @@ public sealed class DebugApi : IDisposable
         if (method == "GET" && path == "/api/dialogue")        {
             var limit = int.TryParse(query["limit"], out var n) ? n : 50;
             long? beforeId = long.TryParse(query["before_id"], out var b) ? b : null;
-            return _host.PersistenceRef.ReadDialogue(limit, beforeId);
+            return _host.Persistence.ReadDialogue(limit, beforeId);
         }
 
         if (method == "POST" && path == "/api/chat-window")
@@ -650,7 +650,7 @@ public sealed class DebugApi : IDisposable
             var doc = RequireBody(body);
             var action = RequireString(doc, "action");
             Ui.ChatWindow RequireChat() =>
-                _host.ChatWindowRef ?? throw new ApiError(400, I18n.T("api.chat_window_not_open"));
+                _host.ChatWindow ?? throw new ApiError(400, I18n.T("api.chat_window_not_open"));
             switch (action)
             {
                 case "open":
@@ -703,7 +703,7 @@ public sealed class DebugApi : IDisposable
         {
             var limit = int.TryParse(query["limit"], out var n) ? n : 50;
             long? beforeId = long.TryParse(query["before_id"], out var b) ? b : null;
-            return _host.PersistenceRef.ReadPushLog(limit, beforeId);
+            return _host.Persistence.ReadPushLog(limit, beforeId);
         }
 
         if (method == "POST" && path == "/api/push-window")
@@ -712,21 +712,21 @@ public sealed class DebugApi : IDisposable
             var action = RequireString(doc, "action");
             return Ui(() => HandleLogWindow(action, doc,
                 _host.OpenPushLogWindow, _host.ClosePushLogWindow,
-                () => _host.PushLogWindowRef, I18n.T("chatlog.title_push")));
+                () => _host.PushLogWindow, I18n.T("chatlog.title_push")));
         }
 
         if (method == "GET" && path == "/api/menu")
-            return Ui(() => _host.TrayRef.ListMenuTitles());
+            return Ui(() => _host.Tray.ListMenuTitles());
 
         if (method == "POST" && path == "/api/menu")
         {
             var title = RequireString(RequireBody(body), "title");
-            return Ui(() => new { clicked = _host.TrayRef.ClickMenuItem(title) });
+            return Ui(() => new { clicked = _host.Tray.ClickMenuItem(title) });
         }
 
         if (method == "GET" && path == "/api/avatar-menu")
         {
-            var menu = _host.AvatarMenuRef;
+            var menu = _host.AvatarMenu;
             if (menu == null) return Ui(() => Array.Empty<object>());
             return Ui(() => menu.List());
         }
@@ -742,7 +742,7 @@ public sealed class DebugApi : IDisposable
 
             return Ui(() =>
             {
-                var menu = _host.AvatarMenuRef;
+                var menu = _host.AvatarMenu;
                 if (menu == null) throw new ApiError(400, I18n.T("api.avatar_menu_not_ready"));
                 var ok = menu.Click(pathList, out var reason);
                 if (!ok) throw new ApiError(400, reason ?? I18n.T("api.click_failed"));
@@ -759,10 +759,10 @@ public sealed class DebugApi : IDisposable
                     : new { x = r.Value.X, y = r.Value.Y, width = r.Value.Width, height = r.Value.Height };
                 return new
                 {
-                    bubble = Bounds(_host.BubbleRef.CurrentBounds),
-                    expression = Bounds(_host.ExpressionsRef.CurrentBounds),
-                    status_card = Bounds(_host.StatusCardRef.CardBounds),
-                    progress = Bounds(_host.InteractionsRef.ProgressBounds)
+                    bubble = Bounds(_host.Bubble.CurrentBounds),
+                    expression = Bounds(_host.Expressions.CurrentBounds),
+                    status_card = Bounds(_host.StatusCard.CardBounds),
+                    progress = Bounds(_host.Interactions.ProgressBounds)
                 };
             });
         }
@@ -777,7 +777,7 @@ public sealed class DebugApi : IDisposable
                 : Array.Empty<object>();
             return Ui(() =>
             {
-                _host.LuaRef.Emit(name, args);
+                _host.Lua.Emit(name, args);
                 return new { emitted = name, args = args.Length };
             });
         }
@@ -788,17 +788,17 @@ public sealed class DebugApi : IDisposable
             return Ui(() =>
             {
                 if (doc.TryGetProperty("x", out var x) || doc.TryGetProperty("y", out var y))
-                    _host.Location = new Point(
-                        doc.TryGetProperty("x", out var xv) ? xv.GetInt32() : _host.Location.X,
-                        doc.TryGetProperty("y", out var yv) ? yv.GetInt32() : _host.Location.Y);
-                if (doc.TryGetProperty("visible", out var vis)) _host.Visible = vis.GetBoolean();
-                if (doc.TryGetProperty("topmost", out var top)) _host.SetTopMost(top.GetBoolean());
+                    _host.Window.Location = new Point(
+                        doc.TryGetProperty("x", out var xv) ? xv.GetInt32() : _host.Window.Location.X,
+                        doc.TryGetProperty("y", out var yv) ? yv.GetInt32() : _host.Window.Location.Y);
+                if (doc.TryGetProperty("visible", out var vis)) _host.Window.Visible = vis.GetBoolean();
+                if (doc.TryGetProperty("topmost", out var top)) _host.Window.SetTopMost(top.GetBoolean());
                 return new
                 {
-                    x = _host.Location.X,
-                    y = _host.Location.Y,
-                    visible = _host.Visible,
-                    topmost = _host.TopMostCurrent
+                    x = _host.Window.Location.X,
+                    y = _host.Window.Location.Y,
+                    visible = _host.Window.Visible,
+                    topmost = _host.Window.TopMostCurrent
                 };
             });
         }
@@ -806,9 +806,9 @@ public sealed class DebugApi : IDisposable
         if (method == "POST" && path == "/api/state/eval")
             return Ui(() =>
             {
-                var (status, mood, say) = _host.StateMachineRef.PeekStatus();
-                _host.StateMachineRef.Evaluate();
-                return new { evaluated = status, current = _host.AnimatorRef.CurrentStatus, mood, say };
+                var (status, mood, say) = _host.StateMachine.PeekStatus();
+                _host.StateMachine.Evaluate();
+                return new { evaluated = status, current = _host.Animator.CurrentStatus, mood, say };
             });
 
         if (method == "GET" && path == "/api/logs")
@@ -819,7 +819,7 @@ public sealed class DebugApi : IDisposable
 
         if (method == "GET" && path == "/api/config")
         {
-            var cfg = _host.LlmConfigRef;
+            var cfg = _host.LlmConfig;
             return new
             {
                 base_url = cfg.BaseUrl,
@@ -872,7 +872,7 @@ public sealed class DebugApi : IDisposable
             return new
             {
                 lang = I18n.Lang,
-                configured = _host.LlmConfigRef.UiLanguage,
+                configured = _host.LlmConfig.UiLanguage,
                 available = I18n.AvailableLanguages,
                 missing_keys = I18n.MissingKeys
             };
@@ -883,25 +883,25 @@ public sealed class DebugApi : IDisposable
         {
             var doc = RequireBody(body);
             var code = RequireString(doc, "code");
-            return Ui(() => _host.LuaRef.Eval(code));
+            return Ui(() => _host.Lua.Eval(code));
         }
 
         // SystemProbe cached snapshot (thread-safe read, no UI marshal needed)
         if (method == "GET" && path == "/api/sysinfo")
         {
-            var s = _host.SysProbeRef?.Current ?? default;
+            var s = _host.SysProbe?.Current ?? default;
             return new { cpu = s.Cpu, ram = s.Ram, ts = s.Ts };
         }
 
         throw new ApiError(404, I18n.T("api.not_found", method, path));
     }
 
-    private T Ui<T>(Func<T> action) => (T)_host.Invoke(action);
+    private T Ui<T>(Func<T> action) => (T)_host.Window.Invoke(action);
 
     /// <summary>Shop window state snapshot (must be called on the UI thread)</summary>
     private object ShopWindowState()
     {
-        var win = _host.ShopWindowRef;
+        var win = _host.ShopWindow;
         return new
         {
             open = win != null,
@@ -914,12 +914,12 @@ public sealed class DebugApi : IDisposable
     }
 
     private Ui.ShopWindow RequireShopWindow() =>
-        _host.ShopWindowRef ?? throw new ApiError(400, I18n.T("api.shop_window_not_open"));
+        _host.ShopWindow ?? throw new ApiError(400, I18n.T("api.shop_window_not_open"));
 
     /// <summary>Inventory window state snapshot (must be called on the UI thread)</summary>
     private object InventoryWindowState()
     {
-        var win = _host.InventoryWindowRef;
+        var win = _host.InventoryWindow;
         return new
         {
             open = win != null,
@@ -932,12 +932,12 @@ public sealed class DebugApi : IDisposable
     }
 
     private Ui.InventoryWindow RequireInventoryWindow() =>
-        _host.InventoryWindowRef ?? throw new ApiError(400, I18n.T("api.inventory_window_not_open"));
+        _host.InventoryWindow ?? throw new ApiError(400, I18n.T("api.inventory_window_not_open"));
 
     /// <summary>Chat window state snapshot (must be called on the UI thread)</summary>
     private object ChatWindowState()
     {
-        var w = _host.ChatWindowRef;
+        var w = _host.ChatWindow;
         return new
         {
             open = w != null,
@@ -952,7 +952,7 @@ public sealed class DebugApi : IDisposable
     }
 
     /// <summary>Push log window state snapshot (must be called on the UI thread)</summary>
-    private object PushLogWindowState() => LogWindowState(_host.PushLogWindowRef);
+    private object PushLogWindowState() => LogWindowState(_host.PushLogWindow);
 
     private static object LogWindowState(Ui.ChatLogWindow? win) => new
     {

@@ -5,6 +5,7 @@ namespace desq.Core;
 public sealed class TrayService : IDisposable
 {
     private readonly NotifyIcon _icon;
+    private readonly AppHost _host;
     private readonly PetWindow _window;
     private readonly Animator _animator;
     private readonly ToolStripMenuItem _topMostItem;
@@ -16,27 +17,28 @@ public sealed class TrayService : IDisposable
     public record ScriptMenuEntry(string Title, Action Action, string Menu = "both");
     public IReadOnlyList<ScriptMenuEntry> ScriptMenuEntries => _scriptMenus;
 
-    public TrayService(PetWindow window, Animator animator, string avatarRoot)
+    public TrayService(AppHost host, Animator animator, string avatarRoot)
     {
-        _window = window;
+        _host = host;
+        _window = host.Window;
         _animator = animator;
 
         var menu = new ContextMenuStrip();
-        // remember whether focus was on the chat window before the menu opens, and give it back after close (see PetWindow.RestoreMenuFocus)
-        menu.Opening += (_, _) => window.CaptureMenuFocus();
-        menu.Closed += (_, _) => window.RestoreMenuFocus();
+        // remember whether focus was on the chat window before the menu opens, and give it back after close (see AppHost.RestoreMenuFocus)
+        menu.Opening += (_, _) => _host.CaptureMenuFocus();
+        menu.Closed += (_, _) => _host.RestoreMenuFocus();
 
         _visibilityItem = new ToolStripMenuItem(I18n.T("tray.hide"), null, (_, _) => ToggleVisibility());
         menu.Items.Add(_visibilityItem);
 
         _topMostItem = new ToolStripMenuItem(I18n.T("tray.topmost"), null, (_, _) => ToggleTopMost())
         {
-            Checked = window.TopMostCurrent
+            Checked = _window.TopMostCurrent
         };
         menu.Items.Add(_topMostItem);
 
         menu.Items.Add(I18n.T("tray.reset_position"), null, (_, _) => _window.ResetPosition());
-        menu.Items.Add(I18n.T("tray.record_position"), null, (_, _) => _window.RecordPosition());
+        menu.Items.Add(I18n.T("tray.record_position"), null, (_, _) => _host.RecordPosition());
 
         var statusMenu = new ToolStripMenuItem(I18n.T("tray.status_test"));
         if (Directory.Exists(avatarRoot))

@@ -27,11 +27,13 @@
 - [x] 验证：构建 0 警告；回归 health/state/chat dry/shop buy→库存菜单重建/inventory use→eating 交互/walk 交互完成回 action/sitting/missing_keys 空/日志无 WARN
 - [x] 成果：PetWindow 1067 行单文件 → 主文件 177 行 + Chat 207 + Lifecycle 280 + Windows 118 + Facade 58（+ NativeMethods 146 / DataCommands 79 / TtsTextPipeline 38 / LlmReplyKeyMatcher 24）
 
-### 阶段 2（可选，单独评估）：组合根从 Form 剥离
-- [ ] 新建非 Form 的 `Core/AppHost`：构造全部服务 + 回填接线（StateMachineRef/EmotionShower 等 setter 注入改有序构造）+ 只读访问器
-- [ ] `PetWindow` 退化为「窗口本体 + 接收 AppHost」；`XxxRef` 属性群收敛到 AppHost
-- [ ] `DebugApi`/`HermesListener` 从 `(PetWindow host)` 改为 `(AppHost host, Form marshal)`——牵涉 DebugApi 约 50 个 `_host.` 访问点，工作量最大
-- [ ] 目标：新增子系统不再撑爆 PetWindow/DebugApi
+### 阶段 2：组合根从 Form 剥离——已完成 2026-08-29
+- [x] 新建非 Form 的 `Core/AppHost`（partial：主/AppHost.cs 字段+只读访问器、Lifecycle 构造接线+Start/Shutdown、Facade 通知/气泡/TTS/配置写、Chat 聊天管线+prompt、Windows 子窗口单例+菜单焦点），构造顺序：先建 PetWindow（纯 chrome）→ 全部服务围绕它接线
+- [x] `PetWindow` 退化为纯窗口（chrome/SetFrame/拖拽/TopMost，~170 行）：经 `Host` 属性回调 Start/Shutdown，经 `DragStarted/DragEnded/AvatarMenuRequested` 事件上报；`HasSavedPosition` 标志替代窗口直接读 config
+- [x] `DebugApi`/`HermesListener` 从 `(PetWindow host)` 改为 `(AppHost host)`（约 50 个 `_host.XxxRef` → `_host.Xxx`；窗口成员走 `_host.Window.*`）；`TrayService(AppHost)` / `AvatarMenuService(AppHost)` / `ChatWindow(AppHost)` 同步改签名
+- [x] `Program.cs` 入口改 `var host = new AppHost(); Application.Run(host.Window);`
+- [x] 验证：构建 0 警告（PetWindow 自定义属性补 DesignerSerializationVisibility.Hidden 消 WFO1000）；回归 health/hermes health/state/config/chat dry/chat-window open+send(dry)+close/notify/shop buy/交互 walk 完成回 action/sitting/missing_keys 空 全过
+- [x] 成果：Form 与组合根彻底分离——新增子系统只长 AppHost；DebugApi 不再依赖窗体类
 
 ## 已完成（决策权收敛重构，2026-08-29）
 - [x] `status_changed` 发射点下沉到 `Animator.StatusChanged` 咽喉点（一切成功切换都触发，`_last_<status>` 自动记账）；删除 `Autonomy.mark_status_cooldown` 及 autonomy/3 插件调用；fsm.lua stop 只保留 `_autonomy_last_any` 重启

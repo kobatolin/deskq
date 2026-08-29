@@ -4,7 +4,7 @@ namespace desq.Core;
 
 // Chat pipeline (user message -> LLM -> reply landing) and LLM prompt assembly.
 // mode=dry burns no token (fake reply + 600ms delay) for debug verification.
-public sealed partial class PetWindow
+public sealed partial class AppHost
 {
     private bool _chatBusy;
     internal bool ChatBusy => _chatBusy;
@@ -31,7 +31,6 @@ public sealed partial class PetWindow
             _expressions.Available.Count > 0 ? _expressions.Available : null);
 
     // LLM emotion/status_hint keys are matched tolerantly via desq.Llm.LlmReplyKeyMatcher (see ISSUE.md)
-
     private IReadOnlyList<string> GetActionStatuses() =>
         _animator.AvailableStatuses
             .Where(s => s.StartsWith("action/", StringComparison.OrdinalIgnoreCase))
@@ -45,7 +44,7 @@ public sealed partial class PetWindow
             I18n.T("prompt.interaction_feeling", def.Title),
             GetActionStatuses(), BuildStatusContext());
         if (reply == null) return false;
-        BeginInvoke(() =>
+        Window.BeginInvoke(() =>
         {
             _bubble.Show(reply.Reply);
             if (_llmConfig.TtsEnabled) SpeakFiltered(reply.Reply);
@@ -64,7 +63,7 @@ public sealed partial class PetWindow
     private void SetApiKey()
     {
         var key = InputDialog.Show(I18n.T("dialog.apikey_title"),
-            I18n.T("dialog.apikey_prompt", new Uri(_llmConfig.BaseUrl).Host), this);
+            I18n.T("dialog.apikey_prompt", new Uri(_llmConfig.BaseUrl).Host), Window);
         if (key != null)
         {
             _llmConfig.SetApiKey(key);
@@ -117,11 +116,11 @@ public sealed partial class PetWindow
     internal Task<object> ApiChatWindowSendAsync(string? text, string mode)
     {
         var tcs = new TaskCompletionSource<object>();
-        BeginInvoke((Action)(async () =>
+        Window.BeginInvoke((Action)(async () =>
         {
             try
             {
-                var win = ChatWindowRef ?? throw new InvalidOperationException(I18n.T("api.chat_window_not_open"));
+                var win = ChatWindow ?? throw new InvalidOperationException(I18n.T("api.chat_window_not_open"));
                 if (text != null) win.SetInput(text);
                 var sent = await win.SendAsync(mode);
                 tcs.SetResult(new
@@ -191,7 +190,7 @@ public sealed partial class PetWindow
         }
 
         var tcs = new TaskCompletionSource<object>();
-        BeginInvoke(() =>
+        Window.BeginInvoke(() =>
         {
             ApplyChatResult(text, reply);
             tcs.SetResult(new

@@ -28,7 +28,7 @@ public sealed class HermesListener : IDisposable
     private const int ProtocolVersion = 1;
 
     private readonly HttpListener _listener = new();
-    private readonly PetWindow _host;
+    private readonly AppHost _host;
     private readonly string? _token;
     private readonly int _maxBodyBytes = 65536;
     private readonly int _rateLimitPerMinute = 30;
@@ -38,7 +38,7 @@ public sealed class HermesListener : IDisposable
     private Task? _loop;
     private long _requestCount;
 
-    public HermesListener(PetWindow host, string bind, int port, string? token)
+    public HermesListener(AppHost host, string bind, int port, string? token)
     {
         _host = host;
         _token = token;
@@ -105,7 +105,7 @@ public sealed class HermesListener : IDisposable
                     version = Version,
                     protocol_version = ProtocolVersion,
                     auth_required = !string.IsNullOrEmpty(_token),
-                    max_text_length = _host.LlmConfigRef.MaxBubbleChars
+                    max_text_length = _host.LlmConfig.MaxBubbleChars
                 };
             }
             else if (ctx.Request.HttpMethod == "GET" && path == "/manifest")
@@ -164,12 +164,12 @@ public sealed class HermesListener : IDisposable
         DebugLog.Info("hermes", I18n.T("log.hermes.manifest"));
 
         // manifest data is read on the UI thread to avoid racing with loading/registration
-        return _host.Invoke(BuildManifest);
+        return _host.Window.Invoke(BuildManifest);
     }
 
     private object BuildManifest()
     {
-        var cfg = _host.LlmConfigRef;
+        var cfg = _host.LlmConfig;
         return new
         {
             version = Version,
@@ -179,11 +179,11 @@ public sealed class HermesListener : IDisposable
             bind = cfg.HermesBind,
             port = cfg.HermesPort,
             endpoints = new { health = "/health", manifest = "/manifest", notify = "/notify" },
-            emotions = _host.ExpressionsRef.Available.Keys.ToList(),
-            actions = _host.AnimatorRef.AvailableStatuses
+            emotions = _host.Expressions.Available.Keys.ToList(),
+            actions = _host.Animator.AvailableStatuses
                 .Where(s => s.StartsWith("action/", StringComparison.OrdinalIgnoreCase))
                 .ToList(),
-            interactions = _host.InteractionsRef.All.ToDictionary(
+            interactions = _host.Interactions.All.ToDictionary(
                 kv => kv.Key,
                 kv => kv.Value.Select(d => new { d.Id, d.Title, d.DurationSec }).ToList())
         };

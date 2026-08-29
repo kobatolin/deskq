@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Security.Cryptography;
 using desq.Llm;
 using desq.Scripting;
@@ -9,26 +8,14 @@ namespace desq.Core;
 
 // Composition root: constructs every service in dependency order and wires callbacks/events between them
 // (setter-injected back-references like StateMachineRef/EmotionShower exist to break construction cycles),
-// plus startup (OnShown) and orderly shutdown (OnFormClosing).
-public sealed partial class PetWindow
+// plus startup (Start, called from PetWindow.OnShown) and orderly shutdown (Shutdown, from OnFormClosing).
+public sealed partial class AppHost
 {
-    public PetWindow()
+    public AppHost()
     {
-        // ----- Window chrome: borderless, off-taskbar, manual position (bottom-right default or config-saved) -----
-        FormBorderStyle = FormBorderStyle.None;
-        ShowInTaskbar = false;
-        // Topmost via CreateParams' WS_EX_TOPMOST: the TopMost property setter's SetWindowPos
-        // lacks SWP_NOACTIVATE and would steal focus (see ISSUE.md); use SetTopMost() for runtime switching
-        StartPosition = FormStartPosition.Manual;
-        var screen = Screen.PrimaryScreen!.WorkingArea;
-        Location = new Point(screen.Right - 200, screen.Bottom - 200);
-        Size = new Size(150, 150);
-
-        // Load the embedded 256x256 icon for the window/Alt-Tab; the application icon is set via ApplicationIcon in the project file.
-        using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("desq.icon.icon_256x256.ico")!)
-        {
-            Icon = new Icon(stream);
-        }
+        // ----- Window first (pure chrome); services anchor to it -----
+        Window = new PetWindow();
+        Window.Host = this;
 
         // ----- Config (DPAPI-protected keys) + hermes token auto-generation -----
         _llmConfig = LlmConfig.Load(Path.Combine(AppContext.BaseDirectory, "config.json"));
@@ -42,32 +29,34 @@ public sealed partial class PetWindow
             }
         }
 
+        // ----- Startup position from config (ignored when off every screen's working area) -----
         if (_llmConfig.WindowX is { } savedX && _llmConfig.WindowY is { } savedY &&
             Screen.AllScreens.Any(s => s.WorkingArea.IntersectsWith(
                 new Rectangle(savedX, savedY, 50, 50))))
         {
-            Location = new Point(savedX, savedY);
+            Window.Location = new Point(savedX, savedY);
+            Window.HasSavedPosition = true;
         }
 
         // ----- Core avatar services: animator -> tray/bubble/expression overlays -----
         var avatarRoot = AvatarPaths.Resolve(_llmConfig.AvatarPack);
         var packName = Path.GetFileName(avatarRoot)!;
         _animator = new Animator(avatarRoot);
-        _animator.FrameChanged += OnFrame;
+        _animator.FrameChanged += Window.SetFrame;
 
         _stats = new Stats();
         _tray = new TrayService(this, _animator, avatarRoot);
-        _bubble = new BubbleService(this);
+        _bubble = new BubbleService(Window);
         _bubble.DurationScale = _llmConfig.BubbleDurationScale;
         _bubble.DurationMinSec = _llmConfig.BubbleDurationMinSec;
         _bubble.DurationMaxSec = _llmConfig.BubbleDurationMaxSec;
         _bubble.MaxTextChars = _llmConfig.MaxBubbleChars;
-        _expressions = new ExpressionService(this, avatarRoot);
+        _expressions = new ExpressionService(Window, avatarRoot);
         _expressions.DefaultDurationSec = _llmConfig.ExpressionDurationSec;
 
         // ----- Lua context (PetContext is the single Lua-side entry point) + system probe -----
         var ctx = new PetContext { Stats = _stats, Animator = _animator, Tray = _tray, Config = _llmConfig, Bubble = _bubble, Expression = _expressions };
-        ctx.Window = this;
+        ctx.Window = Window;
         _sysProbe = new SystemProbe(_llmConfig.SysProbeIntervalMs);
         _sysProbe.Start();
         ctx.SysProbe = _sysProbe;
@@ -80,7 +69,7 @@ public sealed partial class PetWindow
         _inventory = new Inventory(_persistence);
         _shop = new ShopService(_stats, _inventory, _animator, _bubble, ctx.Flags);
         _interactions = new InteractionService(_stats, _inventory, _animator, _bubble,
-            this, id => _shop.TitleOf(id), () => _statusCard!.CurrentTheme);
+            Window, id => _shop.TitleOf(id), () => _statusCard!.CurrentTheme);
         ctx.Inventory = _inventory;
         ctx.Shop = _shop;
         ctx.Interactions = _interactions;
@@ -155,44 +144,52 @@ public sealed partial class PetWindow
 
         // ----- Theme manager + hover status card -----
         _themeManager = new ThemeManager(Path.Combine(AppContext.BaseDirectory, "themes"));
-        _statusCard = new StatusCardService(this, _stats, _themeManager, _llmConfig.UiTheme);
+        _statusCard = new StatusCardService(Window, _stats, _themeManager, _llmConfig.UiTheme);
         _hoverTimer = new System.Windows.Forms.Timer { Interval = _llmConfig.HoverCardDelayMs };
         _hoverTimer.Tick += (_, _) =>
         {
             _hoverTimer.Stop();
-            if (!_dragging) _statusCard.Show();
+            if (!Window.IsDragging) _statusCard.Show();
         };
-        MouseEnter += (_, _) =>
+        Window.MouseEnter += (_, _) =>
         {
-            if (!_dragging) _hoverTimer.Start();
+            if (!Window.IsDragging) _hoverTimer.Start();
         };
-        MouseLeave += (_, _) =>
+        Window.MouseLeave += (_, _) =>
         {
-            if (_dragging) return;
+            if (Window.IsDragging) return;
             _hoverTimer.Stop();
             _statusCard.Hide();
+        };
+        Window.MouseUp += (_, _) =>
+        {
+            if (!Window.ClientRectangle.Contains(Window.PointToClient(Cursor.Position)))
+                _statusCard.Hide();
+        };
+
+        // ----- Window drag / avatar menu events -----
+        Window.DragStarted += () =>
+        {
+            _hoverTimer.Stop();
+            _stats.Stop();
+        };
+        Window.DragEnded += () => _stats.Start();
+        Window.AvatarMenuRequested += pt =>
+        {
+            _hoverTimer.Stop();
+            _statusCard.Hide();
+            _avatarMenu?.Show(Window, pt);
         };
 
         // ----- Periodic persistence -----
         _saveTimer = new System.Windows.Forms.Timer { Interval = 30_000 };
         _saveTimer.Tick += (_, _) => _data.SaveState();
         _saveTimer.Start();
-
-        // ----- Mouse hooks (drag / avatar menu) -----
-        MouseDown += OnMouseDown;
-        MouseMove += OnMouseMove;
-        MouseUp += (_, _) =>
-        {
-            _dragging = false;
-            _stats.Start();
-            if (!ClientRectangle.Contains(PointToClient(Cursor.Position)))
-                _statusCard.Hide();
-        };
     }
 
-    protected override void OnShown(EventArgs e)
+    /// <summary>Called from PetWindow.OnShown: start the runtime services now that the window handle exists.</summary>
+    internal void Start()
     {
-        base.OnShown(e);
         _animator.Start();
         _stats.Start();
         _stateMachine.Start();
@@ -249,14 +246,8 @@ public sealed partial class PetWindow
         }
     }
 
-    private static bool IsDebugBuild =>
-#if DEBUG
-        true;
-#else
-        false;
-#endif
-
-    protected override void OnFormClosing(FormClosingEventArgs e)
+    /// <summary>Called from PetWindow.OnFormClosing: persist state and dispose services in reverse dependency order.</summary>
+    internal void Shutdown()
     {
         _data.SaveState();
         _hermesListener?.Dispose();
@@ -275,6 +266,12 @@ public sealed partial class PetWindow
         _expressions.Dispose();
         _animator.Dispose();
         _focusWatch?.Dispose();
-        base.OnFormClosing(e);
     }
+
+    private static bool IsDebugBuild =>
+#if DEBUG
+        true;
+#else
+        false;
+#endif
 }

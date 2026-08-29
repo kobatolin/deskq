@@ -21,7 +21,8 @@ internal static class Program
         }
 
         ApplicationConfiguration.Initialize();
-        Application.Run(new PetWindow());
+        var host = new Core.AppHost();
+        Application.Run(host.Window);
         GC.KeepAlive(mutex);
     }
 }
