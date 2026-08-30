@@ -35,6 +35,13 @@
 - [x] 验证：构建 0 警告（PetWindow 自定义属性补 DesignerSerializationVisibility.Hidden 消 WFO1000）；回归 health/hermes health/state/config/chat dry/chat-window open+send(dry)+close/notify/shop buy/交互 walk 完成回 action/sitting/missing_keys 空 全过
 - [x] 成果：Form 与组合根彻底分离——新增子系统只长 AppHost；DebugApi 不再依赖窗体类
 
+## 已完成（DebugApi 拆分，2026-08-30）
+- [x] 770 行 if 长链（~55 端点）→ 路由表：主文件 `Map`/`MapPrefix`+`BuildRoutes`，6 个域 partial（Meta/State/Chat/Push/Shop/Chrome）各自 `RegisterXxx()` 自注册；加端点 = 一行 Map + 一个 handler
+- [x] `Core/DebugApi.cs` → `Core/DebugApi/` 子目录 7 个 partial（csproj 零改动，SDK 通配）；`ApiRequest` 懒解析 body（用毕统一 Dispose，顺带修了原 `RequireBody` 的 JsonDocument 泄漏）+ `RequireString/OptInt/OptString/QueryInt` 消灭 TryGetProperty 样板
+- [x] 消重：shop-window/inventory-window 六动作 switch（2×40 行）→ `GridWindowAction`（走 `ItemGridWindow` 基类）+ 各 8 行适配；chat-window 的 open/close/scroll/older/move 复用泛化 `HandleLogWindow`（透传 state 快照与错误 key），只留 resize/input/send
+- [x] 零行为变化：逐端点照抄 `Ui()` 封送边界（notify/animations/config/logs/sysinfo 等不走 UI 的维持不走）、HTTP 状态码、错误 i18n key、响应字段
+- [x] 验证：构建 0 警告；全端点扫描脚本 80 断言全过（55 端点合法负载 + 404/400 负例 ×5，含空格 body →「缺少 JSON 请求体」路径）；冒烟 state/日志无 WARN；AGENTS.md 同步
+
 ## 已完成（决策权收敛重构，2026-08-29）
 - [x] `status_changed` 发射点下沉到 `Animator.StatusChanged` 咽喉点（一切成功切换都触发，`_last_<status>` 自动记账）；删除 `Autonomy.mark_status_cooldown` 及 autonomy/3 插件调用；fsm.lua stop 只保留 `_autonomy_last_any` 重启
 - [x] 共享决策闸门 `Autonomy.decision_blocked()`（`_fsm_active` or hold 锁），state.lua 与 autonomy 主循环接入
