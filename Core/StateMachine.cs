@@ -19,6 +19,7 @@ public sealed class StateMachine : IDisposable
     private DateTime _suppressUntil = DateTime.MinValue;
     private DateTime _lastSayAt = DateTime.MinValue;
     private DateTime _lastSwitchAt = DateTime.MinValue;
+    private DateTime _feedbackHoldUntil = DateTime.MinValue;
     private string? _lastMood;
 
     public TimeSpan EvalInterval { get; } = TimeSpan.FromSeconds(5);
@@ -73,6 +74,19 @@ public sealed class StateMachine : IDisposable
 
     public (string? Status, string? Mood, string? Say) PeekStatus() => _lua.EvalStatus(_animator.CurrentStatus);
 
+    /// <summary>
+    /// Hold the state machine's feedback outputs (status/idle say + mood expression) for a short grace
+    /// window: the interaction end boundary just delivered its own closing say/emotion straight to the
+    /// bubble/expression services, and an immediate Evaluate would stomp it with the new status's say
+    /// or a mood switch. The status switch itself is NOT held. The idle-say cooldown is also restarted
+    /// so an idle say cannot pop the interaction's bubble the moment the hold expires.
+    /// </summary>
+    public void HoldFeedback(TimeSpan span)
+    {
+        _feedbackHoldUntil = DateTime.Now + span;
+        _lastSayAt = DateTime.Now;
+    }
+
     /// <param name="ignoreGlobalCooldown">
     /// Pass true at natural decision boundaries that already occupied the pet (interaction end):
     /// the global switch cooldown would otherwise strand the pet on the finished interaction's image.
@@ -80,8 +94,12 @@ public sealed class StateMachine : IDisposable
     public void Evaluate(bool ignoreGlobalCooldown = false)
     {
         if (DateTime.Now < _suppressUntil) return;
+        var feedbackHeld = DateTime.Now < _feedbackHoldUntil;
         var (status, mood, say) = _lua.EvalStatus(_animator.CurrentStatus);
-        if (!string.IsNullOrEmpty(mood) &&
+        // While an interaction's closing say/emotion is on screen, skip the mood expression
+        // (without touching _lastMood, so the next tick after the hold can still show it)
+        if (!feedbackHeld &&
+            !string.IsNullOrEmpty(mood) &&
             !string.Equals(mood, _lastMood, StringComparison.OrdinalIgnoreCase))
         {
             _lastMood = mood;
@@ -127,6 +145,11 @@ public sealed class StateMachine : IDisposable
 
     private void ShowSay(string say)
     {
+        if (DateTime.Now < _feedbackHoldUntil)
+        {
+            DebugLog.Info("state", $"say held (interaction grace): {say}");
+            return;
+        }
         _bubble?.Show(say);
         _lastSayAt = DateTime.Now;
     }

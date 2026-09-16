@@ -83,7 +83,7 @@ public sealed class InteractionResult
 
 public sealed class InteractionService : IDisposable
 {
-    private static readonly string[] EffectOrder = { "money", "exp", "energy", "mood", "favorability" };
+    private static readonly string[] EffectOrder = { "money", "exp", "energy", "hunger", "thirst", "mood", "favorability" };
 
     private readonly Stats _stats;
     private readonly Inventory _inventory;
@@ -344,6 +344,13 @@ public sealed class InteractionService : IDisposable
 
     public Func<string, bool>? FlagChecker { get; set; }
 
+    /// <summary>
+    /// Grace window after an interaction ends, during which the state machine holds its say/mood
+    /// feedback so the interaction's closing say/emotion (Run callback / end_say / interrupt say)
+    /// survives its bubble lifetime (~3-5s for typical lines; fortune result emotion is 4s).
+    /// </summary>
+    private static readonly TimeSpan FeedbackGrace = TimeSpan.FromSeconds(5);
+
     private void FinishActive()
     {
         _timer.Stop();
@@ -351,7 +358,10 @@ public sealed class InteractionService : IDisposable
         _progressForm?.Close();
         // After an interaction ends, lift the StateMachine suppression so the state machine switches back to action/* immediately instead of sticking on the interaction/* image.
         // The interaction itself occupied the pet for its full duration, so this boundary bypasses the global switch cooldown once.
+        // The status switch stays immediate, but the state machine's say/mood feedback is held briefly
+        // so it cannot stomp the interaction's closing say/emotion delivered moments ago.
         _stateMachine?.SuppressFor(TimeSpan.Zero);
+        _stateMachine?.HoldFeedback(FeedbackGrace);
         _stateMachine?.Evaluate(ignoreGlobalCooldown: true);
     }
 
