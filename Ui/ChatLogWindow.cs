@@ -1,4 +1,5 @@
 using System.Drawing.Drawing2D;
+using System.Reflection;
 using desq.Core;
 
 namespace desq.Ui;
@@ -10,6 +11,15 @@ namespace desq.Ui;
 /// Styling uses the &lt;prefix&gt;.* selectors in theme.css (default chatlog; ChatWindow passes chat).
 /// Layout is computed dynamically from the current Size: absolute values for title/close/list in the theme are interpreted as "margins at the reference size",
 /// which derived classes (ChatWindow) use to support drag-resizing; this class behaves unchanged at the default fixed size.
+/// The bubble max-width follows the same margin convention: at the reference list width the bubble is bubble.max-width wide,
+/// and every pixel the window grows widens the bubble by one pixel (re-layout on width change only).
+/// Each persisted message carries a small always-visible copy button under the bubble's inner corner (custom-drawn glyph, no image asset);
+/// pseudo messages (thinking/failed placeholders, Id == 0) do not get one.
+/// The window is a regular taskbar window (ShowInTaskbar, embedded app icon, NOT TopMost) with a custom-drawn minimize button
+/// left of the close button; the caller passes the persisted last-close position via startLocation (null = centered on the primary screen)
+/// and the persisted size via startSize (null = theme default; clamped to >= 360x480).
+/// The custom scrollbar is draggable (thumb drag + track page jump), and an icon-only "back to bottom" button
+/// sits directly under the track. A width change preserves the scroll position relatively (bottom-stick stays stuck).
 /// </summary>
 public class ChatLogWindow : Form
 {
@@ -83,6 +93,7 @@ public class ChatLogWindow : Form
     private readonly Color _titleColor, _closeColor, _closeHover;
     private readonly int _listSpacing;
     private readonly int _bubbleMaxW, _bubblePadX, _bubblePadY, _bubbleRadius;
+    private int _bubbleSideGap; // reference-list-width minus bubble max-width: the side gap preserved while resizing
     private readonly Color _assistBg, _assistBorder, _assistFg;
     private readonly Color _userBg, _userBorder, _userFg;
     private readonly int _tsHeight;
@@ -91,7 +102,35 @@ public class ChatLogWindow : Form
     private readonly Color _scrollColor, _scrollThumb;
     private readonly Font _fontTitle, _fontMsg, _fontTs, _fontEmpty;
 
-    public ChatLogWindow(LogSource source, ThemeManager themes, string themeName, string prefix = "chatlog")
+    // Copy button (always visible under the bubble's inner corner; icon only, no i18n text)
+    private readonly int _copySize, _copyGap;
+    private readonly Color _copyColor, _copyHover;
+    private readonly List<(Msg Msg, Rectangle Rect)> _copyHit = new(); // rebuilt every paint, visible messages only
+    private Msg? _hoverCopy;
+    private Msg? _copiedFlash;
+    private DateTime _copiedFlashUntil;
+    private readonly System.Windows.Forms.Timer _copyFlashTimer;
+    private int _lastListWidth = -1; // width-change detector: re-measure only when the wrap width actually changes
+
+    // Chrome: custom-drawn minimize button left of the close button (taskbar window, no TopMost)
+    private readonly int _minSize, _minGap;
+    private readonly Color _minColor, _minHover;
+    private bool _hoverMin;
+    private readonly Icon _formIcon;
+
+    // Scrollbar dragging + "back to bottom" button pinned directly under the scroll track
+    private bool _scrollDragging;
+    private int _scrollGrabOffset;
+    private bool _hoverToBottom;
+    private readonly int _toBottomSize, _toBottomGap;
+    private readonly Color _toBottomColor, _toBottomHoverColor;
+
+    // Applied after the post-resize re-measure in OnPaint: re-wrapping invalidates absolute scroll pixels,
+    // so a width change records the relative position (or bottom-stick) and restores it approximately
+    private (double ratio, bool stickBottom)? _pendingResize;
+
+    public ChatLogWindow(LogSource source, ThemeManager themes, string themeName, string prefix = "chatlog",
+        Point? startLocation = null, Size? startSize = null)
     {
         _source = source;
         _theme = themes.Load(themeName);
@@ -115,6 +154,11 @@ public class ChatLogWindow : Form
         _closeColor = t.GetColor($".{prefix}.close", "color", Color.FromArgb(0xB0, 0x89, 0x68));
         _closeHover = t.GetColor($".{prefix}.close", "hover-color", Color.FromArgb(0xE7, 0x6F, 0x51));
 
+        _minSize = t.GetInt($".{prefix}.min", "size", _closeSize);
+        _minGap = t.GetInt($".{prefix}.min", "gap", 8);
+        _minColor = t.GetColor($".{prefix}.min", "color", _closeColor);
+        _minHover = t.GetColor($".{prefix}.min", "hover-color", _closeHover);
+
         _listX = t.GetInt($".{prefix}.list", "x", 16);
         _listY = t.GetInt($".{prefix}.list", "y", 64);
         var listW = t.GetInt($".{prefix}.list", "width", 448);
@@ -124,6 +168,7 @@ public class ChatLogWindow : Form
         _listSpacing = t.GetInt($".{prefix}.list", "spacing", 10);
 
         _bubbleMaxW = t.GetInt($".{prefix}.bubble", "max-width", 320);
+        _bubbleSideGap = Math.Max(0, listW - _bubbleMaxW); // side gap kept constant while the window resizes
         _bubblePadX = t.GetInt($".{prefix}.bubble", "pad-x", 12);
         _bubblePadY = t.GetInt($".{prefix}.bubble", "pad-y", 10);
         _bubbleRadius = t.GetInt($".{prefix}.bubble", "corner-radius", 14);
@@ -134,6 +179,11 @@ public class ChatLogWindow : Form
         _userBorder = t.GetColor($".{prefix}.bubble.user", "border-color", Color.FromArgb(0xE0, 0x8B, 0x3C));
         _userFg = t.GetColor($".{prefix}.bubble.user", "color", Color.White);
 
+        _copySize = t.GetInt($".{prefix}.bubble.copy", "size", 14);
+        _copyGap = t.GetInt($".{prefix}.bubble.copy", "gap-top", 2);
+        _copyColor = t.GetColor($".{prefix}.bubble.copy", "color", Color.FromArgb(0xB0, 0x89, 0x68));
+        _copyHover = t.GetColor($".{prefix}.bubble.copy", "hover-color", Color.FromArgb(0xE7, 0x6F, 0x51));
+
         _tsHeight = t.GetInt($".{prefix}.ts", "height", 16);
         _tsColor = t.GetColor($".{prefix}.ts", "color", Color.FromArgb(0xB0, 0x89, 0x68));
         _emptyColor = t.GetColor($".{prefix}.empty", "color", Color.FromArgb(0xB0, 0x89, 0x68));
@@ -143,23 +193,52 @@ public class ChatLogWindow : Form
         _scrollColor = t.GetColor($".{prefix}.scroll", "color", Color.FromArgb(0xE8, 0xDC, 0xC0));
         _scrollThumb = t.GetColor($".{prefix}.scroll", "thumb-color", Color.FromArgb(0xB0, 0x89, 0x68));
 
+        _toBottomSize = t.GetInt($".{prefix}.scroll.bottom", "size", 18);
+        _toBottomGap = t.GetInt($".{prefix}.scroll.bottom", "gap", 4);
+        _toBottomColor = t.GetColor($".{prefix}.scroll.bottom", "color", _scrollThumb);
+        _toBottomHoverColor = t.GetColor($".{prefix}.scroll.bottom", "hover-color", _closeHover);
+
         _fontTitle = t.CreateFont($".{prefix}.title", 18f);
         _fontMsg = t.CreateFont($".{prefix}.bubble", 12f);
         _fontTs = t.CreateFont($".{prefix}.ts", 9f);
         _fontEmpty = t.CreateFont($".{prefix}.empty", 14f);
 
         FormBorderStyle = FormBorderStyle.None;
-        ShowInTaskbar = false;
-        TopMost = true;
+        // Regular taskbar window (no TopMost): the system gives Alt+Tab and taskbar-click minimize/restore for free
+        ShowInTaskbar = true;
+        using (var iconStream =
+               Assembly.GetExecutingAssembly().GetManifestResourceStream("desq.icon.icon_256x256.ico")!)
+            _formIcon = new Icon(iconStream);
+        Icon = _formIcon;
         StartPosition = FormStartPosition.Manual;
-        Size = new Size(winW, winH);
+        // Persisted size from last close wins over the theme default (defensively clamped to the minimum track size)
+        Size = startSize is { } ss
+            ? new Size(Math.Max(360, ss.Width), Math.Max(480, ss.Height))
+            : new Size(winW, winH);
         DoubleBuffered = true;
         KeyPreview = true;
-        Text = "desq-" + source.Title; // borderless window does not render the title; kept for screenshots/automation to locate the window by title
+        Text = "desq-" + source.Title; // borderless window does not render the title; kept for the taskbar button and automation to locate the window by title
 
-        var area = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1920, 1080);
-        Location = new Point(area.X + (area.Width - Width) / 2, area.Y + (area.Height - Height) / 2);
+        // Caller passes the persisted position from last close; otherwise center on the primary screen as before
+        if (startLocation is { } start)
+        {
+            Location = start;
+        }
+        else
+        {
+            var area = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1920, 1080);
+            Location = new Point(area.X + (area.Width - Width) / 2, area.Y + (area.Height - Height) / 2);
+        }
         ApplyRegion();
+
+        _copyFlashTimer = new System.Windows.Forms.Timer { Interval = 100 };
+        _copyFlashTimer.Tick += (_, _) =>
+        {
+            if (_copiedFlash == null || DateTime.Now < _copiedFlashUntil) return;
+            _copiedFlash = null;
+            _copyFlashTimer.Stop();
+            Invalidate();
+        };
 
         ReloadInitial();
         _source.Subscribe(OnLogAppended);
@@ -172,10 +251,39 @@ public class ChatLogWindow : Form
 
     private Rectangle TitleRect => new(0, 0, Width, _titleHeight);
     private Rectangle CloseRect => new(Width - _closeMarginRight - _closeSize, _closeY, _closeSize, _closeSize);
+    private Rectangle MinRect => new(CloseRect.X - _minGap - _minSize,
+        _closeY + (_closeSize - _minSize) / 2, _minSize, _minSize);
 
     /// <summary>Message list area (stretches with the window size; derived classes reserve the input area via theme margins)</summary>
     protected Rectangle ListRect => new(_listX, _listY,
         Width - _listX - _listMarginRight, Height - _listY - _listMarginBottom);
+
+    /// <summary>Effective bubble max-width at the current window size (theme max-width plus every pixel the list grew past its reference width)</summary>
+    public int BubbleMaxWidth => Math.Max(120, ListRect.Width - _bubbleSideGap);
+
+    /// <summary>Scroll track in the right-margin column, shortened at the bottom to make room for the back-to-bottom button</summary>
+    private Rectangle ScrollTrackRect => new(ListRect.Right + _scrollMarginRight, ListRect.Y,
+        _scrollWidth, ListRect.Height - _toBottomGap - _toBottomSize);
+
+    /// <summary>Back-to-bottom button pinned directly under the scroll track (clamped so it never crosses the window edge)</summary>
+    private Rectangle ToBottomRect
+    {
+        get
+        {
+            var track = ScrollTrackRect;
+            var x = Math.Min(track.X + (track.Width - _toBottomSize) / 2, Width - 2 - _toBottomSize);
+            return new Rectangle(x, track.Bottom + _toBottomGap, _toBottomSize, _toBottomSize);
+        }
+    }
+
+    /// <summary>Current thumb rect within the given track (min height 24; safe against an invalidated content height)</summary>
+    private Rectangle ScrollThumbRect(Rectangle track)
+    {
+        var max = MaxScroll();
+        var thumbH = Math.Max(24, track.Height * ListRect.Height / Math.Max(1, _contentHeight));
+        var thumbY = max > 0 ? track.Y + (track.Height - thumbH) * _scroll / max : track.Y;
+        return new Rectangle(track.X, thumbY, track.Width, thumbH);
+    }
 
     // ===== Hooks for derived classes =====
 
@@ -208,11 +316,28 @@ public class ChatLogWindow : Form
     /// <summary>Return to the latest page and stick to the bottom (discards already-loaded older pages)</summary>
     public void StickToLatest() => ReloadInitial();
 
+    /// <summary>Scroll to the bottom (keeps already-loaded older pages; used by the back-to-bottom button and the debug API)</summary>
+    public void ScrollToBottom() => StickToBottom();
+
     // ===== Public state (for the debug API) =====
 
     public int LoadedCount => _msgs.Count;
     public bool HasOlder => _hasOlder;
     public int ScrollOffset => _scroll;
+
+    /// <summary>Copy one loaded message's content to the clipboard (same code path as the bubble's copy button); false when the id is not loaded</summary>
+    public bool CopyMessage(long id, out int chars)
+    {
+        var m = _msgs.FirstOrDefault(x => x.Id == id);
+        if (m == null)
+        {
+            chars = 0;
+            return false;
+        }
+        CopyMsg(m);
+        chars = m.Content.Length;
+        return true;
+    }
 
     /// <summary>Scroll by delta pixels (auto-clamped); auto-paginates when scrolled to the top with older records available</summary>
     public void ScrollBy(int delta)
@@ -300,31 +425,127 @@ public class ChatLogWindow : Form
             Location = new Point(MousePosition.X - _dragOffset.X, MousePosition.Y - _dragOffset.Y);
             return;
         }
+        if (_scrollDragging)
+        {
+            var track = ScrollTrackRect;
+            var thumbH = ScrollThumbRect(track).Height;
+            var range = track.Height - thumbH;
+            var max = MaxScroll();
+            if (range > 0 && max > 0)
+            {
+                _scroll = Math.Clamp((e.Location.Y - track.Y - _scrollGrabOffset) * max / range, 0, max);
+                Invalidate();
+            }
+            return;
+        }
         var hover = CloseRect.Contains(e.Location);
+        var hoverMin = MinRect.Contains(e.Location);
+        if (hoverMin != _hoverMin)
+        {
+            _hoverMin = hoverMin;
+            Invalidate();
+        }
+        var hoverTb = ToBottomRect.Contains(e.Location);
+        if (hoverTb != _hoverToBottom)
+        {
+            _hoverToBottom = hoverTb;
+            Invalidate();
+        }
+        var hoverCopy = CopyHitAt(e.Location, out var hitMsg) ? hitMsg : null;
+        if (!ReferenceEquals(hoverCopy, _hoverCopy))
+        {
+            _hoverCopy = hoverCopy;
+            Invalidate();
+        }
         if (hover != _hoverClose)
         {
             _hoverClose = hover;
-            Cursor = hover ? Cursors.Hand : Cursors.Default;
             Invalidate();
         }
+        Cursor = hover || hoverMin || hoverTb || _hoverCopy != null ? Cursors.Hand : Cursors.Default;
+    }
+
+    protected override void OnMouseLeave(EventArgs e)
+    {
+        base.OnMouseLeave(e);
+        if (_hoverCopy == null && !_hoverToBottom) return;
+        _hoverCopy = null;
+        _hoverToBottom = false;
+        Invalidate();
+    }
+
+    /// <summary>Hit-test the copy buttons against the last painted rects</summary>
+    private bool CopyHitAt(Point p, out Msg? msg)
+    {
+        foreach (var (m, r) in _copyHit)
+            if (r.Contains(p))
+            {
+                msg = m;
+                return true;
+            }
+        msg = null;
+        return false;
+    }
+
+    private void CopyMsg(Msg m)
+    {
+        try { Clipboard.SetText(m.Content); }
+        catch { /* the clipboard may be transiently locked by another process; the copy simply no-ops */ }
+        _copiedFlash = m;
+        _copiedFlashUntil = DateTime.Now.AddMilliseconds(800);
+        _copyFlashTimer.Start();
+        Invalidate();
     }
 
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
-        if (e.Button == MouseButtons.Left && !CloseRect.Contains(e.Location) &&
-            !TryHandleMouseDown(e.Location))
+        if (e.Button != MouseButtons.Left) return;
+        // Buttons act on MouseUp; they only suppress window dragging here
+        if (CloseRect.Contains(e.Location) || MinRect.Contains(e.Location) ||
+            ToBottomRect.Contains(e.Location) ||
+            CopyHitAt(e.Location, out _) || TryHandleMouseDown(e.Location)) return;
+        // Scrollbar: thumb starts a drag, clicking the track pages toward the click (standard behavior)
+        var track = ScrollTrackRect;
+        if (MaxScroll() > 0 && track.Contains(e.Location))
         {
-            _dragging = true;
-            _dragOffset = new Point(MousePosition.X - Location.X, MousePosition.Y - Location.Y);
+            var thumb = ScrollThumbRect(track);
+            if (thumb.Contains(e.Location))
+            {
+                _scrollDragging = true;
+                _scrollGrabOffset = e.Location.Y - thumb.Y;
+            }
+            else
+            {
+                ScrollBy((e.Location.Y < thumb.Y ? -1 : 1) * ListRect.Height);
+            }
+            return;
         }
+        _dragging = true;
+        _dragOffset = new Point(MousePosition.X - Location.X, MousePosition.Y - Location.Y);
     }
 
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
+        _scrollDragging = false;
         if (e.Button != MouseButtons.Left) return;
         _dragging = false;
+        if (CopyHitAt(e.Location, out var target))
+        {
+            CopyMsg(target!);
+            return;
+        }
+        if (ToBottomRect.Contains(e.Location))
+        {
+            StickToBottom();
+            return;
+        }
+        if (MinRect.Contains(e.Location))
+        {
+            WindowState = FormWindowState.Minimized;
+            return;
+        }
         if (CloseRect.Contains(e.Location)) Close();
     }
 
@@ -339,7 +560,29 @@ public class ChatLogWindow : Form
         base.OnResize(e);
         // Region is rebuilt every tick: deferring to ResizeEnd would cause newly grown areas to be clipped by the stale Region while enlarging
         if (Width > 0 && Height > 0) ApplyRegion();
-        _scroll = Math.Clamp(_scroll, 0, MaxScroll());
+        // The wrap width depends only on the list width: re-measure when it changes, leave the cache alone on pure height resizes
+        var lw = ListRect.Width;
+        var widthChanged = _lastListWidth >= 0 && lw != _lastListWidth;
+        if (widthChanged)
+        {
+            // Absolute scroll pixels are meaningless after re-wrapping: remember the relative position
+            // (or bottom-stick) and re-apply it in OnPaint once the content has been re-measured.
+            // Do NOT clamp _scroll here — Relayout invalidates _contentHeight, so MaxScroll() would be 0
+            // and the clamp would silently pin the scroll to the top (the resize-jumps-to-top bug).
+            if (_contentHeight > 0)
+            {
+                var max = MaxScroll();
+                _pendingResize = _scroll >= max - 4
+                    ? (0, true)
+                    : (max > 0 ? (double)_scroll / max : 0, false);
+            }
+            Relayout();
+        }
+        else
+        {
+            _scroll = Math.Clamp(_scroll, 0, MaxScroll());
+        }
+        _lastListWidth = lw;
         Invalidate();
     }
 
@@ -355,10 +598,11 @@ public class ChatLogWindow : Form
     private int MeasureBlock(Graphics g, Msg m)
     {
         if (m.BlockHeight >= 0) return m.BlockHeight;
-        var textW = _bubbleMaxW - _bubblePadX * 2;
+        var textW = BubbleMaxWidth - _bubblePadX * 2;
         var size = g.MeasureString(m.Content, _fontMsg, textW);
         m.BubbleHeight = (int)Math.Ceiling(size.Height) + _bubblePadY * 2;
-        m.BlockHeight = (m.Ts.Length > 0 ? _tsHeight + 4 : 0) + m.BubbleHeight + _listSpacing;
+        m.BlockHeight = (m.Ts.Length > 0 ? _tsHeight + 4 : 0) + m.BubbleHeight +
+            (m.Id != 0 ? _copyGap + _copySize : 0) + _listSpacing;
         return m.BlockHeight;
     }
 
@@ -387,6 +631,14 @@ public class ChatLogWindow : Form
         using (var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
             g.DrawString(_source.Title, _fontTitle, titleBrush, TitleRect, fmt);
 
+        using (var pen = new Pen(_hoverMin ? _minHover : _minColor, 3)
+            { StartCap = LineCap.Round, EndCap = LineCap.Round })
+        {
+            var m = 9;
+            var cy = MinRect.Y + MinRect.Height / 2;
+            g.DrawLine(pen, MinRect.X + m, cy, MinRect.Right - m, cy);
+        }
+
         using (var pen = new Pen(_hoverClose ? _closeHover : _closeColor, 3)
             { StartCap = LineCap.Round, EndCap = LineCap.Round })
         {
@@ -412,6 +664,13 @@ public class ChatLogWindow : Form
             foreach (var msg in _msgs.Concat(ExtraTailMsgs)) total += MeasureBlock(g, msg);
             _contentHeight = total;
             _scroll = Math.Clamp(_scroll, 0, MaxScroll());
+            // Resize restore goes before the stick-bottom flag: a message arriving mid-resize still wins
+            if (_pendingResize is { } rs)
+            {
+                _scroll = rs.stickBottom ? MaxScroll()
+                    : Math.Clamp((int)(MaxScroll() * rs.ratio), 0, MaxScroll());
+                _pendingResize = null;
+            }
             if (_pendingStickBottom)
             {
                 _scroll = MaxScroll();
@@ -430,6 +689,7 @@ public class ChatLogWindow : Form
         using var tsFmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
         using var msgFmt = new StringFormat { Alignment = StringAlignment.Near, LineAlignment = StringAlignment.Near };
 
+        _copyHit.Clear();
         var y = listRect.Y - _scroll;
         foreach (var msg in _msgs.Concat(ExtraTailMsgs))
         {
@@ -447,9 +707,10 @@ public class ChatLogWindow : Form
                             new Rectangle(listRect.X, y, listRect.Width, _tsHeight), tsFmt);
                 }
 
-                var textW = _bubbleMaxW - _bubblePadX * 2;
+                var bubbleMaxW = BubbleMaxWidth;
+                var textW = bubbleMaxW - _bubblePadX * 2;
                 var textSize = g.MeasureString(msg.Content, _fontMsg, textW);
-                var bubbleW = Math.Min(_bubbleMaxW, (int)Math.Ceiling(textSize.Width) + _bubblePadX * 2 + 2);
+                var bubbleW = Math.Min(bubbleMaxW, (int)Math.Ceiling(textSize.Width) + _bubblePadX * 2 + 2);
                 var bubbleY = y + tsH;
                 var bubbleRect = new Rectangle(
                     isUser ? listRect.Right - bubbleW : listRect.X,
@@ -465,7 +726,17 @@ public class ChatLogWindow : Form
                 using (var textBrush = new SolidBrush(isUser ? _userFg : _assistFg))
                     g.DrawString(msg.Content, _fontMsg, textBrush,
                         new RectangleF(bubbleRect.X + _bubblePadX, bubbleRect.Y + _bubblePadY,
-                            _bubbleMaxW - _bubblePadX * 2, msg.BubbleHeight - _bubblePadY * 2), msgFmt);
+                            bubbleMaxW - _bubblePadX * 2, msg.BubbleHeight - _bubblePadY * 2), msgFmt);
+
+                if (msg.Id != 0)
+                {
+                    var btnRect = new Rectangle(
+                        isUser ? bubbleRect.Left : bubbleRect.Right - _copySize,
+                        bubbleRect.Bottom + _copyGap, _copySize, _copySize);
+                    _copyHit.Add((msg, btnRect));
+                    DrawCopyButton(g, btnRect,
+                        ReferenceEquals(msg, _hoverCopy) || ReferenceEquals(msg, _copiedFlash));
+                }
             }
             y += blockH;
         }
@@ -474,29 +745,62 @@ public class ChatLogWindow : Form
         DrawScrollBar(g);
     }
 
+    /// <summary>Classic two-sheet copy glyph drawn with GDI (no image asset); the front sheet is masked with the window bg so the overlap reads cleanly</summary>
+    private void DrawCopyButton(Graphics g, Rectangle r, bool hot)
+    {
+        var color = hot ? _copyHover : _copyColor;
+        using var pen = new Pen(color, 1.3f);
+        var back = new Rectangle(r.X + r.Width * 2 / 5, r.Y + 1, r.Width * 3 / 5 - 2, r.Height * 3 / 5);
+        var front = new Rectangle(r.X + 1, r.Y + r.Height * 2 / 5, r.Width * 3 / 5 - 2, r.Height * 3 / 5);
+        g.DrawRectangle(pen, back);
+        using (var mask = new SolidBrush(_bg))
+            g.FillRectangle(mask, front);
+        g.DrawRectangle(pen, front);
+    }
+
     private void DrawScrollBar(Graphics g)
     {
         var max = MaxScroll();
-        if (max <= 0) return;
-        var listRect = ListRect;
-        var track = new Rectangle(listRect.Right + _scrollMarginRight, listRect.Y,
-            _scrollWidth, listRect.Height);
-        using (var trackPath = Gdi.Rounded(track, _scrollWidth / 2))
-        using (var trackBrush = new SolidBrush(_scrollColor))
-            g.FillPath(trackBrush, trackPath);
+        var track = ScrollTrackRect;
+        if (max > 0)
+        {
+            using (var trackPath = Gdi.Rounded(track, _scrollWidth / 2))
+            using (var trackBrush = new SolidBrush(_scrollColor))
+                g.FillPath(trackBrush, trackPath);
 
-        var thumbH = Math.Max(24, track.Height * listRect.Height / _contentHeight);
-        var thumbY = track.Y + (track.Height - thumbH) * _scroll / max;
-        var thumb = new Rectangle(track.X, thumbY, track.Width, thumbH);
-        using var thumbPath = Gdi.Rounded(thumb, _scrollWidth / 2);
-        using var thumbBrush = new SolidBrush(_scrollThumb);
-        g.FillPath(thumbBrush, thumbPath);
+            var thumb = ScrollThumbRect(track);
+            using var thumbPath = Gdi.Rounded(thumb, _scrollWidth / 2);
+            using var thumbBrush = new SolidBrush(_scrollThumb);
+            g.FillPath(thumbBrush, thumbPath);
+        }
+        // The back-to-bottom button is always drawn under the track (with no scrollable content it is simply a no-op)
+        DrawToBottomButton(g, ToBottomRect, _hoverToBottom);
+    }
+
+    /// <summary>Back-to-bottom glyph: two downward chevrons over a baseline, pure GDI (no image asset)</summary>
+    private void DrawToBottomButton(Graphics g, Rectangle r, bool hot)
+    {
+        var color = hot ? _toBottomHoverColor : _toBottomColor;
+        using var pen = new Pen(color, 2f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        var cx = r.X + r.Width / 2;
+        var half = r.Width / 4;
+        var v = r.Height / 5;
+        var y1 = r.Y + r.Height / 5;
+        var y2 = y1 + v + 2;
+        g.DrawLine(pen, cx - half, y1, cx, y1 + v);
+        g.DrawLine(pen, cx, y1 + v, cx + half, y1);
+        g.DrawLine(pen, cx - half, y2, cx, y2 + v);
+        g.DrawLine(pen, cx, y2 + v, cx + half, y2);
+        var by = r.Bottom - 2;
+        g.DrawLine(pen, r.X + 3, by, r.Right - 3, by);
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
         base.OnFormClosed(e);
         _source.Unsubscribe(OnLogAppended);
+        _copyFlashTimer.Dispose();
+        _formIcon.Dispose();
         _fontTitle.Dispose(); _fontMsg.Dispose(); _fontTs.Dispose(); _fontEmpty.Dispose();
         _theme.Dispose();
     }

@@ -22,6 +22,15 @@ public sealed class LlmConfig
     public string? AvatarPack { get; set; } = "Kitsune";
     public int? WindowX { get; set; }
     public int? WindowY { get; set; }
+    /// <summary>Chat window position at last close (restored on next open; null = centered)</summary>
+    public int? ChatWindowX { get; set; }
+    public int? ChatWindowY { get; set; }
+    /// <summary>Chat window size at last close (restored on next open; null = theme default)</summary>
+    public int? ChatWindowW { get; set; }
+    public int? ChatWindowH { get; set; }
+    /// <summary>Push-log window position at last close (restored on next open; null = centered)</summary>
+    public int? PushLogWindowX { get; set; }
+    public int? PushLogWindowY { get; set; }
     public int HoverCardDelayMs { get; set; } = 800;
     public double InteractionLlmRatio { get; set; } = 0.3;
     /// <summary>State machine: stickiness bonus for the current state (+score when scoring, prevents random jitter from flipping the state)</summary>
@@ -111,6 +120,18 @@ public sealed class LlmConfig
                 cfg.WindowX = wx.GetInt32();
             if (root.TryGetProperty("window_y", out var wy) && wy.ValueKind == JsonValueKind.Number)
                 cfg.WindowY = wy.GetInt32();
+            if (root.TryGetProperty("chat_window_x", out var cwx) && cwx.ValueKind == JsonValueKind.Number)
+                cfg.ChatWindowX = cwx.GetInt32();
+            if (root.TryGetProperty("chat_window_y", out var cwy) && cwy.ValueKind == JsonValueKind.Number)
+                cfg.ChatWindowY = cwy.GetInt32();
+            if (root.TryGetProperty("chat_window_w", out var cww) && cww.ValueKind == JsonValueKind.Number)
+                cfg.ChatWindowW = cww.GetInt32();
+            if (root.TryGetProperty("chat_window_h", out var cwh) && cwh.ValueKind == JsonValueKind.Number)
+                cfg.ChatWindowH = cwh.GetInt32();
+            if (root.TryGetProperty("push_window_x", out var pwx) && pwx.ValueKind == JsonValueKind.Number)
+                cfg.PushLogWindowX = pwx.GetInt32();
+            if (root.TryGetProperty("push_window_y", out var pwy) && pwy.ValueKind == JsonValueKind.Number)
+                cfg.PushLogWindowY = pwy.GetInt32();
             if (root.TryGetProperty("hover_card_delay_ms", out var hd)) cfg.HoverCardDelayMs = hd.GetInt32();
             if (root.TryGetProperty("interaction_llm_ratio", out var ilr)) cfg.InteractionLlmRatio = ilr.GetDouble();
             if (root.TryGetProperty("state_sticky", out var ss) && ss.ValueKind == JsonValueKind.Number)
@@ -217,6 +238,12 @@ public sealed class LlmConfig
             avatar_pack = AvatarPack,
             window_x = WindowX,
             window_y = WindowY,
+            chat_window_x = ChatWindowX,
+            chat_window_y = ChatWindowY,
+            chat_window_w = ChatWindowW,
+            chat_window_h = ChatWindowH,
+            push_window_x = PushLogWindowX,
+            push_window_y = PushLogWindowY,
             hover_card_delay_ms = HoverCardDelayMs,
             interaction_llm_ratio = InteractionLlmRatio,
             state_sticky = StateSticky,

@@ -75,6 +75,10 @@ public sealed partial class DebugApi : IDisposable
             Body.TryGetProperty(property, out var v) && v.ValueKind == JsonValueKind.Number
                 ? v.GetInt32() : null;
 
+        public long? OptLong(string property) =>
+            Body.TryGetProperty(property, out var v) && v.ValueKind == JsonValueKind.Number
+                ? v.GetInt64() : null;
+
         /// <summary>Optional boolean; only True/False kinds count, anything else falls back</summary>
         public bool OptBool(string property, bool fallback = false) =>
             Body.TryGetProperty(property, out var v) &&
@@ -264,6 +268,28 @@ public sealed partial class DebugApi : IDisposable
             case "move":
                 Require().Location = MoveTo(req.Body);
                 break;
+            case "minimize":
+                Require().WindowState = FormWindowState.Minimized;
+                break;
+            case "restore":
+            {
+                var w = Require();
+                if (w.WindowState == FormWindowState.Minimized)
+                    w.WindowState = FormWindowState.Normal;
+                w.Activate();
+                break;
+            }
+            case "to_bottom":
+                Require().ScrollToBottom();
+                break;
+            case "copy":
+            {
+                var id = req.OptLong("id") ??
+                    throw new ApiError(400, I18n.T("api.copy_needs_id"));
+                if (!Require().CopyMessage(id, out var chars))
+                    throw new ApiError(400, I18n.T("api.msg_not_loaded", id));
+                return new { copied = true, chars, state = state() };
+            }
             default:
                 throw new ApiError(400, I18n.T(unknownActionKey, action));
         }
@@ -275,7 +301,13 @@ public sealed partial class DebugApi : IDisposable
         open = win != null,
         loaded = win?.LoadedCount ?? 0,
         has_older = win?.HasOlder ?? false,
-        scroll = win?.ScrollOffset ?? 0
+        scroll = win?.ScrollOffset ?? 0,
+        bubble_max_w = win?.BubbleMaxWidth ?? 0,
+        minimized = win?.WindowState == FormWindowState.Minimized,
+        x = win?.Location.X ?? 0,
+        y = win?.Location.Y ?? 0,
+        width = win?.Width ?? 0,
+        height = win?.Height ?? 0
     };
 
     /// <summary>Action handling shared by the item-grid windows (shop / inventory) (must be called on the UI thread)</summary>

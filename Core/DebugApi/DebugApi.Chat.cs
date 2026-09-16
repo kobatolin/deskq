@@ -57,7 +57,11 @@ public sealed partial class DebugApi
             thinking = w?.IsThinking ?? false,
             input_chars = w?.InputText.Length ?? 0,
             width = w?.Width ?? 0,
-            height = w?.Height ?? 0
+            height = w?.Height ?? 0,
+            bubble_max_w = w?.BubbleMaxWidth ?? 0,
+            minimized = w?.WindowState == FormWindowState.Minimized,
+            x = w?.Location.X ?? 0,
+            y = w?.Location.Y ?? 0
         };
     }
 

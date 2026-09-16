@@ -51,12 +51,13 @@ public sealed class ChatWindow : ChatLogWindow
     private readonly Color _hintColor;
     private readonly Font _fontInput, _fontSend, _fontHint;
 
-    public ChatWindow(Core.AppHost host, Persistence persistence, ThemeManager themes, LlmConfig config)
+    public ChatWindow(Core.AppHost host, Persistence persistence, ThemeManager themes, LlmConfig config,
+        Point? startLocation = null, Size? startSize = null)
         : base(DialogueSource(persistence) with
         {
             Title = I18n.T("chat.title"),
             EmptyHint = I18n.T("chat.empty_hint")
-        }, themes, config.UiTheme, "chat")
+        }, themes, config.UiTheme, "chat", startLocation, startSize)
     {
         _host = host;
         _config = config;

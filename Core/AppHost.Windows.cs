@@ -59,7 +59,15 @@ public sealed partial class AppHost
             open.Activate();
             return;
         }
-        var win = new Ui.ChatWindow(this, _persistence, _themeManager, _llmConfig);
+        var win = new Ui.ChatWindow(this, _persistence, _themeManager, _llmConfig,
+            SavedWindowPos(_llmConfig.ChatWindowX, _llmConfig.ChatWindowY),
+            SavedWindowSize(_llmConfig.ChatWindowW, _llmConfig.ChatWindowH));
+        // Persist the position+size on every close (FormClosing also fires on Application.Exit, so an app exit
+        // with the window still open is covered); a MINIMIZED window reports Location (-32000,-32000),
+        // so the restore bounds must be used instead
+        win.FormClosing += (_, _) => SaveWindowRect(win,
+            (x, y) => { _llmConfig.ChatWindowX = x; _llmConfig.ChatWindowY = y; },
+            (w, h) => { _llmConfig.ChatWindowW = w; _llmConfig.ChatWindowH = h; });
         win.FormClosed += (_, _) => _chatWindow = null;
         _chatWindow = win;
         win.Show();
@@ -67,6 +75,27 @@ public sealed partial class AppHost
 
     /// <summary>Close the chat window (no-op if not open)</summary>
     internal void CloseChatWindow() => ChatWindow?.Close();
+
+    /// <summary>Last-close position from config, or null when unset / off every screen's working area (same check as the avatar position)</summary>
+    private static Point? SavedWindowPos(int? x, int? y)
+    {
+        if (x is not { } sx || y is not { } sy) return null;
+        return Screen.AllScreens.Any(s => s.WorkingArea.IntersectsWith(new Rectangle(sx, sy, 50, 50)))
+            ? new Point(sx, sy)
+            : null;
+    }
+
+    /// <summary>Last-close size from config, or null when unset (theme default wins)</summary>
+    private static Size? SavedWindowSize(int? w, int? h) =>
+        w is { } sw && h is { } sh ? new Size(sw, sh) : null;
+
+    private void SaveWindowRect(Form w, Action<int, int> posSetter, Action<int, int>? sizeSetter = null)
+    {
+        var b = w.WindowState == FormWindowState.Minimized ? w.RestoreBounds : w.Bounds;
+        posSetter(b.X, b.Y);
+        sizeSetter?.Invoke(b.Width, b.Height);
+        _llmConfig.Save();
+    }
 
     // ===== Menu focus capture/restore =====
     // avatar/tray menus are ToolStripDropDown (activatable windows); after a menu closes, Windows returns
@@ -98,7 +127,10 @@ public sealed partial class AppHost
             return;
         }
         var win = new Ui.ChatLogWindow(
-            Ui.ChatLogWindow.PushLogSource(_persistence), _themeManager, _llmConfig.UiTheme);
+            Ui.ChatLogWindow.PushLogSource(_persistence), _themeManager, _llmConfig.UiTheme,
+            startLocation: SavedWindowPos(_llmConfig.PushLogWindowX, _llmConfig.PushLogWindowY));
+        win.FormClosing += (_, _) => SaveWindowRect(win,
+            (x, y) => { _llmConfig.PushLogWindowX = x; _llmConfig.PushLogWindowY = y; });
         win.FormClosed += (_, _) => _pushLogWindow = null;
         _pushLogWindow = win;
         win.Show();
