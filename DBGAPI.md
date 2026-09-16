@@ -17,17 +17,17 @@
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/health` | 探活，返回 version / uptime_sec |
-| GET | `/api/state` | 总览：stats、flags、当前动画 status、**transform={flip_x, flip_y, rotate, scale}**、当前 expression、tts（enabled/voice/configured_voice/strip_pattern）、窗口位置/尺寸/可见/置顶、hermes（enabled/bind/port/listening/requests）、mcp（enabled/bind/port/running/pid）、shop_window（open/tab/selected/selected_inventory/scroll/hint）、inventory_window（open/tab/selected/selected_count/scroll/hint）、chat_window（open/loaded/has_older/scroll/thinking/input_chars/width/height）与 push_window（open/loaded/has_older/scroll） |
+| GET | `/api/state` | 总览：stats、flags、当前动画 status、**transform={flip_x, flip_y, rotate, scale}**、当前 expression、tts（enabled/voice/configured_voice/strip_pattern）、窗口位置/尺寸/可见/置顶、hermes（enabled/bind/port/listening/requests）、mcp（enabled/bind/port/running/pid）、shop_window（open/tab/selected/selected_inventory/scroll/hint）、inventory_window（open/tab/selected/selected_count/scroll/hint）、chat_window（open/loaded/has_older/scroll/thinking/input_chars/width/height/bubble_max_w/minimized/x/y）与 push_window（open/loaded/has_older/scroll/bubble_max_w/minimized/x/y/width/height） |
 | POST | `/api/state/eval` | 立即执行一次 Lua `get_status` 求值，返回 `{evaluated, current, mood, say}` |
 | GET | `/api/i18n` | i18n 状态：`lang`（生效语言）/ `configured`（config ui_language）/ `available`（已加载语言层）/ `missing_keys`（查找链全 miss 的 key，空=无漏翻） |
 | GET | `/api/logs?limit=N` | 内存环形日志（Lua/LLM/API 错误均在此，容量 200）；debug API 开启时 `focus` 模块记录前台窗口切换（FocusWatch 焦点诊断，排查抢焦点问题） |
-| GET | `/api/config` | 脱敏配置（has_api_key 布尔，不返回 key 本体；含 api_mode / conversation / avatar_pack / window_x / window_y / tts_voice / tts_strip_pattern / user_prompt / ui_theme / hover_card_delay_ms / interaction_llm_ratio / state_sticky / state_jitter / state_say_chance / state_idle_say_chance / state_idle_say_cooldown_sec / autonomy_cooldown_sec / state_switch_cooldown_sec / bubble_duration_scale / bubble_duration_min / bubble_duration_max / expression_duration_sec / debug_api_enabled / debug_api_port / hermes_enabled / hermes_bind / hermes_port / hermes_token_configured / max_bubble_chars / mcp_enabled / mcp_bind / mcp_port / ui_language） |
+| GET | `/api/config` | 脱敏配置（has_api_key 布尔，不返回 key 本体；含 api_mode / conversation / avatar_pack / window_x / window_y / chat_window_x / chat_window_y / chat_window_w / chat_window_h / push_window_x / push_window_y / tts_voice / tts_strip_pattern / user_prompt / ui_theme / hover_card_delay_ms / interaction_llm_ratio / state_sticky / state_jitter / state_say_chance / state_idle_say_chance / state_idle_say_cooldown_sec / autonomy_cooldown_sec / state_switch_cooldown_sec / bubble_duration_scale / bubble_duration_min / bubble_duration_max / expression_duration_sec / debug_api_enabled / debug_api_port / hermes_enabled / hermes_bind / hermes_port / hermes_token_configured / max_bubble_chars / mcp_enabled / mcp_bind / mcp_port / ui_language） |
 
 ### 数值与标志
 
 | 方法 | 路径 | 请求体 | 说明 |
 |---|---|---|---|
-| GET | `/api/stats` | - | 读取 energy/mood/favorability/level/exp |
+| GET | `/api/stats` | - | 读取 energy/hunger/thirst/mood/favorability/level/exp/money |
 | POST | `/api/stats` | `{"energy":10, ...}` | 写入指定字段（0-100 截断；exp 触发升级；level 可写，level 先于 exp 生效） |
 | GET | `/api/flags` | - | 全部 flags |
 | POST | `/api/flags` | `{"name":"x","value":true}` | 设置 flag |
@@ -79,9 +79,9 @@ dry 模式走完整后续管线：缓存 + dialogue_log 落库 + 好感/经验 +
 | GET | `/api/shop` | - | 已注册商品列表（id/title/kind/price/effects/emotion/desc/has_icon） |
 | POST | `/api/shop-window` | `{"action":"open"}` | 商店窗口控制：open/close/tab/select/scroll/move；tab 需 `tab`，select 需 `id`，scroll 需 `delta`，move 需 `x`+`y`；返回窗口状态 |
 | POST | `/api/inventory-window` | `{"action":"open"}` | 仓库窗口控制：open/close/tab/select/scroll/move（参数同 shop-window）；返回窗口状态（含 selected_count） |
-| POST | `/api/chat-window` | `{"action":"open"}` | 对话窗口（含输入区）控制：open/close/scroll/older/move/resize/input/send；scroll 需 `delta`，older 向前翻页，move 需 `x`+`y`，resize 需 `width`+`height`，input 需 `text`（写入输入框），send 发送当前输入（可选 `text` 先写入、`mode` dry/real，默认 real）；返回窗口状态（loaded/has_older/scroll/thinking/input_chars/width/height；send 返回 sent/thinking/input_chars） |
+| POST | `/api/chat-window` | `{"action":"open"}` | 对话窗口（含输入区）控制：open/close/scroll/older/move/minimize/restore/to_bottom/resize/input/send/copy；scroll 需 `delta`，older 向前翻页，move 需 `x`+`y`，minimize/restore 对应任务栏最小化与还原，to_bottom 回到底部（保留已加载历史），resize 需 `width`+`height`，input 需 `text`（写入输入框），send 发送当前输入（可选 `text` 先写入、`mode` dry/real，默认 real），copy 需 `id`（复制该消息全文到剪贴板，返回 copied/chars）；返回窗口状态（loaded/has_older/scroll/thinking/input_chars/width/height/bubble_max_w/minimized/x/y；send 返回 sent/thinking/input_chars） |
 | GET | `/api/pushlog?limit=N&before_id=ID` | - | SQLite push_log（agent 推送记录，字段 id/ts/text/emotion/tts，返回 id 升序） |
-| POST | `/api/push-window` | `{"action":"open"}` | 推送记录窗口控制（action 同 chat-window） |
+| POST | `/api/push-window` | `{"action":"open"}` | 推送记录窗口控制（action 同 chat-window，无 resize/input/send；copy/to_bottom 同样可用；state 另含 width/height） |
 | POST | `/api/shop/buy` | `{"id":"onigiri"}` | 购买；金钱不足/未知商品 400 |
 | GET | `/api/interactions` | - | 已注册交互（按分类）+ 当前进行中项（elapsed/duration/interruptible/progress_position 进度窗位置） |
 | POST | `/api/interaction` | `{"category":"work","id":"flyer"}` | 开始交互（读条）；requires 不满足/占用中 400 含原因 |

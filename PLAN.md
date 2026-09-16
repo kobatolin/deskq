@@ -266,3 +266,30 @@
 - Animator 回落链 `variant → category/Nomal`，移除全局 `Default/Nomal` 终值
 - 删除 `scripts/core/status_desc.lua`，清除 lang 中 legacy status_desc key
 - 文档 GUIDE/AGENTS 同步为 pack-only 描述
+
+## M27 数值扩展：饥饿/口渴 + 体力逻辑三分
+- stats 4 项 → 6 项：新增 `hunger`（饱食）/`thirst`（水分），**越高越好**（0..100、tick 衰减 hunger×0.8/thirst×1.2、进食/饮水恢复、默认 80），旧存档缺键取默认值（kv stats JSON 无 schema 升级）
+- 拆分：energy 只管疲劳（睡眠恢复/工作游戏消耗/sitting·sleeping·P0_sleep 等疲劳态）；hunger 由进食恢复（8 个食物 effects、eating 交互与 FOODS、P1_eat 阈值改 hunger<45、托盘喂食）；thirst 由饮品恢复（coffee/bubbletea effects 改 thirst、drinking_tea 候选加口渴权重、新增 self/drink 交互复用 action/drinking_tea 画面 + P1_drink 自治规则镜像 P1_eat 含 `_autonomy_parched` 抱怨路径）；feelinghigh 要求三项均高、feelingbad 任一极低触发；tick 好感自然增长追加 hunger/thirst>=40 门槛、working 活动附加饥渴消耗、P5_work 追加饥渴>=30 门槛
+- C#：Stats 属性+Apply+Snapshot×2、Persistence.LoadState、StatsPost、Shop/Interaction EffectOrder、ResetStats、LlmClient stats_line（+2 占位符）、状态卡 StatusCardData/StickyNoteRenderer +2 bar、theme.css card 192→240 + `.bar.hunger/.bar.thirst` 配色
+- i18n：stat.hunger/stat.thirst（zh 饱食/水分、en Food/Water）+ prompt.stats_line；drinking_tea lang 补 drink 交互文案（title/start_say.*/end_say.*/interrupt_say/parched_say/drink_say.*）
+- **验收**：构建 0 警告；/api/stats 含新键可写；use onigiri→hunger+15、use coffee→thirst+8；P1_drink 自动喝 bubbletea/coffee 走 action/drinking_tea 画面、无饮品时 parched 抱怨置 flag；P1_eat hunger 驱动回归；低 thirst 时状态机自动选 drinking_tea；重启持久化回读正确；missing_keys 空；状态卡 6 bar 截图核对
+
+## M28 对话窗口：气泡随宽自适应 + 气泡复制按钮
+- 气泡 `max-width`(320) 按「参考尺寸边距」约定换算为恒定侧边距 128（参考列表宽 448-320），窗口每加宽 1px 气泡跟随 1px：`BubbleMaxWidth=max(120, ListRect.Width-侧边距)`；仅宽度变化时 Relayout 重测量
+- 复制按钮常显：持久消息（Id≠0）气泡下方内角落 14px 纯 GDI 图标（assistant 右下/user 左下），点击 Clipboard.SetText + 800ms 高亮反馈；`.{prefix}.bubble.copy` 选择器；命中区随 OnPaint 重建，按下跳过窗口拖动
+- 调试：`HandleLogWindow` 加 copy action（两窗通用，`{"action":"copy","id":N}`）；state 加 `bubble_max_w`；ApiRequest.OptLong；i18n `api.copy_needs_id`/`api.msg_not_loaded`
+- **验收**：resize 480→700 时 bubble_max_w 320→540、360 最小时 200 无异常；截图核对宽气泡+按钮；copy 后 Get-Clipboard 一致；未知 id 400；推送窗回归
+
+## M29 对话/推送记录窗：去置顶 + 任务栏图标 + 最小化 + 记住关闭位置
+- ChatLogWindow 基类两窗生效：删 `TopMost=true`、`ShowInTaskbar=true`、Icon=嵌入 icon_256x256.ico；Alt+Tab/任务栏点击最小化还原为系统行为
+- 自绘最小化按钮（关闭 X 左侧，`.{prefix}.min` 选择器回落 close），点击 `WindowState=Minimized`
+- 位置记忆：`config.json` 新增 `chat_window_x/y`、`push_window_x/y`；`FormClosing` 保存（覆盖 Application.Exit），最小化时取 `RestoreBounds.Location`（否则 -32000）；打开时多屏 sanity 检查（同 avatar 50×50 相交）后传 `startLocation`；只记位置不记尺寸
+- 调试：`HandleLogWindow` 加 minimize/restore；state 加 `minimized/x/y`；`/api/config` 可见新键
+- **验收**：move→close→open 坐标还原；最小化态 close 存 RestoreBounds；推送窗同套；config.json 磁盘值正确；missing_keys 空
+
+## M30 对话窗：尺寸记忆 + 滚动条拖动 + 缩放滚动修复 + 回到底部按钮
+- 尺寸记忆（仅对话窗）：`chat_window_w/h` 入 config，`FormClosing` 随位置一起存（最小化态取 `RestoreBounds.Size`），打开传 `startSize`（clamp ≥360×480）；`SaveWindowPos`→`SaveWindowRect`
+- 滚动条可拖动（基类两窗）：thumb 拖拽（`_scrollGrabOffset` 比例映射）+ track 点击翻页；命中优先级 close/min/copy/send → to-bottom → 滚动条 → 窗口拖动
+- 修 M28 回归「改宽度跳顶」（已记 ISSUE.md）：OnResize 在 Relayout 后用失效高度 clamp 把 `_scroll` 钳到 0 → 改为 `_pendingResize`（贴底/比例）在 OnPaint 重测后恢复；仅高度变化分支保留 clamp
+- 「回到底部」图标按钮钉在滚动轨道正下方（轨道缩短让位）：纯 GDI 双下箭头+底线，`.{prefix}.scroll.bottom` 选择器，点击 `StickToBottom` 保留已翻页历史；调试 `to_bottom` action 两窗通用
+- **验收**：构建 0 警告；尺寸/位置 close→open 全还原且落盘；贴底 resize 双向精确保持；中部按比例恢复（误差 1px）；to_bottom 推送窗生效；截图核对图标渲染；copy/minimize/restore 回归；missing_keys 空

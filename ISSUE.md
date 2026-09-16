@@ -204,3 +204,13 @@
 - 原因：MoonSharp 的 Lua 模式匹配按**低字节**比较字符类，`%s` 命中所有低字节为 09-0D/20 的字符；"希"U+5E0C 低字节 0x0C=\f 被误判为空白
 - 解决方案：tts_filter.lua 弃用 `string.gsub("%s+", ...)`，空白压缩改在 pet.char_code 字符循环内手动完成（值比较，不经模式匹配）
 - 状态：已修复
+[2026-08-30] 交互收尾台词/表情被状态机覆盖
+- 现象：交互（如占卜）完成瞬间，结果台词气泡与结果表情经常被新状态的入场台词/mood 表情直接顶掉，用户来不及看清占卜结果
+- 原因：交互的 Run/end_say/interrupt_say 直写 BubbleService/ExpressionService，不经过 StateMachine 台账（_lastSayAt/_lastMood）；FinishActive 的 Evaluate(ignoreGlobalCooldown:true)（决策权收敛引入的收尾边界）切状态成功即可能 ShowSay（StateSayChance 概率）+ mood 变化即 Show 表情，两个输出都会覆盖同屏内容
+- 解决方案：StateMachine 新增 HoldFeedback(span)——反馈保持窗口内 ShowSay 直接拦下（记 "say held" 日志）、mood 表情跳过且不更新 _lastMood（下一拍 Evaluate 自动补发），同时把 _lastSayAt 起算到交互台词时刻（防 hold 过期瞬间 idle say 顶上）；InteractionService.FinishActive 在 Evaluate 前调 HoldFeedback(5s)（≈结果气泡典型存活期：clamp(字数/5×scale, 3s, 12s)）。状态切换本身保持立即，不受影响；交互 LLM 台词/autonomy pet.say/插件表情不经 StateMachine，均不受影响
+- 状态：已修复（2026-08-30；API 密集采样验证 fortune 完成×2 + fortune 中断×1 + walk 完成，三条路径均"动画立即切回 + 收尾台词/表情存活 + say held 日志"）
+[2026-09-13] 对话窗改宽度后滚动跳回最上方
+- 现象：ChatWindow 拖宽/拖窄（或 /api/chat-window resize 改宽度）后，消息列表滚动位置直接跳到最顶部，正在浏览的历史记录丢失
+- 原因：M28 气泡随宽自适应在 OnResize 里调 Relayout() 使 _contentHeight=-1，紧接的 `_scroll = Clamp(_scroll, 0, MaxScroll())` 用失效高度算出 MaxScroll=0，把 _scroll 静默钳到 0
+- 解决方案：宽度变化时先记录相对位置（_pendingResize：贴底标记或 _scroll/MaxScroll 比例），Relayout 后不在 OnResize 里 clamp，由 OnPaint 重测内容高度后恢复——贴底的继续贴底，否则按比例还原；仅高度变化的分支保留原有 clamp（内容高度未失效、视口变高时仍需收敛）
+- 状态：已修复（2026-09-13；API 验证贴底双向 resize scroll 精确保持 10521↔12733、中部位置按比例 5521→6681→5520 误差 1px）

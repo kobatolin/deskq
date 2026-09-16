@@ -1,6 +1,38 @@
 # TODO - 当前阶段工作
 
-> 阶段：M25.1 Lua 位置/系统接口已完成；避让脚本（avoid.lua）待做
+> 阶段：M28/M29/M30 对话窗口系列增强已完成；M25.2 避让脚本（avoid.lua）待做
+
+## 已完成（M30 对话窗：尺寸记忆 + 滚动条拖动 + 缩放滚动修复 + 回到底部按钮，2026-09-13）
+
+- [x] 记住窗口大小（仅对话窗；推送窗不可缩放）：`config.json` 加 `chat_window_w/h`，`FormClosing` 随位置一起存（最小化态取 `RestoreBounds.Size`），打开时传 `startSize`（clamp ≥360×480）；`SaveWindowPos` 重构为 `SaveWindowRect`
+- [x] 滚动条可拖动（基类两窗生效）：`ScrollTrackRect`/`ScrollThumbRect` 帮助方法；thumb 按下进入拖拽（`_scrollGrabOffset` 比例映射鼠标 Y→scroll），track 点击翻页（±视口高）；命中优先级 close/min/copy/send → to-bottom → 滚动条 → 窗口拖动
+- [x] 修复改宽度跳顶（M28 回归，已记 ISSUE.md）：OnResize 在 `Relayout()` 后用失效高度 clamp 把 `_scroll` 钳到 0 → 改为记 `_pendingResize`（贴底标记或比例），OnPaint 重测后恢复；仅高度变化分支保留原 clamp
+- [x] 滚动条下方「回到底部」按钮：轨道缩短让位，按钮钉在轨道正下方右侧边距列（x 夹紧），纯 GDI 双下箭头+底线图标（`.{prefix}.scroll.bottom` 选择器 size/gap/color/hover-color），常显+悬停高亮+手型，点击 `StickToBottom`（保留已翻页历史）
+- [x] 调试 API：`HandleLogWindow` 加 `to_bottom`（两窗通用）；`LogWindowState` 补 width/height；`api.unknown_action_*` 清单中英更新；theme.css 补两块
+- [x] 验证：构建 0 警告；resize 700×700→close→open 宽高位置全还原且 config 落盘；**贴底 resize 双向精确保持**（10521↔12733 与显式 to_bottom 一致）；**中部位置按比例恢复**（5521→6681→5520，1px 舍入）；to_bottom 推送窗 0→1541；截图确认图标/轨道/按钮渲染；copy/minimize/restore 回归；missing_keys 空
+
+## 已完成（M29 对话/推送记录窗：去置顶 + 任务栏图标 + 最小化 + 记住关闭位置，2026-09-13）
+
+- [x] 基类 ChatLogWindow 两窗生效：删 `TopMost=true`（去置顶）、`ShowInTaskbar=true`、窗口 Icon=嵌入 `icon_256x256.ico`（FormClosed 释放）；Alt+Tab/任务栏点击最小化还原为系统行为
+- [x] 自绘最小化按钮：关闭 X 左侧横线图标（`.{prefix}.min` 选择器，size/gap/color/hover-color 均回落 close），命中跳过窗口拖动，点击 `WindowState=Minimized`
+- [x] 记住上次关闭位置：`config.json` 新增 `chat_window_x/y`、`push_window_x/y`（LlmConfig 4 属性+load/save 映射+`/api/config` 可见）；`FormClosing` 保存（覆盖 Application.Exit），**最小化时取 `RestoreBounds.Location`**；打开时多屏 sanity 检查（同 avatar 50×50 相交判定）后传 `startLocation`；只记位置不记尺寸
+- [x] 调试 API：`HandleLogWindow` 加 minimize/restore action；`LogWindowState`/`ChatWindowState` 加 minimized/x/y；`api.unknown_action_*` 清单中英更新
+- [x] 验证：构建 0 警告；move(3600,200)→close→open 坐标还原；minimized:true→restore；最小化态 close 存 RestoreBounds（3700,300 而非 -32000）；推送窗同套通过；config.json 磁盘值正确；missing_keys 空
+
+## 已完成（M28 对话窗口：气泡随宽自适应 + 气泡复制按钮，2026-09-13）
+
+- [x] 气泡宽度随窗口自适应：`bubble.max-width`(320) 按既有「参考尺寸边距」约定换算为恒定侧边距 128（参考列表宽 448-320），`BubbleMaxWidth=max(120, ListRect.Width-128)`；`OnResize` 仅宽度变化时 `Relayout()` 重测量；MeasureBlock/OnPaint 三处改用动态宽度
+- [x] 气泡复制按钮（常显）：每条持久消息（Id≠0，排除 thinking/failed 伪消息）气泡下方内角落 14px 纯 GDI 复制图标（assistant 右下/user 左下），布局预留按钮行（gap 2+size 14）；悬停手型+高亮，点击 `Clipboard.SetText`（try/catch 防剪贴板锁）+800ms 强调色闪烁反馈；`.{prefix}.bubble.copy` 选择器（size/gap-top/color/hover-color）；命中区随 OnPaint 重建，按下跳过拖动
+- [x] 调试 API：`HandleLogWindow` 加 copy action（`{"action":"copy","id":N}` → `CopyMessage` 同代码路径，返回 copied/chars）；state 加 `bubble_max_w`；新增 `api.copy_needs_id`/`api.msg_not_loaded`（中英）；ApiRequest 加 `OptLong`
+- [x] 验证：构建 0 警告；resize 480→700 时 bubble_max_w 320→540、最小宽 360→200 无异常；截图确认宽气泡折行+按钮渲染；copy id=224 得 73 字符且 Get-Clipboard 内容一致；未知 id 400；推送窗 copy 回归；滚顶翻页 loaded 50→84
+
+## 已完成（M27 数值扩展：饥饿/口渴 + 体力逻辑三分，2026-09-13）
+
+- [x] stats 4 项 → 6 项：新增 `hunger`（饱食）/`thirst`（水分），越高越好（0..100、tick 衰减、进食/饮水恢复、默认 80），旧存档缺键取默认值（无需 schema 升级）
+- [x] 体力逻辑三分：energy 只管疲劳（睡眠恢复/工作游戏消耗/sitting·sleeping 疲劳态）；hunger 由进食恢复（全部 food effects、eating 交互、P1_eat、托盘喂食）；thirst 由饮品恢复（coffee/bubbletea、drinking_tea、新增 self/drink 交互 + P1_drink 自治规则）；feelinghigh/feelingbad 改看三项综合
+- [x] C#：Stats 属性+Apply+Snapshot×2、Persistence.LoadState、DebugApi.StatsPost、ShopService/InteractionService EffectOrder、DataCommands.ResetStats、LlmClient stats_line、状态卡（StatusCardData/StickyNoteRenderer/theme.css 高度 192→240+`.bar.hunger/.bar.thirst` 配色）
+- [x] i18n：嵌入 lang stat.hunger/stat.thirst（zh 饱食/水分，en Food/Water）+ prompt.stats_line 扩 2 占位符；drinking_tea 插件 lang 补 drink 交互全套文案（中英）
+- [x] 验证：构建 0 警告；/api/stats 含新键且可写；use onigiri→hunger+15、use coffee→thirst+8；低 thirst 有库存触发 P1_drink（action/drinking_tea 画面）、无库存触发 parched 抱怨置 `_autonomy_parched`；P1_eat hunger 驱动回归；低 thirst 状态机自动选 drinking_tea 候选；重启持久化回读正确（非默认 80）；missing_keys 空；状态卡 6 条 bar 截图核对；add_stat 未知键错误日志回归
 
 ## 计划（PetWindow 清理，三阶段渐进）
 
@@ -34,6 +66,10 @@
 - [x] `Program.cs` 入口改 `var host = new AppHost(); Application.Run(host.Window);`
 - [x] 验证：构建 0 警告（PetWindow 自定义属性补 DesignerSerializationVisibility.Hidden 消 WFO1000）；回归 health/hermes health/state/config/chat dry/chat-window open+send(dry)+close/notify/shop buy/交互 walk 完成回 action/sitting/missing_keys 空 全过
 - [x] 成果：Form 与组合根彻底分离——新增子系统只长 AppHost；DebugApi 不再依赖窗体类
+
+## 已完成（交互收尾台词保护，2026-08-30）
+- [x] 修复「交互完成/中断瞬间，结果台词气泡与结果表情被状态机新状态台词/mood 表情顶掉」（ISSUE.md 已记录）：`StateMachine.HoldFeedback(5s)` 反馈保持窗口——挂起 ShowSay（记日志）与 mood 表情（不更新 _lastMood，下拍补发），`_lastSayAt` 起算到交互台词时刻；`FinishActive` 在 Evaluate 前调用，状态切换仍立即
+- [x] 验证：构建 0 警告；fortune 完成×2 + fortune 中断 + walk 完成四组 API 密集采样——气泡/表情全程存活、动画立即切回、"say held" 日志三条路径均出现；hold 后全局冷却 skip 行为不变
 
 ## 已完成（DebugApi 拆分，2026-08-30）
 - [x] 770 行 if 长链（~55 端点）→ 路由表：主文件 `Map`/`MapPrefix`+`BuildRoutes`，6 个域 partial（Meta/State/Chat/Push/Shop/Chrome）各自 `RegisterXxx()` 自注册；加端点 = 一行 Map + 一个 handler
