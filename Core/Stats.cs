@@ -7,6 +7,8 @@ public sealed class Stats : IDisposable
     private readonly System.Windows.Forms.Timer _tickTimer;
 
     private double _energy = 80.0;
+    private double _hunger = 80.0;
+    private double _thirst = 80.0;
     private double _mood = 80.0;
     private double _favorability = 10.0;
     private int _level = 1;
@@ -23,6 +25,30 @@ public sealed class Stats : IDisposable
             var v = Math.Clamp(value, 0.0, MaxStat);
             if (v == _energy) return;
             _energy = v;
+            Changed?.Invoke();
+        }
+    }
+
+    public double Hunger
+    {
+        get => _hunger;
+        set
+        {
+            var v = Math.Clamp(value, 0.0, MaxStat);
+            if (v == _hunger) return;
+            _hunger = v;
+            Changed?.Invoke();
+        }
+    }
+
+    public double Thirst
+    {
+        get => _thirst;
+        set
+        {
+            var v = Math.Clamp(value, 0.0, MaxStat);
+            if (v == _thirst) return;
+            _thirst = v;
             Changed?.Invoke();
         }
     }
@@ -115,6 +141,8 @@ public sealed class Stats : IDisposable
         switch (name.ToLowerInvariant())
         {
             case "energy": Energy += delta; return true;
+            case "hunger": Hunger += delta; return true;
+            case "thirst": Thirst += delta; return true;
             case "mood": Mood += delta; return true;
             case "favorability": Favorability += delta; return true;
             case "exp": Exp += (int)delta; return true;
@@ -127,6 +155,8 @@ public sealed class Stats : IDisposable
     public IReadOnlyDictionary<string, int> Snapshot() => new Dictionary<string, int>
     {
         ["energy"] = (int)Energy,
+        ["hunger"] = (int)Hunger,
+        ["thirst"] = (int)Thirst,
         ["mood"] = (int)Mood,
         ["favorability"] = (int)Favorability,
         ["level"] = Level,
@@ -138,6 +168,8 @@ public sealed class Stats : IDisposable
     public IReadOnlyDictionary<string, double> SnapshotRaw() => new Dictionary<string, double>
     {
         ["energy"] = Energy,
+        ["hunger"] = Hunger,
+        ["thirst"] = Thirst,
         ["mood"] = Mood,
         ["favorability"] = Favorability,
         ["level"] = Level,

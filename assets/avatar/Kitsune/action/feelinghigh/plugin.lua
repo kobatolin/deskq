@@ -19,7 +19,7 @@ register_action_candidate({
     say = SAY,
     score = function(s, f)
         local sc = 0
-        if s.energy >= 85 and s.mood >= 80 then sc = sc + 160 end
+        if s.energy >= 85 and s.mood >= 80 and s.hunger >= 60 and s.thirst >= 60 then sc = sc + 160 end
         sc = sc + math.max(0, s.mood - 70) * 0.7
         sc = sc + math.max(0, s.favorability - 30) * 0.3
         if f and f.just_bathed then sc = sc + 15 end

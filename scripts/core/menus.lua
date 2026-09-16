@@ -41,7 +41,7 @@ pet.register_menu(T("menu.feed.title"), function()
     local count = pet.item_count("onigiri")
     if count > 0 then
         pet.take_item("onigiri", 1)
-        pet.add_stat("energy", 15)
+        pet.add_stat("hunger", 15)
         pet.add_stat("mood", 5)
         pet.set_status("interaction/eating")
         pet.set_num("_autonomy_hold_until", pet.time_now() + 30)

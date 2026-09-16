@@ -81,6 +81,8 @@ public sealed partial class DebugApi
         {
             var s = _host.Stats;
             if (doc.TryGetProperty("energy", out var e)) s.Energy = e.GetInt32();
+            if (doc.TryGetProperty("hunger", out var h)) s.Hunger = h.GetInt32();
+            if (doc.TryGetProperty("thirst", out var t)) s.Thirst = t.GetInt32();
             if (doc.TryGetProperty("mood", out var m)) s.Mood = m.GetInt32();
             if (doc.TryGetProperty("favorability", out var f)) s.Favorability = f.GetInt32();
             if (doc.TryGetProperty("level", out var lv)) s.Level = lv.GetInt32();

@@ -6,7 +6,7 @@ namespace desq.Ui;
 public sealed class StickyNoteRenderer : IStatusCardRenderer
 {
     public Size Measure(Theme theme) =>
-        new(theme.GetInt("card", "width", 200), theme.GetInt("card", "height", 168));
+        new(theme.GetInt("card", "width", 200), theme.GetInt("card", "height", 240));
 
     public void Render(Graphics g, Theme theme, StatusCardData data)
     {
@@ -44,6 +44,8 @@ public sealed class StickyNoteRenderer : IStatusCardRenderer
 
         var y = padding.Top + titleHeight;
         DrawBar(g, theme, ".bar.energy", I18n.T("stat.energy"), data.Energy, 100, textColor, size, padding, ref y);
+        DrawBar(g, theme, ".bar.hunger", I18n.T("stat.hunger"), data.Hunger, 100, textColor, size, padding, ref y);
+        DrawBar(g, theme, ".bar.thirst", I18n.T("stat.thirst"), data.Thirst, 100, textColor, size, padding, ref y);
         DrawBar(g, theme, ".bar.mood", I18n.T("stat.mood"), data.Mood, 100, textColor, size, padding, ref y);
         DrawBar(g, theme, ".bar.favorability", I18n.T("stat.favorability"), data.Favorability, 100, textColor, size, padding, ref y);
         DrawBar(g, theme, ".bar.exp", I18n.T("stat.exp"), data.Exp, data.ExpToNext, textColor, size, padding, ref y);

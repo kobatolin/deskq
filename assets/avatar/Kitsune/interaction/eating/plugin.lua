@@ -15,17 +15,17 @@ pet.register_interaction("self", {
     duration = 12,
     interruptible = true,
     status = "interaction/eating",
-    effects = { energy = 15, mood = 10 },
-    interrupt_penalty = { energy = -3, mood = -5 },
+    effects = { hunger = 15, mood = 10 },
+    interrupt_penalty = { hunger = -3, mood = -5 },
     start_emotion = "happiness",
     end_emotion = "happiness",
     interrupt_emotion = "annoyance"
 })
 
 local FOODS = {
-    { id = "onigiri",  energy = 15, mood = 5,  say = pet.t(".food_say.onigiri") },
-    { id = "cake",     energy = 20, mood = 15, say = pet.t(".food_say.cake") },
-    { id = "chocolate",energy = 10, mood = 20, say = pet.t(".food_say.chocolate") },
+    { id = "onigiri",  hunger = 15, mood = 5,  say = pet.t(".food_say.onigiri") },
+    { id = "cake",     hunger = 20, mood = 15, say = pet.t(".food_say.cake") },
+    { id = "chocolate",hunger = 10, mood = 20, say = pet.t(".food_say.chocolate") },
 }
 
 Autonomy.register_rule({
@@ -33,7 +33,7 @@ Autonomy.register_rule({
     priority = 1,
     cooldown_sec = 120,
     check = function(s)
-        if s.energy >= 45 then return false end
+        if s.hunger >= 45 then return false end
         if not Autonomy.rule_cooldown_ok("eat", 120) then return false end
 
         local available = {}
@@ -68,7 +68,7 @@ Autonomy.register_rule({
             return true
         end
 
-        pet.add_stat("energy", food.energy)
+        pet.add_stat("hunger", food.hunger)
         pet.add_stat("mood", food.mood)
         pet.set_status("interaction/eating")
         pet.say(food.say)

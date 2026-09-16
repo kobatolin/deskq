@@ -34,7 +34,7 @@ public sealed class PurchaseResult
 
 public sealed class ShopService
 {
-    private static readonly string[] EffectOrder = { "money", "exp", "energy", "mood", "favorability" };
+    private static readonly string[] EffectOrder = { "money", "exp", "energy", "hunger", "thirst", "mood", "favorability" };
 
     private readonly Stats _stats;
     private readonly Inventory _inventory;

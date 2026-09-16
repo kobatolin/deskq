@@ -219,7 +219,8 @@ public sealed class LlmClient : IDisposable
                 s.GetValueOrDefault("energy"), s.GetValueOrDefault("mood"),
                 s.GetValueOrDefault("favorability"), s.GetValueOrDefault("exp"),
                 statusContext.ExpToNext, s.GetValueOrDefault("level", 1),
-                s.GetValueOrDefault("money")));
+                s.GetValueOrDefault("money"), s.GetValueOrDefault("hunger"),
+                s.GetValueOrDefault("thirst")));
         }
         sb.Append(Core.I18n.T("prompt.json_format"));
         sb.Append(Core.I18n.T("prompt.status_hint_intro"));

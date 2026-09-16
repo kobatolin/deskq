@@ -1,6 +1,6 @@
 card {
   width: 200;
-  height: 192;
+  height: 240;
   padding: 26 14 12 14;
   background-image: paper.png;
   slice: 16;
@@ -32,6 +32,8 @@ card {
 }
 
 .bar.energy { bar-color: #7BC47F; }
+.bar.hunger { bar-color: #D98E4A; }
+.bar.thirst { bar-color: #4FA8D9; }
 .bar.mood { bar-color: #F4A259; }
 .bar.favorability { bar-color: #EE6C8A; }
 .bar.exp { bar-color: #5B8DEF; }
@@ -196,6 +198,12 @@ chatlog {
   hover-color: #E76F51;
 }
 
+.chatlog.min {
+  gap: 8;
+  color: #B08968;
+  hover-color: #E76F51;
+}
+
 .chatlog.list {
   x: 16;
   y: 64;
@@ -224,6 +232,13 @@ chatlog {
   color: #FFFFFF;
 }
 
+.chatlog.bubble.copy {
+  size: 14;
+  gap-top: 2;
+  color: #B08968;
+  hover-color: #E76F51;
+}
+
 .chatlog.ts {
   height: 16;
   font-size: 9;
@@ -240,6 +255,13 @@ chatlog {
   margin-right: 4;
   color: #E8DCC0;
   thumb-color: #B08968;
+}
+
+.chatlog.scroll.bottom {
+  size: 18;
+  gap: 4;
+  color: #B08968;
+  hover-color: #E76F51;
 }
 
 /* ===== 对话窗口 ChatWindow（含输入区，参考尺寸 480×720，可拖动缩放） ===== */
@@ -265,6 +287,12 @@ chat {
   x: 432;
   y: 14;
   size: 28;
+  color: #B08968;
+  hover-color: #E76F51;
+}
+
+.chat.min {
+  gap: 8;
   color: #B08968;
   hover-color: #E76F51;
 }
@@ -297,6 +325,13 @@ chat {
   color: #FFFFFF;
 }
 
+.chat.bubble.copy {
+  size: 14;
+  gap-top: 2;
+  color: #B08968;
+  hover-color: #E76F51;
+}
+
 .chat.ts {
   height: 16;
   font-size: 9;
@@ -313,6 +348,13 @@ chat {
   margin-right: 4;
   color: #E8DCC0;
   thumb-color: #B08968;
+}
+
+.chat.scroll.bottom {
+  size: 18;
+  gap: 4;
+  color: #B08968;
+  hover-color: #E76F51;
 }
 
 .chat.input {

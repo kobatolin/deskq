@@ -58,6 +58,8 @@ internal sealed class DataCommands
     public void ResetStats()
     {
         _stats.Energy = 80;
+        _stats.Hunger = 80;
+        _stats.Thirst = 80;
         _stats.Mood = 80;
         _stats.Favorability = 10;
         _flags.Clear();

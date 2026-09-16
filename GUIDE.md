@@ -13,7 +13,7 @@ Windows 平台桌面宠物，支持 TTS 语音、接入 OpenAI 兼容 LLM endpoi
 
 ## 主要功能
 - 桌面透明异形窗口：可拖动位置、可置顶/隐藏、右键功能菜单
-- 数值系统：`体力` / `心情` / `等级+经验` / `好感度` / `金钱`；energy/mood/favorability 内部按 double 计算，显示时 floor 为 int
+- 数值系统：`体力` / `饱食` / `水分` / `心情` / `等级+经验` / `好感度` / `金钱`；energy/hunger/thirst/mood/favorability 内部按 double 计算，显示时 floor 为 int；饥饿/口渴键为 hunger/thirst，语义越高越好（衰减向下、进食饮水恢复）——体力管疲劳（睡眠恢复、工作游戏消耗），饱食管进食，水分管饮品
 - 交互系统：打工/休息/娱乐，Lua `register_interaction` 注册（requires 道具/等级/状态/flag 前置），读条执行，可标记 `interruptible`——打断按经过时间比例结算并附加 `interrupt_penalty`
 - 商店/仓库：Lua `register_shop_item` 注册（food 入仓库投喂 / gift 购买即生效可触发动画 / tool 作前置），仓库持久化于 SQLite inventory 表
 - 交互对话：支持 `start_say`/`start_emotion`（开始时本地即时触发）、`end_say`/`end_emotion`（完成时按 `interaction_llm_ratio` 可能走 LLM，失败回落本地）、`interrupt_say`/`interrupt_emotion`（打断时本地即时触发）；旧 `say` 字段等价于 `end_say`
@@ -51,7 +51,7 @@ Windows 平台桌面宠物，支持 TTS 语音、接入 OpenAI 兼容 LLM endpoi
 6. 远端会话模式：hermes 的 system prompt 经 Responses API `instructions` 字段传入（叠加在 agent 核心提示之上），会话名 `conversation` 配置默认 `desq`，改名即开新会话
 7. avatar 初始状态由 pack 的 `avatar_rule.lua` 经 `pet.set_default_status` 注册（而非硬编码）；每个 `action/<name>/plugin.lua` 与 `interaction/<name>/plugin.lua` 自行注册状态描述/心情偏移/候选/交互，新增动作只需新增目录
 8. 状态机评分制：每个 `action/<name>/plugin.lua` 通过 `register_action_candidate` 注册候选，候选 score 函数累加 stats/flags 系数 + 时段权重 + 冷却惩罚 → 核心框架再加 sticky 当前状态加成 + jitter 随机抖动 → 取最高分；台词池按好感度分层（default/know/friend/love），由 C# 在状态切换/闲聊冷却时按概率触发，避免 Lua 纯函数中产生副作用
-9. tick 衰减交棒 Lua：C# 仅触发 30s 一次的 `tick` 事件，由 `tick_enhanced.lua` 完成非线性衰减、时段倍率、活动修正、好感度自然增长；energy/mood/favorability 内部用 double，只在显示/API 层 floor 为 int
+9. tick 衰减交棒 Lua：C# 仅触发 30s 一次的 `tick` 事件，由 `tick_enhanced.lua` 完成非线性衰减、时段倍率、活动修正、好感度自然增长；energy/hunger/thirst/mood/favorability 内部用 double，只在显示/API 层 floor 为 int
 10. Lua 运行环境：本工程 MoonSharp 实例中 `ipairs`/`pairs` 在函数内会报 "attempt to call a nil value"（numeric for 正常），脚本内统一用 numeric for（见 ISSUE.md）
 11. 自主决策：`autonomy.lua` 提供引擎，监听 `tick` 事件；具体规则/选项由各个 `interaction/<name>/plugin.lua` / `action/<name>/plugin.lua` 通过 `Autonomy.register_rule` / `Autonomy.register_option`（flag=`comfort`/`bored`/`work`）注册；优先级按 `priority` 排序；交互完成后清空 StateMachine 抑制，让状态机立即切回 `action/*`，避免停在交互图片上
 12. Agent 消息推送：deskq 作为被动接收端（通用推送 API，不限于特定 agent 产品），`Core/HermesListener` 默认监听 `127.0.0.1:12640`，config `hermes_bind` 可改为 `+` 或具体 IP 以暴露到局域网（Windows 需 URL ACL）；`/health` 返回版本与 `max_text_length`，`/manifest` 返回表情/动作/交互清单，供 skill 版本协商与本地缓存更新；`/notify` 校验 token、限速、body 大小限制；UI 线程统一用 `Form.Invoke` 串行处理，避免与状态机/动画/气泡并发冲突

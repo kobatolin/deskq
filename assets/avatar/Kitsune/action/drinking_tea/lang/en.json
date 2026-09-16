@@ -15,5 +15,42 @@
   "say.love": [
     "This one's for you... psych, it's mine~",
     "You've got tea leaves on your lips"
-  ]
+  ],
+  "title": "Drink",
+  "start_say.default": [
+    "Drink drink~",
+    "Gulp gulp~"
+  ],
+  "start_say.know": [
+    "I was just thirsty",
+    "Wetting my throat~"
+  ],
+  "start_say.friend": [
+    "Want a sip too?",
+    "Hydrated and energized~"
+  ],
+  "start_say.love": [
+    "This sip's for you... psych~",
+    "Water you poured tastes the sweetest"
+  ],
+  "end_say.default": [
+    "Refreshed!",
+    "Back to life~"
+  ],
+  "end_say.know": [
+    "Not thirsty anymore~",
+    "Nice and hydrated~"
+  ],
+  "end_say.friend": [
+    "Share a sip? ...Nope",
+    "A drink brightens the mood~"
+  ],
+  "end_say.love": [
+    "Ah—here, a sip for you? ...Psych",
+    "It tastes best when you feed me"
+  ],
+  "interrupt_say": "My drink got knocked over...",
+  "parched_say": "Thirsty... but there's nothing to drink in storage...",
+  "drink_say.coffee": "Brewed myself a coffee~",
+  "drink_say.bubbletea": "Sneaked a bubble tea..."
 }

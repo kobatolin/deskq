@@ -20,6 +20,8 @@ register_action_candidate({
     score = function(s, f)
         local sc = math.max(0, 20 - s.mood) * 35
         sc = sc + math.max(0, 15 - s.energy) * 4
+        sc = sc + math.max(0, 15 - (s.hunger or 50)) * 4
+        sc = sc + math.max(0, 15 - (s.thirst or 50)) * 4
         if f and f.sick then sc = sc + 200 end
         return sc
     end

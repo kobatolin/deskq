@@ -72,6 +72,8 @@ public sealed class Persistence
         if (s != null)
         {
             if (s.TryGetValue("energy", out var e)) stats.Energy = e;
+            if (s.TryGetValue("hunger", out var h)) stats.Hunger = h;
+            if (s.TryGetValue("thirst", out var t)) stats.Thirst = t;
             if (s.TryGetValue("mood", out var m)) stats.Mood = m;
             if (s.TryGetValue("favorability", out var f)) stats.Favorability = f;
             // level must be restored before exp: the Exp setter has a level-up loop that would fire wrongly while level is still the default 1

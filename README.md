@@ -18,7 +18,7 @@ This project is developed with AI-assisted "vibe coding". Requirements, testing 
 
 - Transparent layered WinForms window: drag, topmost toggle, system tray menu, no activation focus steal.
 - Sprite animation: RGBA PNG sequences with frame duration encoded in file names; loaded on demand, released on switch.
-- Stats system: energy, mood, favorability, level, exp, money.
+- Stats system: energy, hunger (food), thirst (water), mood, favorability, level, exp, money.
 - Lua-scripted state machine: each pack provides `action/<name>/plugin.lua` candidates; score, mood, lines and cooldown are plugin-driven.
 - Interactions: work / rest / play with progress bar, interruptible, with proportional rewards and penalties.
 - Shop and inventory: items are plugins under `assets/item/<kind>/<id>/` (food, gift, tool).

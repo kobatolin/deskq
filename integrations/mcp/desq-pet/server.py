@@ -170,14 +170,14 @@ def set_flag(name: str, value: bool) -> str:
 
 @mcp.tool()
 def get_state() -> dict:
-    """读取桌宠总览：stats（体力/心情/好感/等级/经验/金钱）、flags、当前动画、
+    """读取桌宠总览：stats（体力/饱食/水分/心情/好感/等级/经验/金钱）、flags、当前动画、
     当前表情、进行中的交互、TTS 状态、窗口状态等。"""
     return _get("/state")
 
 
 @mcp.tool()
 def get_stats() -> dict:
-    """读取桌宠数值：energy/mood/favorability/level/exp/money 与升级所需经验。"""
+    """读取桌宠数值：energy/hunger/thirst/mood/favorability/level/exp/money 与升级所需经验。"""
     return _get("/stats")
 
 

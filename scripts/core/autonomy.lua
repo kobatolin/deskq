@@ -92,9 +92,10 @@ Autonomy = {
         s = s or {}
         local flags = ""
         if pet.get_flag("_autonomy_starving") then flags = flags .. "starving " end
+        if pet.get_flag("_autonomy_parched") then flags = flags .. "parched " end
         if pet.get_flag("just_bathed") then flags = flags .. "just_bathed " end
-        pet.log(string.format("autonomy: rule=%s %s energy=%.1f mood=%.1f favor=%.1f money=%d flags=[%s]",
-            rule, detail or "", s.energy or 0, s.mood or 0, s.favorability or 0, s.money or 0, flags))
+        pet.log(string.format("autonomy: rule=%s %s energy=%.1f hunger=%.1f thirst=%.1f mood=%.1f favor=%.1f money=%d flags=[%s]",
+            rule, detail or "", s.energy or 0, s.hunger or 0, s.thirst or 0, s.mood or 0, s.favorability or 0, s.money or 0, flags))
     end,
 
     apply_fallback = function(fb, rule, detail, s, hold_sec)
@@ -102,6 +103,8 @@ Autonomy = {
         hold_sec = hold_sec or 60
         Autonomy.hold_for(hold_sec)
         if fb.energy then pet.add_stat("energy", fb.energy) end
+        if fb.hunger then pet.add_stat("hunger", fb.hunger) end
+        if fb.thirst then pet.add_stat("thirst", fb.thirst) end
         if fb.mood then pet.add_stat("mood", fb.mood) end
         if fb.status then
             pet.set_status(fb.status)
@@ -243,6 +246,7 @@ Autonomy.register_rule({
     check = function(s)
         if s.money > 50 then return false end
         if s.energy < 40 then return false end
+        if (s.hunger or 0) < 30 or (s.thirst or 0) < 30 then return false end
         if s.mood < 30 then return false end
         if not rule_cooldown_ok("work", WORK_COOLDOWN_SEC) then return false end
 

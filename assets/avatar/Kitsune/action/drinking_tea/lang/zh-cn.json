@@ -15,5 +15,42 @@
   "say.love": [
     "这杯给汝……骗汝的，我自己喝~",
     "汝嘴角沾了茶叶哦"
-  ]
+  ],
+  "title": "喝东西",
+  "start_say.default": [
+    "喝水水~",
+    "咕嘟咕嘟~"
+  ],
+  "start_say.know": [
+    "正好渴了",
+    "润润嗓子~"
+  ],
+  "start_say.friend": [
+    "汝也来一口？",
+    "喝饱了才有精神~"
+  ],
+  "start_say.love": [
+    "这口给汝……骗汝的~",
+    "汝倒的水最甜了"
+  ],
+  "end_say.default": [
+    "解渴了！",
+    "活过来了~"
+  ],
+  "end_say.know": [
+    "不渴了~",
+    "水润润的~"
+  ],
+  "end_say.friend": [
+    "分汝一口？……不",
+    "喝完心情都好了~"
+  ],
+  "end_say.love": [
+    "啊——喂汝一口？……骗汝的",
+    "汝喂的才最好喝"
+  ],
+  "interrupt_say": "水被打翻了……",
+  "parched_say": "渴了……但是仓库里没有喝的了……",
+  "drink_say.coffee": "自己冲了杯咖啡喝~",
+  "drink_say.bubbletea": "偷偷喝了杯奶茶……"
 }

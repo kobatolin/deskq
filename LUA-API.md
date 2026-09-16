@@ -43,8 +43,8 @@
 
 | API | 说明 |
 |---|---|
-| `pet.get_stats() → table` | 数值快照（energy/mood/favorability/exp/level/money…） |
-| `pet.add_stat(name, delta)` | 加减数值。合法键：**`energy` / `mood` / `favorability` / `exp` / `money`**；未知键只记错误日志、不抛异常 |
+| `pet.get_stats() → table` | 数值快照（energy/hunger/thirst/mood/favorability/exp/level/money…） |
+| `pet.add_stat(name, delta)` | 加减数值。合法键：**`energy` / `hunger` / `thirst` / `mood` / `favorability` / `exp` / `money`**；未知键只记错误日志、不抛异常 |
 
 ### 3.3 Flag / Num / Store 存储
 
@@ -217,7 +217,7 @@ pet.register_shop_item({
     kind = "food",                  -- food(入仓库可投喂) / gift(购买即生效) / tool(前置道具，仓库隐藏使用按钮)
     title = "饭团",
     price = 10,
-    effects = { energy = 15, mood = 5 },  -- food 使用时 / gift 购买时结算
+    effects = { hunger = 15, mood = 5 },  -- food 使用时 / gift 购买时结算；饮品用 thirst
     flag = "ate_onigiri",           -- 可选：购买/使用时置 flag
     status = "interaction/eating",  -- 可选：使用时切换的动画状态
     say = "啊呜啊呜……",            -- 使用时台词（购买不弹，统一提示「已放入仓库」）
@@ -277,7 +277,7 @@ pack 语言包在 core 脚本之前预加载（`LuaHost.PreloadPluginLang`），
 ```lua
 Autonomy.register_rule({
     id = "P3_my_rule",
-    priority = 3,                   -- 越小越先检查；内置 P2_comfort=3 / P5_work=4 / P4_bored=5
+    priority = 3,                   -- 越小越先检查；内置 P0_sleep=0 / P1_eat=1 / P1_drink=1 / P2_comfort=3 / P5_work=4 / P4_bored=5
     check = function(s)             -- s = pet.get_stats() 快照
         -- 返回 true 表示已触发行为（本 tick 不再评估后续规则）
         return false
@@ -290,7 +290,7 @@ Autonomy.register_option("comfort", {   -- flag ∈ comfort/work/bored（内置�
     require_favorability = 15,      -- 好感门槛
     require_item = "onigiri",       -- 可选：需要仓库有货（bored 规则检查）
     interaction = { category = "fun", id = "play_ball" },  -- 优先走交互
-    fallback = {                    -- 交互启动失败时的即时结算
+    fallback = {                    -- 交互启动失败时的即时结算（支持 energy/hunger/thirst/mood）
         energy = 5, mood = 10,
         status = "action/standing", say = "自己玩会儿~",
     },
